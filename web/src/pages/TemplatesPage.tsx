@@ -1,7 +1,12 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import type { TemplateExercise, WorkoutTemplate } from '@supersoldier/shared';
+import {
+  MUSCLE_GROUP_LABELS,
+  type TemplateExercise,
+  type WorkoutTemplate,
+} from '@supersoldier/shared';
 import { useStore } from '../lib/store';
+import { Dropdown, type DropdownOption } from '../components/Dropdown';
 
 export function TemplatesPage() {
   const { data, upsertTemplate, deleteTemplate } = useStore();
@@ -10,6 +15,15 @@ export function TemplatesPage() {
 
   const selected = data.templates.find((t) => t.id === selectedId) ?? null;
   const exerciseMap = Object.fromEntries(data.exercises.map((e) => [e.id, e]));
+  const exerciseOptions = useMemo<DropdownOption<string>[]>(
+    () =>
+      data.exercises.map((ex) => ({
+        value: ex.id,
+        label: ex.name,
+        description: MUSCLE_GROUP_LABELS[ex.muscleGroup] ?? ex.muscleGroup,
+      })),
+    [data.exercises]
+  );
 
   async function createNewBlueprint() {
     const id = `tpl-${Date.now()}`;
@@ -101,7 +115,7 @@ export function TemplatesPage() {
               <div
                 key={tpl.id}
                 onClick={() => setSelectedId(tpl.id)}
-                className={`ssr-card cursor-pointer rounded-xl p-4 transition ${
+                className={`ssr-card relative cursor-pointer rounded-xl p-4 transition not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.75rem+1px)] ${
                   active ? 'border-[#38BDF8] bg-[#0E3A4D]/25' : 'hover:border-[#C5A059]/50'
                 }`}
               >
@@ -183,17 +197,14 @@ export function TemplatesPage() {
 
               {/* Add exercise selector */}
               <div className="flex flex-wrap gap-2 rounded-lg border border-[#2E382E] bg-[#111511] p-3">
-                <select
+                <Dropdown
                   value={addExerciseId}
-                  onChange={(e) => setAddExerciseId(e.target.value)}
-                  className="flex-1 rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
-                >
-                  {data.exercises.map((ex) => (
-                    <option key={ex.id} value={ex.id}>
-                      {ex.name} ({ex.muscleGroup})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setAddExerciseId}
+                  options={exerciseOptions}
+                  placeholder="Select an exercise..."
+                  aria-label="Exercise to add to blueprint"
+                  className="min-w-[220px] flex-1"
+                />
                 <button
                   onClick={addExerciseToTemplate}
                   className="flex items-center gap-1 rounded-lg bg-[#C5A059] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#E2C07A] cursor-pointer"
@@ -209,7 +220,7 @@ export function TemplatesPage() {
                   return (
                     <div
                       key={te.id}
-                      className="grid grid-cols-1 items-center gap-3 rounded-lg border border-[#2E382E] bg-[#121612] p-3 sm:grid-cols-12"
+                      className="relative grid grid-cols-1 items-center gap-3 rounded-lg border border-[#2E382E] bg-[#121612] p-3 transition hover:border-[#3F4D3F] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.625rem+1px)] sm:grid-cols-12"
                     >
                       <div className="flex items-center gap-2 sm:col-span-5">
                         <div className="flex flex-col">

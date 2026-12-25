@@ -17,10 +17,21 @@ import {
 } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
 import { uploadMediaFile } from '../lib/supabase';
+import { Dropdown, type DropdownOption } from '../components/Dropdown';
 import { MediaFrame } from '../components/MediaFrame';
 
 const MUSCLE_GROUPS = Object.keys(MUSCLE_GROUP_LABELS) as MuscleGroup[];
 const EQUIPMENT_TYPES = Object.keys(EQUIPMENT_LABELS) as EquipmentType[];
+
+const MUSCLE_OPTIONS: DropdownOption<MuscleGroup>[] = MUSCLE_GROUPS.map((m) => ({
+  value: m,
+  label: MUSCLE_GROUP_LABELS[m],
+}));
+
+const EQUIPMENT_OPTIONS: DropdownOption<EquipmentType>[] = EQUIPMENT_TYPES.map((eq) => ({
+  value: eq,
+  label: EQUIPMENT_LABELS[eq],
+}));
 
 export function ExercisesPage() {
   const { data, upsertExercise, bulkAddExercises, deleteExercise } = useStore();
@@ -41,6 +52,14 @@ export function ExercisesPage() {
   );
 
   const [uploadingField, setUploadingField] = useState<'video' | 'thumb' | null>(null);
+
+  const muscleFilterOptions = useMemo<DropdownOption<string>[]>(
+    () => [
+      { value: 'all', label: `All Muscles (${data.exercises.length})` },
+      ...MUSCLE_OPTIONS,
+    ],
+    [data.exercises.length]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -189,28 +208,20 @@ export function ExercisesPage() {
           placeholder="Quick-add exercise name (e.g., Weighted Dip)..."
           className="rounded-lg border border-[#2E382E] bg-[#0E110E] px-3.5 py-2 text-sm text-[#EDE4CE] placeholder-[#7A7566] focus:border-[#38BDF8] focus:outline-none md:col-span-5"
         />
-        <select
+        <Dropdown
           value={quickMuscle}
-          onChange={(e) => setQuickMuscle(e.target.value as MuscleGroup)}
-          className="rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE] focus:border-[#38BDF8] focus:outline-none md:col-span-3"
-        >
-          {MUSCLE_GROUPS.map((m) => (
-            <option key={m} value={m}>
-              {MUSCLE_GROUP_LABELS[m]}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={setQuickMuscle}
+          options={MUSCLE_OPTIONS}
+          aria-label="Primary muscle group"
+          className="md:col-span-3"
+        />
+        <Dropdown
           value={quickEquipment}
-          onChange={(e) => setQuickEquipment(e.target.value as EquipmentType)}
-          className="rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE] focus:border-[#38BDF8] focus:outline-none md:col-span-2"
-        >
-          {EQUIPMENT_TYPES.map((eq) => (
-            <option key={eq} value={eq}>
-              {EQUIPMENT_LABELS[eq]}
-            </option>
-          ))}
-        </select>
+          onChange={setQuickEquipment}
+          options={EQUIPMENT_OPTIONS}
+          aria-label="Equipment type"
+          className="md:col-span-2"
+        />
         <button
           type="submit"
           className="flex items-center justify-center gap-1.5 rounded-lg bg-[#38BDF8] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] transition md:col-span-2 cursor-pointer"
@@ -234,29 +245,27 @@ export function ExercisesPage() {
                 className="w-full rounded-lg border border-[#2E382E] bg-[#0E110E] py-2 pl-9 pr-3 text-sm text-[#EDE4CE] placeholder-[#7A7566] focus:border-[#38BDF8] focus:outline-none"
               />
             </div>
-            <select
+            <Dropdown
               value={muscleFilter}
-              onChange={(e) => setMuscleFilter(e.target.value)}
-              className="rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
-            >
-              <option value="all">All Muscles ({data.exercises.length})</option>
-              {MUSCLE_GROUPS.map((m) => (
-                <option key={m} value={m}>
-                  {MUSCLE_GROUP_LABELS[m]}
-                </option>
-              ))}
-            </select>
+              onChange={setMuscleFilter}
+              options={muscleFilterOptions}
+              aria-label="Filter by muscle group"
+              align="right"
+              className="min-w-[180px]"
+            />
           </div>
 
-          <div className="max-h-[580px] overflow-y-auto divide-y divide-[#2E382E]">
+          <div className="max-h-[580px] overflow-y-auto space-y-1">
             {filtered.map((ex) => {
               const active = ex.id === selectedId;
               return (
                 <div
                   key={ex.id}
                   onClick={() => setSelectedId(ex.id)}
-                  className={`flex items-center justify-between gap-3 px-3 py-3 cursor-pointer rounded-lg transition ${
-                    active ? 'bg-[#0E3A4D]/50 border border-[#38BDF8]/40' : 'hover:bg-[#222922]'
+                  className={`relative flex items-center justify-between gap-3 rounded-lg border px-3 py-3 cursor-pointer transition not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.25rem+1px)] ${
+                    active
+                      ? 'bg-[#0E3A4D]/50 border-[#38BDF8]/40'
+                      : 'border-transparent hover:bg-[#222922]'
                   }`}
                 >
                   <div className="min-w-0">
@@ -384,45 +393,38 @@ export function ExercisesPage() {
                     <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
                       Primary Muscle
                     </label>
-                    <select
+                    <Dropdown
                       value={selectedExercise.muscleGroup}
-                      onChange={(e) =>
+                      onChange={(muscleGroup) =>
                         void upsertExercise({
                           ...selectedExercise,
-                          muscleGroup: e.target.value as MuscleGroup,
+                          muscleGroup,
                           updatedAt: new Date().toISOString(),
                         })
                       }
-                      className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
-                    >
-                      {MUSCLE_GROUPS.map((m) => (
-                        <option key={m} value={m}>
-                          {MUSCLE_GROUP_LABELS[m]}
-                        </option>
-                      ))}
-                    </select>
+                      options={MUSCLE_OPTIONS}
+                      aria-label="Primary muscle"
+                      className="mt-1"
+                    />
                   </div>
                   <div>
                     <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
                       Equipment
                     </label>
-                    <select
+                    <Dropdown
                       value={selectedExercise.equipment}
-                      onChange={(e) =>
+                      onChange={(equipment) =>
                         void upsertExercise({
                           ...selectedExercise,
-                          equipment: e.target.value as EquipmentType,
+                          equipment,
                           updatedAt: new Date().toISOString(),
                         })
                       }
-                      className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
-                    >
-                      {EQUIPMENT_TYPES.map((eq) => (
-                        <option key={eq} value={eq}>
-                          {EQUIPMENT_LABELS[eq]}
-                        </option>
-                      ))}
-                    </select>
+                      options={EQUIPMENT_OPTIONS}
+                      aria-label="Equipment"
+                      align="right"
+                      className="mt-1"
+                    />
                   </div>
                 </div>
 
