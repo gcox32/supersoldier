@@ -1,0 +1,73 @@
+import SwiftUI
+
+enum SSRTheme {
+    // Deep 1943 SSR Bunker Olive-Charcoal
+    static let bgPrimary = Color(hex: 0x0E110E)
+    static let bgSecondary = Color(hex: 0x161B16)
+    static let bgCard = Color(hex: 0x1C221C)
+    static let bgElevated = Color(hex: 0x242C24)
+    static let border = Color(hex: 0x2E382E)
+    static let borderBright = Color(hex: 0x3F4D3F)
+
+    // Aged Manila Dossier Paper & Stencil Text
+    static let textPrimary = Color(hex: 0xEDE4CE)
+    static let textSecondary = Color(hex: 0xB3AA95)
+    static let textMuted = Color(hex: 0x7A7566)
+    static let manila = Color(hex: 0xD9CAA6)
+
+    // Vita-Ray Chamber Cyan-Blue
+    static let vitaRay = Color(hex: 0x38BDF8)
+    static let vitaRayBright = Color(hex: 0x67E8F9)
+    static let vitaRayDim = Color(hex: 0x0E3A4D)
+
+    // Captain's Shield / Classified Rubber Stamp Crimson
+    static let crimson = Color(hex: 0xC83232)
+    static let crimsonBright = Color(hex: 0xEF4444)
+    static let crimsonDim = Color(hex: 0x471515)
+
+    // Tarnished Brass / Army Gold
+    static let brass = Color(hex: 0xC5A059)
+    static let brassBright = Color(hex: 0xE2C07A)
+    static let brassDim = Color(hex: 0x3D3118)
+
+    static let success = Color(hex: 0x4ADE80)
+}
+
+extension Color {
+    init(hex: UInt, alpha: Double = 1.0) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255.0,
+            green: Double((hex >> 8) & 0xFF) / 255.0,
+            blue: Double(hex & 0xFF) / 255.0,
+            opacity: alpha
+        )
+    }
+}
+
+struct SSRCardModifier: ViewModifier {
+    var highlight: Color? = nil
+
+    func body(content: Content) -> some View {
+        content
+            .padding(14)
+            .background(
+                LinearGradient(
+                    colors: [SSRTheme.bgCard, SSRTheme.bgSecondary],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(highlight ?? SSRTheme.border, lineWidth: highlight == nil ? 1 : 1.5)
+            )
+    }
+}
+
+extension View {
+    func ssrCard(highlight: Color? = nil) -> some View {
+        modifier(SSRCardModifier(highlight: highlight))
+    }
+}

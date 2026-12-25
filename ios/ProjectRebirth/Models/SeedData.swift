@@ -1,0 +1,224 @@
+import Foundation
+
+enum SeedData {
+    private static func daysAgo(_ days: Int) -> String {
+        ISO8601DateFormatter.standard.string(from: Date().addingTimeInterval(Double(-days) * 86400))
+    }
+
+    static let dataset: AppDataset = AppDataset(
+        exercises: [
+            Exercise(
+                id: "ex-incline-db-press",
+                name: "Incline Dumbbell Press",
+                muscleGroup: "chest",
+                secondaryMuscles: ["shoulders", "triceps"],
+                equipment: "dumbbell",
+                cues: "30° bench angle. Drive shoulders into pad, lower to upper chest with 2-second eccentric, press smoothly.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Upper-chest armor — built for the star-spangled uniform.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-barbell-bench",
+                name: "Barbell Bench Press",
+                muscleGroup: "chest",
+                secondaryMuscles: ["triceps", "shoulders"],
+                equipment: "barbell",
+                cues: "Arch upper back, plant feet hard, touch mid-sternum, drive bar slightly back toward rack.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Heavy pressing strength worthy of lifting the Vibranium shield.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-weighted-pullup",
+                name: "Weighted Pull-Up",
+                muscleGroup: "back",
+                secondaryMuscles: ["biceps", "core"],
+                equipment: "bodyweight",
+                cues: "Full dead hang at bottom, drive elbows down to ribs, chest to bar. No kipping.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Camp Lehigh flagpole discipline — pull your own weight and then some.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-chest-supported-row",
+                name: "Chest-Supported Dumbbell Row",
+                muscleGroup: "back",
+                secondaryMuscles: ["biceps"],
+                equipment: "dumbbell",
+                cues: "Pull elbows back toward hips, pause 1 second at peak contraction, stretch lats fully.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Thick upper back for that V-taper silhouette.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-ohp",
+                name: "Standing Overhead Press",
+                muscleGroup: "shoulders",
+                secondaryMuscles: ["triceps", "core"],
+                equipment: "barbell",
+                cues: "Brace glutes and abs, press bar straight overhead, push head through window at lockout.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Broad 1940s hero shoulders — zero momentum.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-lateral-raise",
+                name: "Cable Lateral Raise",
+                muscleGroup: "shoulders",
+                secondaryMuscles: nil,
+                equipment: "cable",
+                cues: "Set cable at wrist height, sweep out to 30° scapular plane, control the negative.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Capped delts fresh out of the Vita-Ray pod.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-barbell-squat",
+                name: "Back Squat",
+                muscleGroup: "quads",
+                secondaryMuscles: ["glutes", "core"],
+                equipment: "barbell",
+                cues: "Big belly brace, break hips and knees together, hit parallel or below, drive up explosively.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Chasing down HYDRA sedans barefoot in Brooklyn.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-rdl",
+                name: "Romanian Deadlift",
+                muscleGroup: "hamstrings",
+                secondaryMuscles: ["glutes", "back"],
+                equipment: "barbell",
+                cues: "Soft knees, hinge hips straight back keeping bar shaved against legs.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Posterior chain power.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-incline-curl",
+                name: "Incline Dumbbell Curl",
+                muscleGroup: "biceps",
+                secondaryMuscles: nil,
+                equipment: "dumbbell",
+                cues: "Elbows pinned behind torso on 45° bench, supinate pinky up, zero shoulder swing.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Sleeves optional.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-rope-pushdown",
+                name: "Cable Rope Triceps Pushdown",
+                muscleGroup: "triceps",
+                secondaryMuscles: nil,
+                equipment: "cable",
+                cues: "Lock elbows to ribs, spread rope handles apart at bottom lockout, slow 2-second return.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Lockout power for throwing the shield.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            )
+        ],
+        templates: [
+            WorkoutTemplate(
+                id: "tpl-push",
+                name: "Camp Lehigh Push",
+                codename: "OP-LEHIGH // PUSH",
+                description: "Chest, shoulders, and triceps focused on upper-body armor.",
+                focus: "Chest · Shoulders · Triceps",
+                createdAt: daysAgo(28),
+                exercises: [
+                    TemplateExercise(id: "te-1", templateId: "tpl-push", exerciseId: "ex-incline-db-press", orderIndex: 0, targetSets: 4, targetReps: "8-10", restSeconds: 120),
+                    TemplateExercise(id: "te-2", templateId: "tpl-push", exerciseId: "ex-barbell-bench", orderIndex: 1, targetSets: 3, targetReps: "6-8", restSeconds: 150),
+                    TemplateExercise(id: "te-3", templateId: "tpl-push", exerciseId: "ex-ohp", orderIndex: 2, targetSets: 3, targetReps: "6-8", restSeconds: 120),
+                    TemplateExercise(id: "te-4", templateId: "tpl-push", exerciseId: "ex-lateral-raise", orderIndex: 3, targetSets: 4, targetReps: "12-15", restSeconds: 60),
+                    TemplateExercise(id: "te-5", templateId: "tpl-push", exerciseId: "ex-rope-pushdown", orderIndex: 4, targetSets: 3, targetReps: "10-12", restSeconds: 75)
+                ]
+            ),
+            WorkoutTemplate(
+                id: "tpl-pull",
+                name: "Brooklyn Back & Arms",
+                codename: "OP-BROOKLYN // PULL",
+                description: "V-taper back width, thickness, and biceps conditioning.",
+                focus: "Back · Biceps",
+                createdAt: daysAgo(28),
+                exercises: [
+                    TemplateExercise(id: "te-6", templateId: "tpl-pull", exerciseId: "ex-weighted-pullup", orderIndex: 0, targetSets: 4, targetReps: "6-10", restSeconds: 120),
+                    TemplateExercise(id: "te-7", templateId: "tpl-pull", exerciseId: "ex-chest-supported-row", orderIndex: 1, targetSets: 4, targetReps: "8-12", restSeconds: 90),
+                    TemplateExercise(id: "te-8", templateId: "tpl-pull", exerciseId: "ex-incline-curl", orderIndex: 2, targetSets: 3, targetReps: "10-12", restSeconds: 75)
+                ]
+            ),
+            WorkoutTemplate(
+                id: "tpl-legs",
+                name: "Vita-Ray Lower Body",
+                codename: "OP-REBIRTH // LEGS",
+                description: "Explosive leg strength for chasing down HYDRA operatives.",
+                focus: "Quads · Hamstrings",
+                createdAt: daysAgo(28),
+                exercises: [
+                    TemplateExercise(id: "te-10", templateId: "tpl-legs", exerciseId: "ex-barbell-squat", orderIndex: 0, targetSets: 4, targetReps: "5-8", restSeconds: 180),
+                    TemplateExercise(id: "te-11", templateId: "tpl-legs", exerciseId: "ex-rdl", orderIndex: 1, targetSets: 3, targetReps: "8-10", restSeconds: 120)
+                ]
+            )
+        ],
+        sessions: [
+            WorkoutSession(
+                id: "sess-1",
+                templateId: "tpl-push",
+                name: "Camp Lehigh Push",
+                startedAt: daysAgo(5),
+                endedAt: daysAgo(5),
+                notes: "Strong incline press session.",
+                sets: [
+                    WorkoutSet(id: "set-1", sessionId: "sess-1", exerciseId: "ex-incline-db-press", setNumber: 1, weightLbs: 65, reps: 10, rpe: 8, isWarmup: false, isPr: false, completed: true, completedAt: daysAgo(5)),
+                    WorkoutSet(id: "set-2", sessionId: "sess-1", exerciseId: "ex-incline-db-press", setNumber: 2, weightLbs: 70, reps: 9, rpe: 8.5, isWarmup: false, isPr: true, completed: true, completedAt: daysAgo(5)),
+                    WorkoutSet(id: "set-3", sessionId: "sess-1", exerciseId: "ex-barbell-bench", setNumber: 1, weightLbs: 185, reps: 6, rpe: 8.5, isWarmup: false, isPr: false, completed: true, completedAt: daysAgo(5))
+                ]
+            ),
+            WorkoutSession(
+                id: "sess-2",
+                templateId: "tpl-pull",
+                name: "Brooklyn Back & Arms",
+                startedAt: daysAgo(2),
+                endedAt: daysAgo(2),
+                notes: "Weighted pull-ups felt light.",
+                sets: [
+                    WorkoutSet(id: "set-5", sessionId: "sess-2", exerciseId: "ex-weighted-pullup", setNumber: 1, weightLbs: 25, reps: 8, rpe: 8, isWarmup: false, isPr: true, completed: true, completedAt: daysAgo(2)),
+                    WorkoutSet(id: "set-6", sessionId: "sess-2", exerciseId: "ex-chest-supported-row", setNumber: 1, weightLbs: 75, reps: 10, rpe: 8.5, isWarmup: false, isPr: false, completed: true, completedAt: daysAgo(2))
+                ]
+            )
+        ],
+        bodyMetrics: [
+            BodyMetricLog(id: "bm-1", loggedAt: daysAgo(21), weightLbs: 162.4, chestIn: 38.5, armsIn: 14.1, waistIn: 32.0, shouldersIn: 45.5, notes: "Enlistment baseline — Day 1."),
+            BodyMetricLog(id: "bm-2", loggedAt: daysAgo(10), weightLbs: 164.1, chestIn: 39.0, armsIn: 14.3, waistIn: 31.8, shouldersIn: 46.0, notes: "Camp Lehigh week 2."),
+            BodyMetricLog(id: "bm-3", loggedAt: daysAgo(1), weightLbs: 165.8, chestIn: 39.6, armsIn: 14.6, waistIn: 31.5, shouldersIn: 46.7, notes: "Post-serum trajectory dialed in.")
+        ],
+        mediaAssets: [
+            MediaAsset(id: "media-hero", slotKey: "hero_banner", title: "SSR Headquarters Banner", caption: "Header still or silent loop", sceneQuote: "Strategic Scientific Reserve // Project Rebirth — Brooklyn, 1943", mediaType: "image", url: nil, loop: true, muted: true, updatedAt: nowISO()),
+            MediaAsset(id: "media-start", slotKey: "workout_start", title: "Mission Start Clip", caption: "Plays when launching a workout", sceneQuote: "“I can do this all day.”", mediaType: "video", url: nil, loop: false, muted: false, updatedAt: nowISO()),
+            MediaAsset(id: "media-pr", slotKey: "pr_celebration", title: "Vita-Ray PR Celebration Clip", caption: "Auto-plays whenever you hit a new Personal Record", sceneQuote: "VITA-RAY SATURATION 100% — NEW PERSONAL RECORD", mediaType: "video", url: nil, loop: true, muted: false, updatedAt: nowISO()),
+            MediaAsset(id: "media-rest", slotKey: "rest_timer_bg", title: "Camp Lehigh Rest Timer Loop", caption: "Background loop while resting between sets", sceneQuote: "Recover. Breathe. Prepare for the next set.", mediaType: "video", url: nil, loop: true, muted: true, updatedAt: nowISO()),
+            MediaAsset(id: "media-before", slotKey: "transformation_before", title: "Pre-Serum Reference Still (4-F)", caption: "Before-frame on Transformation Dossier", sceneQuote: "CLASSIFICATION: 4-F // PRE-SERUM BASELINE", mediaType: "image", url: nil, loop: false, muted: true, updatedAt: nowISO()),
+            MediaAsset(id: "media-after", slotKey: "transformation_after", title: "Post-Serum Target Still", caption: "Target Super Soldier still", sceneQuote: "SUBJECT 01 // PEAK HUMAN POTENTIAL", mediaType: "image", url: nil, loop: false, muted: true, updatedAt: nowISO())
+        ]
+    )
+}

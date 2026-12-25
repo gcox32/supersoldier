@@ -1,0 +1,543 @@
+import React, { useMemo, useState } from 'react';
+import {
+  FileSpreadsheet,
+  Film,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  EQUIPMENT_LABELS,
+  MUSCLE_GROUP_LABELS,
+  type EquipmentType,
+  type Exercise,
+  type MuscleGroup,
+} from '@supersoldier/shared';
+import { useStore } from '../lib/store';
+import { uploadMediaFile } from '../lib/supabase';
+import { MediaFrame } from '../components/MediaFrame';
+
+const MUSCLE_GROUPS = Object.keys(MUSCLE_GROUP_LABELS) as MuscleGroup[];
+const EQUIPMENT_TYPES = Object.keys(EQUIPMENT_LABELS) as EquipmentType[];
+
+export function ExercisesPage() {
+  const { data, upsertExercise, bulkAddExercises, deleteExercise } = useStore();
+
+  const [search, setSearch] = useState('');
+  const [muscleFilter, setMuscleFilter] = useState<string>('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showBulkModal, setShowBulkModal] = useState(false);
+
+  // Quick-add bar state
+  const [quickName, setQuickName] = useState('');
+  const [quickMuscle, setQuickMuscle] = useState<MuscleGroup>('chest');
+  const [quickEquipment, setQuickEquipment] = useState<EquipmentType>('barbell');
+
+  // Bulk import text
+  const [bulkText, setBulkText] = useState(
+    `Dumbbell Bulgarian Split Squat, quads, dumbbell, Keep torso slightly forward and drive through front heel\nFace Pull, shoulders, cable, Pull rope to forehead and externally rotate\nBarbell Curl, biceps, barbell, Strict form with elbows pinned`
+  );
+
+  const [uploadingField, setUploadingField] = useState<'video' | 'thumb' | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return data.exercises.filter((ex) => {
+      if (muscleFilter !== 'all' && ex.muscleGroup !== muscleFilter) return false;
+      if (!q) return true;
+      return (
+        ex.name.toLowerCase().includes(q) ||
+        ex.muscleGroup.toLowerCase().includes(q) ||
+        ex.equipment.toLowerCase().includes(q) ||
+        ex.cues.toLowerCase().includes(q)
+      );
+    });
+  }, [data.exercises, search, muscleFilter]);
+
+  const selectedExercise = useMemo(
+    () => data.exercises.find((e) => e.id === selectedId) ?? null,
+    [data.exercises, selectedId]
+  );
+
+  async function handleQuickAdd(e: React.FormEvent) {
+    e.preventDefault();
+    if (!quickName.trim()) return;
+    const now = new Date().toISOString();
+    const ex: Exercise = {
+      id: `ex-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: quickName.trim(),
+      muscleGroup: quickMuscle,
+      equipment: quickEquipment,
+      cues: '',
+      createdAt: now,
+      updatedAt: now,
+    };
+    await upsertExercise(ex);
+    setQuickName('');
+    setSelectedId(ex.id);
+  }
+
+  async function handleBulkImport() {
+    const now = new Date().toISOString();
+    const trimmed = bulkText.trim();
+    if (!trimmed) return;
+
+    let parsed: Exercise[] = [];
+    if (trimmed.startsWith('[')) {
+      try {
+        const arr = JSON.parse(trimmed) as Array<Partial<Exercise>>;
+        parsed = arr
+          .filter((item) => Boolean(item.name))
+          .map((item, idx) => ({
+            id: `ex-${Date.now()}-${idx}`,
+            name: String(item.name).trim(),
+            muscleGroup: (MUSCLE_GROUPS.includes(item.muscleGroup as MuscleGroup)
+              ? item.muscleGroup
+              : 'full_body') as MuscleGroup,
+            equipment: (EQUIPMENT_TYPES.includes(item.equipment as EquipmentType)
+              ? item.equipment
+              : 'other') as EquipmentType,
+            cues: item.cues ?? '',
+            videoUrl: item.videoUrl ?? null,
+            thumbnailUrl: item.thumbnailUrl ?? null,
+            movieRefQuote: item.movieRefQuote ?? null,
+            createdAt: now,
+            updatedAt: now,
+          }));
+      } catch {
+        alert('Invalid JSON array.');
+        return;
+      }
+    } else {
+      const lines = trimmed
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+      parsed = lines.map((line, idx) => {
+        const parts = line.split(',').map((p) => p.trim());
+        const name = parts[0] || `Exercise ${idx + 1}`;
+        const rawMuscle = (parts[1] || 'full_body').toLowerCase() as MuscleGroup;
+        const rawEquip = (parts[2] || 'barbell').toLowerCase() as EquipmentType;
+        const cues = parts.slice(3).join(', ');
+        return {
+          id: `ex-${Date.now()}-${idx}`,
+          name,
+          muscleGroup: MUSCLE_GROUPS.includes(rawMuscle) ? rawMuscle : 'full_body',
+          equipment: EQUIPMENT_TYPES.includes(rawEquip) ? rawEquip : 'barbell',
+          cues,
+          createdAt: now,
+          updatedAt: now,
+        };
+      });
+    }
+
+    if (parsed.length > 0) {
+      await bulkAddExercises(parsed);
+      setShowBulkModal(false);
+    }
+  }
+
+  async function handleFileUpload(file: File, kind: 'video' | 'thumb') {
+    if (!selectedExercise) return;
+    setUploadingField(kind);
+    try {
+      const url = await uploadMediaFile(file, `exercises/${selectedExercise.id}`);
+      await upsertExercise({
+        ...selectedExercise,
+        videoUrl: kind === 'video' ? url : selectedExercise.videoUrl,
+        thumbnailUrl: kind === 'thumb' ? url : selectedExercise.thumbnailUrl,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setUploadingField(null);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-[Oswald] text-3xl font-bold uppercase tracking-wider text-[#EDE4CE]">
+            Exercise Armory
+          </h1>
+          <p className="font-mono text-xs text-[#7A7566]">
+            RAPID DESKTOP DATABASE EDITOR // ADD EXERCISES, CUES & DEMO VIDEOS
+          </p>
+        </div>
+        <button
+          onClick={() => setShowBulkModal(true)}
+          className="flex items-center gap-2 rounded-lg border border-[#C5A059]/50 bg-[#3D3118]/60 px-4 py-2 font-[Oswald] text-sm uppercase tracking-wider text-[#E2C07A] hover:bg-[#3D3118] transition cursor-pointer"
+        >
+          <FileSpreadsheet className="h-4 w-4" /> Bulk Import (CSV / JSON)
+        </button>
+      </div>
+
+      {/* Inline Quick-Add Bar */}
+      <form
+        onSubmit={handleQuickAdd}
+        className="ssr-card grid grid-cols-1 gap-3 rounded-xl p-4 md:grid-cols-12"
+      >
+        <input
+          type="text"
+          value={quickName}
+          onChange={(e) => setQuickName(e.target.value)}
+          placeholder="Quick-add exercise name (e.g., Weighted Dip)..."
+          className="rounded-lg border border-[#2E382E] bg-[#0E110E] px-3.5 py-2 text-sm text-[#EDE4CE] placeholder-[#7A7566] focus:border-[#38BDF8] focus:outline-none md:col-span-5"
+        />
+        <select
+          value={quickMuscle}
+          onChange={(e) => setQuickMuscle(e.target.value as MuscleGroup)}
+          className="rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE] focus:border-[#38BDF8] focus:outline-none md:col-span-3"
+        >
+          {MUSCLE_GROUPS.map((m) => (
+            <option key={m} value={m}>
+              {MUSCLE_GROUP_LABELS[m]}
+            </option>
+          ))}
+        </select>
+        <select
+          value={quickEquipment}
+          onChange={(e) => setQuickEquipment(e.target.value as EquipmentType)}
+          className="rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE] focus:border-[#38BDF8] focus:outline-none md:col-span-2"
+        >
+          {EQUIPMENT_TYPES.map((eq) => (
+            <option key={eq} value={eq}>
+              {EQUIPMENT_LABELS[eq]}
+            </option>
+          ))}
+        </select>
+        <button
+          type="submit"
+          className="flex items-center justify-center gap-1.5 rounded-lg bg-[#38BDF8] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] transition md:col-span-2 cursor-pointer"
+        >
+          <Plus className="h-4 w-4" /> Add
+        </button>
+      </form>
+
+      {/* Main Split View: Table + Inspector */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Table */}
+        <div className="ssr-card rounded-xl p-4 lg:col-span-7">
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#7A7566]" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search armory..."
+                className="w-full rounded-lg border border-[#2E382E] bg-[#0E110E] py-2 pl-9 pr-3 text-sm text-[#EDE4CE] placeholder-[#7A7566] focus:border-[#38BDF8] focus:outline-none"
+              />
+            </div>
+            <select
+              value={muscleFilter}
+              onChange={(e) => setMuscleFilter(e.target.value)}
+              className="rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
+            >
+              <option value="all">All Muscles ({data.exercises.length})</option>
+              {MUSCLE_GROUPS.map((m) => (
+                <option key={m} value={m}>
+                  {MUSCLE_GROUP_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="max-h-[580px] overflow-y-auto divide-y divide-[#2E382E]">
+            {filtered.map((ex) => {
+              const active = ex.id === selectedId;
+              return (
+                <div
+                  key={ex.id}
+                  onClick={() => setSelectedId(ex.id)}
+                  className={`flex items-center justify-between gap-3 px-3 py-3 cursor-pointer rounded-lg transition ${
+                    active ? 'bg-[#0E3A4D]/50 border border-[#38BDF8]/40' : 'hover:bg-[#222922]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate font-medium text-[#EDE4CE]">{ex.name}</p>
+                      {ex.videoUrl && (
+                        <span className="inline-flex items-center gap-1 rounded bg-[#0E3A4D] px-1.5 py-0.5 font-mono text-[10px] text-[#67E8F9]">
+                          <Film className="h-3 w-3" /> CLIP
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 font-mono text-[11px] uppercase text-[#7A7566]">
+                      {MUSCLE_GROUP_LABELS[ex.muscleGroup]} · {EQUIPMENT_LABELS[ex.equipment]}
+                    </p>
+                  </div>
+                  <button
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      if (confirm(`Delete "${ex.name}"?`)) {
+                        void deleteExercise(ex.id);
+                        if (selectedId === ex.id) setSelectedId(null);
+                      }
+                    }}
+                    className="rounded p-1.5 text-[#7A7566] hover:bg-[#471515] hover:text-[#EF4444] transition cursor-pointer"
+                    title="Delete exercise"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              );
+            })}
+            {filtered.length === 0 && (
+              <p className="py-10 text-center font-mono text-xs text-[#7A7566]">
+                No matching exercises in the Armory.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Right Inspector */}
+        <div className="ssr-card rounded-xl p-5 lg:col-span-5">
+          {selectedExercise ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-[#2E382E] pb-3">
+                <div>
+                  <span className="font-mono text-[10px] uppercase tracking-widest text-[#C5A059]">
+                    DOSSIER INSPECTOR
+                  </span>
+                  <h2 className="font-[Oswald] text-xl uppercase tracking-wide text-[#EDE4CE]">
+                    {selectedExercise.name}
+                  </h2>
+                </div>
+                <button
+                  onClick={() => setSelectedId(null)}
+                  className="rounded p-1 text-[#7A7566] hover:text-[#EDE4CE] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <MediaFrame
+                url={selectedExercise.videoUrl || selectedExercise.thumbnailUrl}
+                mediaType={selectedExercise.videoUrl ? 'video' : 'image'}
+                label={selectedExercise.name}
+                quote={selectedExercise.movieRefQuote ?? undefined}
+                aspectClass="aspect-video"
+              />
+
+              {/* Video & Thumbnail Uploaders */}
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[#38BDF8]/40 bg-[#0E3A4D]/20 p-3 text-center hover:bg-[#0E3A4D]/40 transition cursor-pointer">
+                  <Upload className="h-4 w-4 text-[#67E8F9]" />
+                  <span className="mt-1 font-mono text-[11px] text-[#67E8F9]">
+                    {uploadingField === 'video' ? 'Uploading...' : 'Upload Demo Clip'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="video/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleFileUpload(f, 'video');
+                    }}
+                  />
+                </label>
+
+                <label className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[#C5A059]/40 bg-[#3D3118]/20 p-3 text-center hover:bg-[#3D3118]/40 transition cursor-pointer">
+                  <Upload className="h-4 w-4 text-[#E2C07A]" />
+                  <span className="mt-1 font-mono text-[11px] text-[#E2C07A]">
+                    {uploadingField === 'thumb' ? 'Uploading...' : 'Upload Still / Thumb'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleFileUpload(f, 'thumb');
+                    }}
+                  />
+                </label>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
+                    Exercise Name
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedExercise.name}
+                    onChange={(e) =>
+                      void upsertExercise({
+                        ...selectedExercise,
+                        name: e.target.value,
+                        updatedAt: new Date().toISOString(),
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
+                      Primary Muscle
+                    </label>
+                    <select
+                      value={selectedExercise.muscleGroup}
+                      onChange={(e) =>
+                        void upsertExercise({
+                          ...selectedExercise,
+                          muscleGroup: e.target.value as MuscleGroup,
+                          updatedAt: new Date().toISOString(),
+                        })
+                      }
+                      className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
+                    >
+                      {MUSCLE_GROUPS.map((m) => (
+                        <option key={m} value={m}>
+                          {MUSCLE_GROUP_LABELS[m]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
+                      Equipment
+                    </label>
+                    <select
+                      value={selectedExercise.equipment}
+                      onChange={(e) =>
+                        void upsertExercise({
+                          ...selectedExercise,
+                          equipment: e.target.value as EquipmentType,
+                          updatedAt: new Date().toISOString(),
+                        })
+                      }
+                      className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
+                    >
+                      {EQUIPMENT_TYPES.map((eq) => (
+                        <option key={eq} value={eq}>
+                          {EQUIPMENT_LABELS[eq]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
+                    Demo Video URL (Direct MP4 / Supabase URL)
+                  </label>
+                  <input
+                    type="url"
+                    value={selectedExercise.videoUrl ?? ''}
+                    placeholder="https://..."
+                    onChange={(e) =>
+                      void upsertExercise({
+                        ...selectedExercise,
+                        videoUrl: e.target.value || null,
+                        updatedAt: new Date().toISOString(),
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 font-mono text-xs text-[#EDE4CE]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
+                    Coaching Cues
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={selectedExercise.cues}
+                    onChange={(e) =>
+                      void upsertExercise({
+                        ...selectedExercise,
+                        cues: e.target.value,
+                        updatedAt: new Date().toISOString(),
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
+                    SSR / Movie Flavor Note
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedExercise.movieRefQuote ?? ''}
+                    placeholder="e.g., Built for lifting the Vibranium shield."
+                    onChange={(e) =>
+                      void upsertExercise({
+                        ...selectedExercise,
+                        movieRefQuote: e.target.value || null,
+                        updatedAt: new Date().toISOString(),
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex h-full min-h-[360px] flex-col items-center justify-center text-center">
+              <p className="font-[Oswald] text-lg uppercase tracking-wider text-[#C5A059]">
+                Select an Exercise
+              </p>
+              <p className="mt-1 max-w-xs font-mono text-xs text-[#7A7566]">
+                Click any exercise on the left to edit cues, attach video demos, or upload a movie
+                still.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Bulk Import Modal */}
+      {showBulkModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="ssr-card w-full max-w-2xl rounded-xl p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="font-[Oswald] text-xl uppercase tracking-wider text-[#EDE4CE]">
+                Bulk Armory Import (CSV or JSON)
+              </h2>
+              <button
+                onClick={() => setShowBulkModal(false)}
+                className="text-[#7A7566] hover:text-[#EDE4CE] cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mt-2 font-mono text-xs text-[#B3AA95]">
+              Paste one exercise per line as: <code className="text-[#67E8F9]">Name, muscle_group, equipment, coaching cues</code> — or paste a JSON array.
+            </p>
+            <textarea
+              rows={9}
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              className="mt-3 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] p-3 font-mono text-xs text-[#EDE4CE] focus:border-[#38BDF8] focus:outline-none"
+            />
+            <div className="mt-4 flex justify-end gap-3">
+              <button
+                onClick={() => setShowBulkModal(false)}
+                className="rounded-lg border border-[#2E382E] px-4 py-2 text-sm text-[#B3AA95] hover:text-[#EDE4CE] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleBulkImport}
+                className="rounded-lg bg-[#38BDF8] px-5 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer"
+              >
+                Import Into Armory
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
