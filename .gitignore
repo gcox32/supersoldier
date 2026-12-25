@@ -22,3 +22,6 @@ web-build/
 npm-debug.log*
 .vscode/
 .idea/
+
+# local
+assets/clips/
