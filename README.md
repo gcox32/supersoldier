@@ -31,8 +31,8 @@ In Xcode, select the **ProjectRebirth** target → **Signing & Capabilities** �
 3. Add your **Project URL** and **Anon Key** from *Project Settings → API*:
    - **Desktop (`web/.env.local`)**:
      ```env
-     VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-     VITE_SUPABASE_ANON_KEY=YOUR_ANON_KEY
+     VITE_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+     VITE_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_KEY
      ```
    - **iPhone**: Tap the film icon in the top-right of the **HQ** tab and paste your Supabase URL & Anon Key directly in **SSR Vault & Sync**.
 4. In the Desktop app (`npm run web`), click **Seed DB** in the bottom-left sidebar to populate the starter exercises, Camp Lehigh blueprints, and Media Vault slots.

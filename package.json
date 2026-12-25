@@ -11,6 +11,7 @@
     "web": "npm --workspace=web run dev",
     "web:build": "npm --workspace=web run build",
     "ios": "open ios/ProjectRebirth.xcodeproj",
+    "icons:generate": "python3 scripts/generate-icons.py",
     "typecheck": "npm --workspace=shared run typecheck && npm --workspace=web run typecheck"
   }
 }
