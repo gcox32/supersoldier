@@ -48,7 +48,11 @@ function loadLocalDataset(): AppDataset {
     if (!raw) return SEED_DATASET;
     const parsed = JSON.parse(raw) as AppDataset;
     if (!parsed.exercises || !parsed.mediaAssets) return SEED_DATASET;
-    return parsed;
+    const mediaMap = new Map(parsed.mediaAssets.map((m) => [m.slotKey, m]));
+    return {
+      ...parsed,
+      mediaAssets: SEED_DATASET.mediaAssets.map((slot) => mediaMap.get(slot.slotKey) ?? slot),
+    };
   } catch {
     return SEED_DATASET;
   }
@@ -455,7 +459,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           notes: log.notes ?? null,
         });
       }
-      flashStatus('Logged Project Rebirth measurement.');
+      flashStatus('Logged Project: Rebirth measurement.');
     },
     [flashStatus]
   );

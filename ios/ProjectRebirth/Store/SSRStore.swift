@@ -28,7 +28,9 @@ final class SSRStore: ObservableObject {
         self.supabaseUrl = UserDefaults.standard.string(forKey: "ssr_supabase_url") ?? ""
         self.supabaseAnonKey = UserDefaults.standard.string(forKey: "ssr_supabase_anon_key") ?? ""
         if let raw = try? Data(contentsOf: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("project_rebirth_dataset.json")),
-           let decoded = try? JSONDecoder().decode(AppDataset.self, from: raw) {
+           var decoded = try? JSONDecoder().decode(AppDataset.self, from: raw) {
+            let mediaBySlot = Dictionary(uniqueKeysWithValues: decoded.mediaAssets.map { ($0.slotKey, $0) })
+            decoded.mediaAssets = SeedData.dataset.mediaAssets.map { mediaBySlot[$0.slotKey] ?? $0 }
             self.data = decoded
         } else {
             self.data = SeedData.dataset

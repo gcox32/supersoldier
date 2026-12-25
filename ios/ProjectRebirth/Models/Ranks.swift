@@ -22,7 +22,7 @@ enum RebirthRanks {
             id: "vita-candidate",
             code: "SSR-02",
             title: "Vita-Ray Candidate",
-            subtitle: "Selected by Dr. Erskine for Project Rebirth",
+            subtitle: "Selected by Dr. Erskine for Project: Rebirth",
             minScore: 800,
             quote: "Not a perfect soldier, but a good man."
         ),

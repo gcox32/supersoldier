@@ -16,6 +16,16 @@ struct PRCelebrationPayload: Identifiable {
     let e1rm: Int
 }
 
+struct WorkoutDebriefPayload: Identifiable {
+    let id = UUID()
+    let sessionName: String
+    let completedSets: Int
+    let totalVolumeLbs: Int
+    let prCount: Int
+    let rankTitle: String
+    let score: Int
+}
+
 struct TrainView: View {
     @EnvironmentObject var store: SSRStore
     @Binding var pendingTemplate: WorkoutTemplate?
@@ -35,7 +45,7 @@ struct TrainView: View {
     @State private var inspectExercise: Exercise? = nil
     @State private var showAddExercise = false
     @State private var prPayload: PRCelebrationPayload? = nil
-    @State private var showSavedToast = false
+    @State private var debriefPayload: WorkoutDebriefPayload? = nil
 
     private var exerciseMap: [String: Exercise] {
         Dictionary(uniqueKeysWithValues: store.data.exercises.map { ($0.id, $0) })
@@ -64,6 +74,13 @@ struct TrainView: View {
                     prCelebrationOverlay(pr)
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                         .zIndex(50)
+                }
+
+                // Full-screen Post-Workout Mission Debrief Overlay
+                if let debrief = debriefPayload {
+                    workoutDebriefOverlay(debrief)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        .zIndex(55)
                 }
             }
             .navigationTitle(sessionName ?? "Field Operations")
@@ -118,11 +135,6 @@ struct TrainView: View {
             }
             .sheet(isPresented: $showAddExercise) {
                 addExercisePickerSheet
-            }
-            .alert("Mission Accomplished", isPresented: $showSavedToast) {
-                Button("I Can Do This All Day", role: .cancel) {}
-            } message: {
-                Text("Workout logged to Project Rebirth and Vita-Ray score updated.")
             }
         }
     }
@@ -453,6 +465,70 @@ struct TrainView: View {
         }
     }
 
+    private func workoutDebriefOverlay(_ debrief: WorkoutDebriefPayload) -> some View {
+        ZStack {
+            Color.black.opacity(0.88).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Text("MISSION ACCOMPLISHED // DEBRIEF")
+                    .font(.system(size: 11, weight: .black, design: .monospaced))
+                    .tracking(1.6)
+                    .foregroundStyle(SSRTheme.brassBright)
+
+                Text(debrief.sessionName.uppercased())
+                    .font(.system(size: 22, weight: .black))
+                    .foregroundStyle(SSRTheme.textPrimary)
+                    .multilineTextAlignment(.center)
+
+                HStack(spacing: 10) {
+                    debriefStatBox(label: "SETS", value: "\(debrief.completedSets)")
+                    debriefStatBox(label: "VOLUME", value: "\(debrief.totalVolumeLbs.formatted()) lb")
+                    debriefStatBox(label: "PRs", value: "\(debrief.prCount)", highlight: debrief.prCount > 0)
+                }
+
+                SSRReelView(asset: store.asset(for: .workout_complete), height: 220)
+
+                Text("\(debrief.rankTitle.uppercased())  ·  \(debrief.score) VITA-RAY PTS")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .tracking(1.1)
+                    .foregroundStyle(SSRTheme.vitaRayBright)
+
+                Button {
+                    withAnimation { debriefPayload = nil }
+                } label: {
+                    Text("TALLER.")
+                        .font(.system(size: 14, weight: .black, design: .monospaced))
+                        .tracking(1.8)
+                        .foregroundStyle(SSRTheme.bgPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(SSRTheme.vitaRay)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+            }
+            .padding(20)
+            .ssrCard(highlight: SSRTheme.brass)
+            .padding(18)
+        }
+    }
+
+    private func debriefStatBox(label: String, value: String, highlight: Bool = false) -> some View {
+        VStack(spacing: 3) {
+            Text(label)
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .tracking(1.2)
+                .foregroundStyle(SSRTheme.textMuted)
+            Text(value)
+                .font(.system(size: 15, weight: .black, design: .monospaced))
+                .foregroundStyle(highlight ? SSRTheme.vitaRayBright : SSRTheme.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(SSRTheme.bgElevated)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
     private var addExercisePickerSheet: some View {
         NavigationStack {
             List(store.data.exercises) { ex in
@@ -585,11 +661,24 @@ struct TrainView: View {
             sets: completedSets
         )
         await store.saveSession(session)
+        let totalVolume = Int(completedSets.reduce(0.0) { $0 + $1.weightLbs * Double($1.reps) })
+        let prCount = completedSets.filter(\.isPr).count
+        let rankInfo = RebirthRanks.progress(for: store.data.sessions)
+
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         sessionName = nil
         blocks = []
         restSecondsLeft = 0
-        showSavedToast = true
+        withAnimation(.spring(response: 0.35)) {
+            debriefPayload = WorkoutDebriefPayload(
+                sessionName: name,
+                completedSets: completedSets.count,
+                totalVolumeLbs: totalVolume,
+                prCount: prCount,
+                rankTitle: rankInfo.currentRank.title,
+                score: rankInfo.score
+            )
+        }
     }
 }
 

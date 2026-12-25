@@ -1,10 +1,10 @@
-# PROJECT REBIRTH // SUPERSOLDIER
+# PROJECT: REBIRTH // SUPERSOLDIER
 
-A personal workout tracker themed around Steve Rogers' transformation into Captain America (*Captain America: The First Avenger*, 1943 SSR / Project Rebirth), featuring:
+A personal workout tracker themed around Steve Rogers' transformation into Captain America (*Captain America: The First Avenger*, 1943 SSR / Project: Rebirth), featuring:
 
 - **Native iOS App (`ios/ProjectRebirth.xcodeproj`)** — SwiftUI + `AVKit` + Swift `Charts` + `PhotosUI` + haptics. Zero third-party Swift Package dependencies. Includes the animated Vita-Ray Chamber Dial, gym-floor set logging, rest timer, exercise clip/cues briefings, automatic **Vita-Ray PR Celebration**, and direct Photos Library clip/still loading.
 - **Desktop SSR Command Center (`web/`)** — Vite + React + TypeScript + Tailwind CSS for rapid exercise entry, CSV/JSON bulk imports, workout blueprint building, transformation logging, and managing your personal movie clips & stills in the **SSR Media Vault**.
-- **Shared Package (`shared/`)** — TypeScript types, SSR color tokens, Epley e1RM / PR detection, and the Project Rebirth rank progression system (`CLASS 4-F` → `The First Avenger`).
+- **Shared Package (`shared/`)** — TypeScript types, SSR color tokens, Epley e1RM / PR detection, and the Project: Rebirth rank progression system (`CLASS 4-F` → `The First Avenger`).
 - **Supabase Backend (`supabase/schema.sql`)** — Postgres tables + `ssr-media` Storage bucket for instant sync between the Desktop Command Center and your iPhone. Both apps also work immediately offline in **Local Sandbox Mode**.
 
 ---

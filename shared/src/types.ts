@@ -96,6 +96,7 @@ export interface BodyMetricLog {
 export type SceneSlotKey =
   | 'hero_banner'
   | 'workout_start'
+  | 'workout_complete'
   | 'pr_celebration'
   | 'rest_timer_bg'
   | 'transformation_before'

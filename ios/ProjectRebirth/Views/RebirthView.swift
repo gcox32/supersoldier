@@ -53,7 +53,7 @@ struct RebirthView: View {
                         }
 
                         if store.data.bodyMetrics.isEmpty {
-                            Text("Log your first weigh-in to chart your Project Rebirth curve.")
+                            Text("Log your first weigh-in to chart your Project: Rebirth curve.")
                                 .font(.caption)
                                 .foregroundStyle(SSRTheme.textMuted)
                                 .padding(.vertical, 24)
@@ -141,7 +141,7 @@ struct RebirthView: View {
                     }
 
                     // Clearance Ladder
-                    Label("PROJECT REBIRTH CLEARANCE LADDER", systemImage: "star.circle.fill")
+                    Label("PROJECT: REBIRTH CLEARANCE LADDER", systemImage: "star.circle.fill")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .tracking(1.4)
                         .foregroundStyle(SSRTheme.brass)
@@ -174,7 +174,7 @@ struct RebirthView: View {
                 .padding(16)
             }
             .background(SSRTheme.bgPrimary.ignoresSafeArea())
-            .navigationTitle("Project Rebirth")
+            .navigationTitle("Project: Rebirth")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

@@ -2,7 +2,7 @@
   "name": "supersoldier",
   "private": true,
   "version": "1.0.0",
-  "description": "Project Rebirth — Captain America: The First Avenger themed workout tracker (Native SwiftUI iOS + Desktop Command Center)",
+  "description": "Project: Rebirth — Captain America: The First Avenger themed workout tracker (Native SwiftUI iOS + Desktop Command Center)",
   "workspaces": [
     "shared",
     "web"
@@ -12,6 +12,8 @@
     "web:build": "npm --workspace=web run build",
     "ios": "open ios/ProjectRebirth.xcodeproj",
     "icons:generate": "python3 scripts/generate-icons.py",
+    "media:clip": "swift -suppress-warnings scripts/clip-media.swift",
+    "media:upload": "node scripts/upload-media.mjs",
     "typecheck": "npm --workspace=shared run typecheck && npm --workspace=web run typecheck"
   }
 }

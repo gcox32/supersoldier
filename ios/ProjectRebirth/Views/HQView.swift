@@ -124,7 +124,7 @@ struct HQView: View {
             .refreshable {
                 await store.refreshFromSupabase()
             }
-            .navigationTitle("Project Rebirth")
+            .navigationTitle("Project: Rebirth")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

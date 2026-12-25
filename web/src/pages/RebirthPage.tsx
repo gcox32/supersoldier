@@ -76,7 +76,7 @@ export function RebirthPage() {
     <div className="space-y-6">
       <div>
         <span className="font-mono text-[11px] uppercase tracking-widest text-[#38BDF8]">
-          PROJECT REBIRTH // PHYSICAL TRANSFORMATION DOSSIER
+          PROJECT: REBIRTH // PHYSICAL TRANSFORMATION DOSSIER
         </span>
         <h1 className="font-[Oswald] text-3xl font-bold uppercase tracking-wider text-[#EDE4CE]">
           Subject 01 Transformation Log
@@ -318,7 +318,7 @@ export function RebirthPage() {
       {/* Rank Progression Milestones */}
       <div className="ssr-card rounded-xl p-5">
         <h2 className="mb-4 font-[Oswald] text-xl uppercase tracking-wider text-[#EDE4CE]">
-          Project Rebirth Clearance Ladder
+          Project: Rebirth Clearance Ladder
         </h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {REBIRTH_RANKS.map((rank) => {

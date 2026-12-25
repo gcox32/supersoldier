@@ -35,6 +35,7 @@ enum EquipmentType: String, Codable, CaseIterable, Identifiable {
 enum SceneSlotKey: String, Codable, CaseIterable, Identifiable {
     case hero_banner
     case workout_start
+    case workout_complete
     case pr_celebration
     case rest_timer_bg
     case transformation_before

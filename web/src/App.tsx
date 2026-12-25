@@ -26,7 +26,7 @@ const NAV_ITEMS = [
   { id: 'exercises', label: 'Exercise Armory', icon: Dumbbell },
   { id: 'templates', label: 'Workout Blueprints', icon: ListChecks },
   { id: 'media', label: 'SSR Media Vault', icon: Film },
-  { id: 'rebirth', label: 'Project Rebirth', icon: Activity },
+  { id: 'rebirth', label: 'Project: Rebirth', icon: Activity },
   { id: 'history', label: 'Mission Logs & PRs', icon: History },
 ] as const;
 
@@ -53,7 +53,7 @@ function Shell() {
             <SSRShieldCrest className="h-10 w-10 shrink-0" />
             <div>
               <p className="font-[Oswald] text-lg font-bold uppercase tracking-wider text-[#EDE4CE] leading-tight">
-                Project Rebirth
+                Project: Rebirth
               </p>
               <p className="font-mono text-[10px] uppercase tracking-widest text-[#C5A059]">
                 SSR COMMAND // 1943
