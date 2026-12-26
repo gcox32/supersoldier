@@ -7,6 +7,8 @@ import {
   Copy,
   Database,
   Flame,
+  Globe,
+  Loader2,
   Mic,
   Plus,
   Search,
@@ -50,6 +52,7 @@ import {
 import { useStore } from '../lib/store';
 import { Dropdown, type DropdownOption } from '../components/Dropdown';
 import { FoodCaptureModal } from '../components/FoodCaptureModal';
+import { searchOpenFoodFacts } from '../lib/externalFoods';
 
 type SubTab = 'log' | 'library' | 'targets';
 
@@ -355,6 +358,10 @@ export function NutritionPage() {
   // --- Food Library & Meal Builder State ---
   const [libSearch, setLibSearch] = useState('');
   const [libCategory, setLibCategory] = useState<FoodCategory | 'all'>('all');
+  const [extQuery, setExtQuery] = useState('');
+  const [extSearching, setExtSearching] = useState(false);
+  const [extResults, setExtResults] = useState<FoodItem[]>([]);
+  const [extError, setExtError] = useState<string | null>(null);
   const [newFoodName, setNewFoodName] = useState('');
   const [newFoodCategory, setNewFoodCategory] = useState<FoodCategory>('protein');
   const [newFoodPrep, setNewFoodPrep] = useState<FoodPrepState>('cooked');
@@ -395,6 +402,24 @@ export function NutritionPage() {
       })),
     [data.foods]
   );
+
+  async function handleSearchExternal(e: React.FormEvent) {
+    e.preventDefault();
+    if (!extQuery.trim()) return;
+    setExtSearching(true);
+    setExtError(null);
+    try {
+      const hits = await searchOpenFoodFacts(extQuery, data.foods, 8);
+      setExtResults(hits);
+      if (hits.length === 0) {
+        setExtError('No packaged foods matched that query or barcode.');
+      }
+    } catch {
+      setExtError('Open Food Facts lookup failed — check network connection.');
+    } finally {
+      setExtSearching(false);
+    }
+  }
 
   async function handleCreateFood(e: React.FormEvent) {
     e.preventDefault();
@@ -1042,7 +1067,7 @@ export function NutritionPage() {
                           P {food.proteinPer100g} · C {food.carbsPer100g} · F {food.fatPer100g}
                         </p>
                       </div>
-                      {food.source === 'user' && (
+                      {(food.source === 'user' || food.source === 'open_food_facts' || food.source === 'llm') && (
                         <button
                           type="button"
                           onClick={() => void deleteFood(food.id)}
@@ -1056,6 +1081,74 @@ export function NutritionPage() {
                 ))}
               </div>
             </div>
+
+            {/* External Lookup: Open Food Facts (Search / Barcode -> Auto-Cache) */}
+            <form onSubmit={handleSearchExternal} className="ssr-card rounded-xl p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
+                  <Globe className="h-4 w-4 text-[#C5A059]" /> Import Packaged Food / Barcode
+                </h3>
+                <span className="font-mono text-[10px] uppercase text-[#7A7566]">
+                  OPEN FOOD FACTS
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={extQuery}
+                  onChange={(e) => setExtQuery(e.target.value)}
+                  placeholder='Search brand/product (e.g. "Fairlife") or enter UPC barcode...'
+                  className="flex-1 rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
+                />
+                <button
+                  type="submit"
+                  disabled={extSearching || !extQuery.trim()}
+                  className="flex items-center gap-1.5 rounded-lg border border-[#C5A059]/50 bg-[#3D3118]/50 px-4 py-2 font-mono text-xs uppercase text-[#E2C07A] hover:bg-[#3D3118] disabled:opacity-40 cursor-pointer"
+                >
+                  {extSearching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+                  Search
+                </button>
+              </div>
+
+              {extError && <p className="font-mono text-[11px] text-[#EF4444]">{extError}</p>}
+
+              {extResults.length > 0 && (
+                <div className="max-h-60 overflow-y-auto space-y-1">
+                  {extResults.map((item) => {
+                    const alreadySaved = data.foods.some((f) => f.id === item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className="relative flex items-center justify-between gap-3 rounded-lg border border-transparent bg-[#121612] px-3 py-2 hover:border-[#2E382E] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.25rem+1px)]"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-[#EDE4CE]">
+                            {item.name}
+                            {item.brand ? ` (${item.brand})` : ''}
+                          </p>
+                          <p className="font-mono text-[10px] text-[#7A7566]">
+                            {item.kcalPer100g} kcal/100g · P {item.proteinPer100g} · C {item.carbsPer100g} · F {item.fatPer100g}
+                            {item.barcode ? ` · UPC ${item.barcode}` : ''}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={alreadySaved}
+                          onClick={() => void upsertFood(item)}
+                          className={`shrink-0 rounded px-2.5 py-1 font-mono text-[10px] uppercase ${
+                            alreadySaved
+                              ? 'bg-[#143320] text-[#4ADE80] cursor-default'
+                              : 'bg-[#38BDF8] font-bold text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer'
+                          }`}
+                        >
+                          {alreadySaved ? 'In DB ✓' : '+ Import'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </form>
 
             {/* Add Custom Food Form */}
             <form onSubmit={handleCreateFood} className="ssr-card rounded-xl p-5 space-y-3.5">

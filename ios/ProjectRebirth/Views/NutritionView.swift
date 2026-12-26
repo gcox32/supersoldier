@@ -22,6 +22,7 @@ struct NutritionView: View {
     @State private var showQuickMacroSheet = false
     @State private var showNewFoodSheet = false
     @State private var showNewMealSheet = false
+    @State private var showBarcodeSheet = false
     @State private var captureMode: FoodCaptureSheet.Mode? = nil
 
     // Food DB Filter
@@ -136,6 +137,11 @@ struct NutritionView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
+                            showBarcodeSheet = true
+                        } label: {
+                            Label("Scan Barcode", systemImage: "barcode.viewfinder")
+                        }
+                        Button {
                             showQuickMacroSheet = true
                         } label: {
                             Label("Quick Macro Entry", systemImage: "bolt.fill")
@@ -164,6 +170,9 @@ struct NutritionView: View {
             }
             .sheet(isPresented: $showNewMealSheet) {
                 NewMealSheet()
+            }
+            .sheet(isPresented: $showBarcodeSheet) {
+                BarcodeScannerSheet(dateKey: dateKey, defaultSlot: mealSlot)
             }
             .sheet(item: Binding(
                 get: { captureMode.map { CaptureModeBox(mode: $0) } },
@@ -263,6 +272,15 @@ struct NutritionView: View {
                     Label("Photo", systemImage: "camera.fill")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(SSRTheme.brassBright)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    showBarcodeSheet = true
+                } label: {
+                    Image(systemName: "barcode.viewfinder")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(SSRTheme.textSecondary)
                 }
                 .buttonStyle(.plain)
             }
