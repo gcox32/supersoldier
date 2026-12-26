@@ -45,48 +45,6 @@ struct HQView: View {
 
                     WorkoutCalendarView(onStartTemplate: onStartTemplate)
 
-                    // Workout Templates
-                    HStack {
-                        Label("WORKOUTS", systemImage: "figure.strengthtraining.traditional")
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                            .tracking(1.4)
-                            .foregroundStyle(SSRTheme.brassBright)
-                        Spacer()
-                    }
-                    .padding(.top, 4)
-
-                    VStack(spacing: 10) {
-                        ForEach(store.data.templates) { tpl in
-                            Button {
-                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                onStartTemplate(tpl)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(tpl.codename.isEmpty ? "WORKOUT" : tpl.codename)
-                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(SSRTheme.brass)
-                                        Text(tpl.name)
-                                            .font(.system(size: 17, weight: .bold))
-                                            .foregroundStyle(SSRTheme.textPrimary)
-                                        Text("\(tpl.focus) · \(tpl.exercises.count) exercises")
-                                            .font(.caption)
-                                            .foregroundStyle(SSRTheme.textSecondary)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "play.fill")
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundStyle(SSRTheme.bgPrimary)
-                                        .frame(width: 38, height: 38)
-                                        .background(SSRTheme.vitaRay)
-                                        .clipShape(Circle())
-                                }
-                                .ssrCard()
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
                     // Top Personal Records
                     Label("PERSONAL RECORDS", systemImage: "flame.fill")
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
