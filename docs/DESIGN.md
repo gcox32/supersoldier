@@ -36,7 +36,7 @@ The Web UI follows a 1943 Strategic Scientific Reserve (SSR) dossier aesthetic d
       key={item.id}
       className="relative flex w-full items-center rounded-lg border border-transparent px-3 py-2.5
         not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0
-        not-first:before:bottom-full not-first:before:h-[calc(0.25rem+1px)]
+        not-first:before:bottom-full not-first:before:h-1.25
         hover:bg-[#1C221C]"
     >
       ...

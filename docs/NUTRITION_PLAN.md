@@ -1,7 +1,8 @@
 # Project: Rebirth — Nutrition & Fueling System Plan
 
 > **Status:** Future Plan (Architecture & Roadmap)  
-> **Scope:** `shared/`, `supabase/`, `web/` (Desktop SSR Command Center), `ios/` (Native SwiftUI Field App)
+> **Scope:** `shared/`, `supabase/`, `web/` (Desktop SSR Command Center), `ios/` (Native SwiftUI Field App)  
+> **Prerequisite / Upstream:** [Biometrics & Diagnostic Prescription Plan](./BIOMETRICS_PLAN.md)
 
 ---
 
@@ -32,11 +33,11 @@ Training provides the stimulus; nutrition provides the building blocks. The **Pr
 
 | Input | Source | Notes |
 | --- | --- | --- |
-| Current Weight | Latest `body_metrics.weight_lbs` (or 7-day rolling median) | Rolling median prevents daily water-weight noise from whipsawing targets. |
-| Height, Birth Date / Age, Biological Sex | `nutrition_profiles` | Semi-static profile attributes required for BMR calculation. |
-| Body Fat % *(optional)* | `nutrition_profiles` or `body_metrics` | When present, enables lean-body-mass (Katch-McArdle) BMR. |
+| Current Weight | Latest timestamped `weight` in `biometric_readings` (7-day rolling median) | Rolling median prevents daily water-weight noise from whipsawing targets. See [Biometrics Plan](./BIOMETRICS_PLAN.md). |
+| Height, Birth Date / Age, Biological Sex | `nutrition_profiles` + `biometric_readings` (`height`) | Semi-static profile attributes required for BMR calculation. |
+| Body Fat % *(optional)* | Direct `body_fat_pct` reading or auto-computed U.S. Navy BF% (`waist` + `neck` + `height`) | When present, enables lean-body-mass (Katch-McArdle) BMR and lean-mass protein anchoring. |
 | Baseline Activity Level (NEAT) | `nutrition_profiles` | Multiplier for non-gym daily movement (`sedentary`, `light`, `moderate`, `very_active`). |
-| Goal Mode & Weekly Rate | `nutrition_profiles` | `cut`, `maintain`, `lean_bulk`, `bulk`, with target rate (lbs/week or % BW/week). |
+| Goal Mode & Weekly Rate | `nutrition_profiles` (can be guided by Biometrics Diagnostic Engine) | `cut`, `maintain`, `lean_bulk`, `bulk`, with target rate (lbs/week or % BW/week). Biometric flags (e.g., high WHtR/waist) can recommend switching phases. |
 | Training vs. Rest Day *(optional)* | `scheduled_workouts` / `workout_sessions` | Optional carb/calorie bump on lift days. |
 
 ### 2.2 Calculation Pipeline
