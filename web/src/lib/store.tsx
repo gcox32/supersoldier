@@ -25,7 +25,7 @@ import {
   type WorkoutSession,
   type WorkoutTemplate,
 } from '@supersoldier/shared';
-import { isSupabaseConfigured, supabase } from './supabase';
+import { isSupabaseConfigured, STORAGE_BUCKET, supabase } from './supabase';
 
 const STORAGE_KEY = 'supersoldier_ssr_dataset_v1';
 
@@ -45,6 +45,7 @@ interface StoreContextValue {
   deleteTemplate: (id: string) => Promise<void>;
   // Media Vault
   updateMediaAsset: (slotKey: SceneSlotKey, patch: Partial<MediaAsset>) => Promise<void>;
+  restoreMediaFromStorage: () => Promise<number>;
   // Body Metrics & Timestamped Biometrics
   addBodyMetric: (log: BodyMetricLog) => Promise<void>;
   deleteBodyMetric: (id: string) => Promise<void>;
@@ -482,7 +483,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           movie_ref_quote: e.movieRefQuote ?? null,
           created_at: e.createdAt,
           updated_at: e.updatedAt,
-        }))
+        })),
+        { onConflict: 'id', ignoreDuplicates: true }
       );
       await supabase.from('workout_templates').upsert(
         SEED_DATASET.templates.map((t) => ({
@@ -492,7 +494,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           description: t.description,
           focus: t.focus,
           created_at: t.createdAt,
-        }))
+        })),
+        { onConflict: 'id', ignoreDuplicates: true }
       );
       await supabase.from('template_exercises').upsert(
         SEED_DATASET.templates.flatMap((t) =>
@@ -506,7 +509,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             rest_seconds: te.restSeconds,
             notes: te.notes ?? null,
           }))
-        )
+        ),
+        { onConflict: 'id', ignoreDuplicates: true }
       );
       await supabase.from('media_assets').upsert(
         SEED_DATASET.mediaAssets.map((m) => ({
@@ -520,7 +524,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           loop: m.loop ?? true,
           muted: m.muted ?? true,
           updated_at: m.updatedAt,
-        }))
+        })),
+        { onConflict: 'slot_key', ignoreDuplicates: true }
       );
       await supabase.from('foods').upsert(
         SEED_FOODS.map((f) => ({
@@ -721,6 +726,65 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [flashStatus]
   );
+
+  const restoreMediaFromStorage = useCallback(async (): Promise<number> => {
+    if (!supabase) return 0;
+    setLoading(true);
+    let restoredCount = 0;
+    try {
+      const videoExts = ['.mp4', '.mov', '.m4v', '.webm'];
+      const validExts = [...videoExts, '.jpg', '.jpeg', '.png', '.webp'];
+
+      for (const slot of SEED_DATASET.mediaAssets) {
+        const folder = `scenes/${slot.slotKey}`;
+        const { data: files, error } = await supabase.storage.from(STORAGE_BUCKET).list(folder, {
+          limit: 20,
+          sortBy: { column: 'updated_at', order: 'desc' },
+        });
+        if (error || !files || files.length === 0) continue;
+
+        const match = files.find((f) => {
+          const lower = f.name.toLowerCase();
+          return validExts.some((ext) => lower.endsWith(ext));
+        });
+        if (!match) continue;
+
+        const path = `${folder}/${match.name}`;
+        const { data: pub } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path);
+        const lower = match.name.toLowerCase();
+        const mediaType: 'video' | 'image' = videoExts.some((ext) => lower.endsWith(ext))
+          ? 'video'
+          : 'image';
+
+        const { error: upErr } = await supabase.from('media_assets').upsert(
+          {
+            id: slot.id,
+            slot_key: slot.slotKey,
+            title: slot.title,
+            caption: slot.caption,
+            scene_quote: slot.sceneQuote,
+            media_type: mediaType,
+            url: pub.publicUrl,
+            loop: slot.loop ?? true,
+            muted: slot.muted ?? true,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'slot_key' }
+        );
+        if (!upErr) restoredCount += 1;
+      }
+
+      await fetchFromSupabase();
+      flashStatus(
+        restoredCount > 0
+          ? `Restored ${restoredCount} clip/still slot${restoredCount === 1 ? '' : 's'} from Storage.`
+          : 'No uploaded files found in ssr-media/scenes/.'
+      );
+      return restoredCount;
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchFromSupabase, flashStatus]);
 
   const updateMediaAsset = useCallback(
     async (slotKey: SceneSlotKey, patch: Partial<MediaAsset>) => {
@@ -1290,6 +1354,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         upsertTemplate,
         deleteTemplate,
         updateMediaAsset,
+        restoreMediaFromStorage,
         addBodyMetric,
         deleteBodyMetric,
         addBiometricReadings,

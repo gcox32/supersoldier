@@ -1,13 +1,23 @@
 import React, { useState } from 'react';
-import { Film, RotateCcw, Upload } from 'lucide-react';
+import { Film, RefreshCw, RotateCcw, Upload } from 'lucide-react';
 import type { MediaAsset } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
 import { uploadMediaFile } from '../lib/supabase';
 import { MediaFrame } from '../components/MediaFrame';
 
 export function MediaVaultPage() {
-  const { data, updateMediaAsset } = useStore();
+  const { data, syncMode, updateMediaAsset, restoreMediaFromStorage } = useStore();
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
+
+  async function handleRestore() {
+    setRestoring(true);
+    try {
+      await restoreMediaFromStorage();
+    } finally {
+      setRestoring(false);
+    }
+  }
 
   async function handleUpload(asset: MediaAsset, file: File) {
     setUploadingSlot(asset.slotKey);
@@ -41,6 +51,17 @@ export function MediaVaultPage() {
             fullscreen ahead of your training actions.
           </p>
         </div>
+        {syncMode === 'supabase' && (
+          <button
+            type="button"
+            disabled={restoring}
+            onClick={() => void handleRestore()}
+            className="flex items-center gap-2 rounded-lg border border-[#38BDF8]/50 bg-[#0E3A4D]/60 px-4 py-2 font-mono text-xs uppercase tracking-wider text-[#67E8F9] hover:bg-[#0E3A4D] disabled:opacity-50 transition cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${restoring ? 'animate-spin' : ''}`} />
+            {restoring ? 'Restoring Clips...' : 'Restore Clips from Storage'}
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
