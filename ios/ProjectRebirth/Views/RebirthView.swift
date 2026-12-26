@@ -427,7 +427,7 @@ struct DirectiveRowCard: View {
                 cardContent
                     .ssrInteractiveCard(highlight: highlightColor.opacity(0.45))
             }
-            .buttonStyle(SSRCardButtonStyle())
+            .buttonStyle(SSRCardButtonStyle(rippleColor: highlightColor))
         } else {
             cardContent
                 .ssrCard(highlight: highlightColor.opacity(0.35))

@@ -64,7 +64,6 @@ struct HQView: View {
 
                     // Today's Fueling Summary (Tappable -> Nutrition Tab)
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         onOpenTab(2)
                     } label: {
                         let fuel = todayFueling

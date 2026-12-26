@@ -275,9 +275,9 @@ struct TrainView: View {
                             Image(systemName: "chevron.right")
                                 .foregroundStyle(SSRTheme.textMuted)
                         }
-                        .ssrCard(highlight: isPriority ? SSRTheme.vitaRay.opacity(0.45) : nil)
+                        .ssrInteractiveCard(highlight: isPriority ? SSRTheme.vitaRay.opacity(0.45) : nil)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SSRCardButtonStyle(rippleColor: isPriority ? SSRTheme.vitaRayBright : SSRTheme.brassBright))
                 }
             }
             .padding(16)

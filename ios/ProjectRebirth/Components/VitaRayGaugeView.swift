@@ -92,14 +92,11 @@ struct VitaRayGaugeView: View {
 
     var body: some View {
         if let onTap {
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                onTap()
-            } label: {
+            Button(action: onTap) {
                 cardContent
                     .ssrInteractiveCard(highlight: SSRTheme.vitaRay.opacity(0.35))
             }
-            .buttonStyle(SSRCardButtonStyle())
+            .buttonStyle(SSRCardButtonStyle(rippleColor: SSRTheme.vitaRayBright))
         } else {
             cardContent
                 .ssrCard()
