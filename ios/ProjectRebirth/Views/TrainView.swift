@@ -39,6 +39,7 @@ struct TrainView: View {
     // Rest timer
     @State private var restSecondsLeft = 0
     @State private var restTimerTotal = 90
+    @State private var restIsBetweenExercises = false
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     // Sheets & Alerts
@@ -311,7 +312,13 @@ struct TrainView: View {
                                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
 
                                     Button {
-                                        toggleComplete(set: &set, restSeconds: block.restSeconds, exerciseName: ex?.name ?? "Exercise")
+                                        let remainingAfterThis = block.sets.filter { $0.id != set.id && !$0.completed }.count
+                                        toggleComplete(
+                                            set: &set,
+                                            restSeconds: block.restSeconds,
+                                            exerciseName: ex?.name ?? "Exercise",
+                                            completesExercise: !set.completed && remainingAfterThis == 0
+                                        )
                                     } label: {
                                         Group {
                                             if set.isPr {
@@ -389,15 +396,23 @@ struct TrainView: View {
     }
 
     private var restTimerBanner: some View {
-        VStack(spacing: 8) {
-            if let restAsset = store.asset(for: .rest_timer_bg), restAsset.url != nil {
+        let activeRestAsset: MediaAsset? = {
+            if restIsBetweenExercises, let exAsset = store.asset(for: .exercise_complete), exAsset.url != nil {
+                return exAsset
+            }
+            return store.asset(for: .rest_timer_bg)
+        }()
+
+        return VStack(spacing: 8) {
+            if let restAsset = activeRestAsset, restAsset.url != nil {
                 SSRReelView(asset: restAsset, height: 96)
+                    .id(restAsset.url ?? restAsset.slotKey)
             }
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("VITA-RAY RECOVERY")
+                    Text(restIsBetweenExercises ? "STATION COMPLETE // DIALING UP NEXT" : "VITA-RAY RECOVERY")
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(SSRTheme.vitaRayBright)
+                        .foregroundStyle(restIsBetweenExercises ? SSRTheme.brassBright : SSRTheme.vitaRayBright)
                     Text(String(format: "%d:%02d", restSecondsLeft / 60, restSecondsLeft % 60))
                         .font(.system(size: 26, weight: .black, design: .monospaced))
                         .foregroundStyle(SSRTheme.textPrimary)
@@ -618,13 +633,19 @@ struct TrainView: View {
         blocks = []
     }
 
-    private func toggleComplete(set: inout WorkoutSet, restSeconds: Int, exerciseName: String) {
+    private func toggleComplete(
+        set: inout WorkoutSet,
+        restSeconds: Int,
+        exerciseName: String,
+        completesExercise: Bool
+    ) {
         let nowDone = !set.completed
         set.completed = nowDone
         if nowDone {
             set.completedAt = nowISO()
             let hitPR = RebirthRanks.isNewPR(candidate: set, historicalSessions: store.data.sessions)
             set.isPr = hitPR
+            restIsBetweenExercises = completesExercise
             restTimerTotal = restSeconds
             restSecondsLeft = restSeconds
 

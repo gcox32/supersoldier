@@ -99,6 +99,7 @@ export type SceneSlotKey =
   | 'workout_complete'
   | 'pr_celebration'
   | 'rest_timer_bg'
+  | 'exercise_complete'
   | 'transformation_before'
   | 'transformation_after'
   | 'camp_lehigh_reel';

@@ -458,6 +458,18 @@ export const SEED_DATASET: AppDataset = {
       updatedAt: NOW,
     },
     {
+      id: 'media-exercise-complete',
+      slotKey: 'exercise_complete',
+      title: 'Between-Exercise Vita-Ray Dial-Up',
+      caption: 'Plays during recovery when you finish the last set of an exercise',
+      sceneQuote: 'STATION COMPLETE // DIALING UP VITA-RAY OUTPUT',
+      mediaType: 'video',
+      url: null,
+      loop: true,
+      muted: true,
+      updatedAt: NOW,
+    },
+    {
       id: 'media-before',
       slotKey: 'transformation_before',
       title: 'Pre-Serum Reference Still (4-F)',

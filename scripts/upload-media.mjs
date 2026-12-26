@@ -66,6 +66,14 @@ const SLOT_DEFAULTS = {
     loop: true,
     muted: true,
   },
+  exercise_complete: {
+    id: 'media-exercise-complete',
+    title: 'Between-Exercise Vita-Ray Dial-Up',
+    caption: 'Plays during recovery when you finish the last set of an exercise',
+    scene_quote: 'STATION COMPLETE // DIALING UP VITA-RAY OUTPUT',
+    loop: true,
+    muted: true,
+  },
   transformation_before: {
     id: 'media-before',
     title: 'Pre-Serum Reference Still (4-F)',

@@ -38,6 +38,7 @@ enum SceneSlotKey: String, Codable, CaseIterable, Identifiable {
     case workout_complete
     case pr_celebration
     case rest_timer_bg
+    case exercise_complete
     case transformation_before
     case transformation_after
 
