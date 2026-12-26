@@ -69,6 +69,7 @@ const MUSCLE_GROUPS: MuscleGroup[] = [
   'chest',
   'back',
   'shoulders',
+  'neck',
   'biceps',
   'triceps',
   'quads',

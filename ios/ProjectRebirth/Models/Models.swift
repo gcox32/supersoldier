@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Enums
 
 enum MuscleGroup: String, Codable, CaseIterable, Identifiable {
-    case chest, back, shoulders, biceps, triceps, quads, hamstrings, glutes, calves, core, full_body
+    case chest, back, shoulders, neck, biceps, triceps, quads, hamstrings, glutes, calves, core, full_body
 
     var id: String { rawValue }
 
@@ -12,6 +12,7 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable {
         case .chest: return "Chest"
         case .back: return "Back"
         case .shoulders: return "Shoulders"
+        case .neck: return "Neck"
         case .biceps: return "Biceps"
         case .triceps: return "Triceps"
         case .quads: return "Quads"

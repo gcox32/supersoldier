@@ -250,6 +250,7 @@ enum BiometricsEngine {
         let chestIn = val(.chest)
         let armsIn = val(.arms)
         let thighsIn = val(.thighs)
+        let calvesIn = val(.calves)
         let wristIn = val(.wrist)
 
         let navyBf: Double? = {
@@ -311,6 +312,7 @@ enum BiometricsEngine {
         let chestWaist = (chestIn != nil && waistIn != nil) ? chestIn! / waistIn! : nil
         let armsWaist = (armsIn != nil && waistIn != nil) ? armsIn! / waistIn! : nil
         let thighsWaist = (thighsIn != nil && waistIn != nil) ? thighsIn! / waistIn! : nil
+        let calvesArms = (calvesIn != nil && armsIn != nil) ? calvesIn! / armsIn! : nil
         let neckArms = (neckIn != nil && armsIn != nil) ? neckIn! / armsIn! : nil
 
         let ratios: [BiometricRatioStatus] = [
@@ -319,6 +321,7 @@ enum BiometricsEngine {
             makeRatio(id: "chest_waist", label: "Chest-to-Waist", formula: "chest / waist", actual: chestWaist, min: 1.35, max: 1.42, center: 1.38, keys: [.chest, .waist]),
             makeRatio(id: "arms_waist", label: "Arms-to-Waist", formula: "arms / waist", actual: armsWaist, min: 0.48, max: 0.52, center: 0.50, keys: [.arms, .waist]),
             makeRatio(id: "thighs_waist", label: "Thighs-to-Waist", formula: "thighs / waist", actual: thighsWaist, min: 0.72, max: 0.78, center: 0.75, keys: [.thighs, .waist]),
+            makeRatio(id: "calves_arms", label: "Calves-to-Arms", formula: "calves / arms", actual: calvesArms, min: 0.95, max: 1.00, center: 0.98, keys: [.calves, .arms]),
             makeRatio(id: "neck_arms", label: "Neck-to-Arms", formula: "neck / arms", actual: neckArms, min: 0.95, max: 1.00, center: 0.98, keys: [.neck, .arms]),
         ]
 
@@ -411,7 +414,16 @@ enum BiometricsEngine {
             return String(format: " Recent 14-day volume: %.1f sets/wk.", total)
         }
 
-        var trainingCandidates: [(Double, BiometricDirective)] = []
+        // Tier 1 (primary structural mass) always outranks Tier 2 (finishing symmetry).
+        // Within each tier, gaps are weighted by visual silhouette impact (shoulders > chest > thighs > arms; neck > calves).
+        let weightShoulders = 1.50
+        let weightChest = 1.25
+        let weightThighs = 1.10
+        let weightArms = 1.00
+        let weightNeck = 0.65
+        let weightCalves = 0.45
+
+        var trainingCandidates: [(tier: Int, score: Double, directive: BiometricDirective)] = []
 
         let targetShoulders = targets.targetShouldersIn ?? waistIn.map { round1($0 * vTaperCenter) }
         if (vTaper != nil && vTaper! < 1.50) || (shouldersIn != nil && targetShoulders != nil && shouldersIn! < targetShoulders! - 1.0) {
@@ -420,7 +432,7 @@ enum BiometricsEngine {
                 vTaper != nil ? (vTaperCenter - vTaper!) / vTaperCenter : 0
             )
             let vText = vTaper.map { String(format: " (V-taper %.2f vs φ %.2f–%.2f)", $0, vTaperMin, vTaperMax) } ?? ""
-            trainingCandidates.append((gap, BiometricDirective(
+            trainingCandidates.append((1, gap * weightShoulders, BiometricDirective(
                 id: "dir-train-shoulders",
                 domain: .training,
                 priority: .high,
@@ -440,7 +452,7 @@ enum BiometricsEngine {
                 (chestIn != nil && targetChest != nil) ? (targetChest! - chestIn!) / targetChest! : 0,
                 chestWaist != nil ? (1.38 - chestWaist!) / 1.38 : 0
             )
-            trainingCandidates.append((gap, BiometricDirective(
+            trainingCandidates.append((1, gap * weightChest, BiometricDirective(
                 id: "dir-train-chest",
                 domain: .training,
                 priority: .medium,
@@ -460,7 +472,7 @@ enum BiometricsEngine {
                 (armsIn != nil && targetArms != nil) ? (targetArms! - armsIn!) / targetArms! : 0,
                 armsWaist != nil ? (0.50 - armsWaist!) / 0.50 : 0
             )
-            trainingCandidates.append((gap, BiometricDirective(
+            trainingCandidates.append((1, gap * weightArms, BiometricDirective(
                 id: "dir-train-arms",
                 domain: .training,
                 priority: .medium,
@@ -480,7 +492,7 @@ enum BiometricsEngine {
                 (thighsIn != nil && targetThighs != nil) ? (targetThighs! - thighsIn!) / targetThighs! : 0,
                 thighsWaist != nil ? (0.75 - thighsWaist!) / 0.75 : 0
             )
-            trainingCandidates.append((gap, BiometricDirective(
+            trainingCandidates.append((1, gap * weightThighs, BiometricDirective(
                 id: "dir-train-legs",
                 domain: .training,
                 priority: .medium,
@@ -494,7 +506,54 @@ enum BiometricsEngine {
             )))
         }
 
-        trainingCandidates.sorted { $0.0 > $1.0 }.prefix(2).forEach { directives.append($0.1) }
+        let targetCalves = armsIn.map { round1($0 * 0.98) } ?? wristIn.map { round1($0 * 2.5) } ?? waistIn.map { round1($0 * 0.5) }
+        if (calvesArms != nil && calvesArms! < 0.92) || (calvesIn != nil && targetCalves != nil && calvesIn! < targetCalves! - 0.5) {
+            let gap = max(
+                (calvesIn != nil && targetCalves != nil) ? (targetCalves! - calvesIn!) / targetCalves! : 0,
+                calvesArms != nil ? (0.98 - calvesArms!) / 0.98 : 0
+            )
+            let calfKeys: [BiometricKey] = armsIn != nil ? [.calves, .arms] : [.calves]
+            let ratioText = calvesArms.map { String(format: " (Calves/Arms %.2f vs 0.95–1.00)", $0) } ?? ""
+            trainingCandidates.append((2, gap * weightCalves, BiometricDirective(
+                id: "dir-train-calves",
+                domain: .training,
+                priority: .medium,
+                title: "Prioritize Calf Development",
+                action: "Add +6–8 weekly sets of standing & seated calf raises with a full stretch pause at the bottom.",
+                rationale: String(format: "Calves %.1f\" vs %.1f\" target%@.%@", calvesIn ?? 0, targetCalves ?? 0, ratioText, volumeNote([.calves])),
+                targetMuscleGroups: [.calves],
+                suggestedGoalMode: nil,
+                metricKeysUsed: calfKeys,
+                confidence: confidenceFor(calfKeys)
+            )))
+        }
+
+        let targetNeck = armsIn.map { round1($0 * 0.98) } ?? wristIn.map { round1($0 * 2.45) }
+        if (neckArms != nil && neckArms! < 0.92) || (neckIn != nil && targetNeck != nil && neckIn! < targetNeck! - 0.5) {
+            let gap = max(
+                (neckIn != nil && targetNeck != nil) ? (targetNeck! - neckIn!) / targetNeck! : 0,
+                neckArms != nil ? (0.98 - neckArms!) / 0.98 : 0
+            )
+            let neckKeys: [BiometricKey] = armsIn != nil ? [.neck, .arms] : [.neck]
+            let ratioText = neckArms.map { String(format: " (Neck/Arms %.2f vs 0.95–1.00)", $0) } ?? ""
+            trainingCandidates.append((2, gap * weightNeck, BiometricDirective(
+                id: "dir-train-neck",
+                domain: .training,
+                priority: .medium,
+                title: "Prioritize Neck Thickness",
+                action: "Add +4–6 weekly sets of controlled neck flexion, neck extension, and heavy trap work.",
+                rationale: String(format: "Neck %.1f\" vs %.1f\" target%@.%@", neckIn ?? 0, targetNeck ?? 0, ratioText, volumeNote([.neck])),
+                targetMuscleGroups: [.neck],
+                suggestedGoalMode: nil,
+                metricKeysUsed: neckKeys,
+                confidence: confidenceFor(neckKeys)
+            )))
+        }
+
+        trainingCandidates
+            .sorted { $0.tier != $1.tier ? $0.tier < $1.tier : $0.score > $1.score }
+            .prefix(2)
+            .forEach { directives.append($0.directive) }
 
         // 3. Measurement Hygiene Prompts
         if latestByKey[.height] == nil {

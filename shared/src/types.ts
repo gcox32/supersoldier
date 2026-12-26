@@ -2,6 +2,7 @@ export type MuscleGroup =
   | 'chest'
   | 'back'
   | 'shoulders'
+  | 'neck'
   | 'biceps'
   | 'triceps'
   | 'quads'

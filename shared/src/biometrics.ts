@@ -402,6 +402,7 @@ export function computeWeeklySetsByMuscle(
     chest: 0,
     back: 0,
     shoulders: 0,
+    neck: 0,
     biceps: 0,
     triceps: 0,
     quads: 0,
@@ -507,6 +508,7 @@ export function computeBiometricSummary(
   const chestIn = val('chest');
   const armsIn = val('arms');
   const thighsIn = val('thighs');
+  const calvesIn = val('calves');
   const wristIn = val('wrist');
   const directBfReading = latestByKey.body_fat_pct;
 
@@ -592,6 +594,7 @@ export function computeBiometricSummary(
   const chestWaist = chestIn && waistIn ? chestIn / waistIn : null;
   const armsWaist = armsIn && waistIn ? armsIn / waistIn : null;
   const thighsWaist = thighsIn && waistIn ? thighsIn / waistIn : null;
+  const calvesArms = calvesIn && armsIn ? calvesIn / armsIn : null;
   const neckArms = neckIn && armsIn ? neckIn / armsIn : null;
 
   const ratios: BiometricRatioStatus[] = [
@@ -620,6 +623,10 @@ export function computeBiometricSummary(
     makeRatio('thighs_waist', 'Thighs-to-Waist', 'thighs / waist', thighsWaist, 0.72, 0.78, 0.75, [
       'thighs',
       'waist',
+    ]),
+    makeRatio('calves_arms', 'Calves-to-Arms', 'calves / arms', calvesArms, 0.95, 1.0, 0.98, [
+      'calves',
+      'arms',
     ]),
     makeRatio('neck_arms', 'Neck-to-Arms', 'neck / arms', neckArms, 0.95, 1.0, 0.98, [
       'neck',
@@ -722,7 +729,22 @@ export function computeBiometricSummary(
   }
 
   // --- 2. Training / Lagging Muscle Group Directives ---
-  const trainingCandidates: Array<{ gapPct: number; directive: BiometricDirective }> = [];
+  // Tier 1 (primary structural mass) always outranks Tier 2 (finishing symmetry) for top directive slots.
+  // Within each tier, gaps are weighted by visual silhouette impact (e.g. shoulders > chest > thighs > arms; neck > calves).
+  const VISUAL_IMPACT_WEIGHT = {
+    shoulders: 1.5,
+    chest: 1.25,
+    thighs: 1.1,
+    arms: 1.0,
+    neck: 0.65,
+    calves: 0.45,
+  } as const;
+
+  const trainingCandidates: Array<{
+    tier: 1 | 2;
+    weightedScore: number;
+    directive: BiometricDirective;
+  }> = [];
 
   const volumeNote = (groups: MuscleGroup[]): string => {
     const total = groups.reduce((acc, g) => acc + (weeklySetsByMuscle[g] ?? 0), 0);
@@ -745,7 +767,10 @@ export function computeBiometricSummary(
     (shouldersIn != null && targetShoulders != null && shouldersIn < targetShoulders - 1.0)
   ) {
     trainingCandidates.push({
-      gapPct: Math.max(shoulderGap, vTaper ? (vTaperCenter - vTaper) / vTaperCenter : 0),
+      tier: 1,
+      weightedScore:
+        Math.max(shoulderGap, vTaper ? (vTaperCenter - vTaper) / vTaperCenter : 0) *
+        VISUAL_IMPACT_WEIGHT.shoulders,
       directive: {
         id: 'dir-train-shoulders',
         domain: 'training',
@@ -771,7 +796,10 @@ export function computeBiometricSummary(
     (chestIn != null && targetChest != null && chestIn < targetChest - 1.0)
   ) {
     trainingCandidates.push({
-      gapPct: Math.max(chestGap, chestWaist ? (1.38 - chestWaist) / 1.38 : 0),
+      tier: 1,
+      weightedScore:
+        Math.max(chestGap, chestWaist ? (1.38 - chestWaist) / 1.38 : 0) *
+        VISUAL_IMPACT_WEIGHT.chest,
       directive: {
         id: 'dir-train-chest',
         domain: 'training',
@@ -801,7 +829,10 @@ export function computeBiometricSummary(
     (armsIn != null && targetArms != null && armsIn < targetArms - 0.5)
   ) {
     trainingCandidates.push({
-      gapPct: Math.max(armGap, armsWaist ? (0.5 - armsWaist) / 0.5 : 0),
+      tier: 1,
+      weightedScore:
+        Math.max(armGap, armsWaist ? (0.5 - armsWaist) / 0.5 : 0) *
+        VISUAL_IMPACT_WEIGHT.arms,
       directive: {
         id: 'dir-train-arms',
         domain: 'training',
@@ -827,7 +858,10 @@ export function computeBiometricSummary(
     (thighsIn != null && targetThighs != null && thighsIn < targetThighs - 1.0)
   ) {
     trainingCandidates.push({
-      gapPct: Math.max(thighGap, thighsWaist ? (0.75 - thighsWaist) / 0.75 : 0),
+      tier: 1,
+      weightedScore:
+        Math.max(thighGap, thighsWaist ? (0.75 - thighsWaist) / 0.75 : 0) *
+        VISUAL_IMPACT_WEIGHT.thighs,
       directive: {
         id: 'dir-train-legs',
         domain: 'training',
@@ -843,9 +877,76 @@ export function computeBiometricSummary(
     });
   }
 
-  // Surface top 2 lagging training directives by gap size
+  // Calves
+  const targetCalves = armsIn
+    ? Number((armsIn * 0.98).toFixed(1))
+    : wristIn
+      ? Number((wristIn * 2.5).toFixed(1))
+      : waistIn
+        ? Number((waistIn * 0.5).toFixed(1))
+        : null;
+  const calfGap =
+    calvesIn != null && targetCalves != null ? (targetCalves - calvesIn) / targetCalves : 0;
+  if (
+    (calvesArms != null && calvesArms < 0.92) ||
+    (calvesIn != null && targetCalves != null && calvesIn < targetCalves - 0.5)
+  ) {
+    const calfKeys: BiometricKey[] = armsIn ? ['calves', 'arms'] : ['calves'];
+    trainingCandidates.push({
+      tier: 2,
+      weightedScore:
+        Math.max(calfGap, calvesArms ? (0.98 - calvesArms) / 0.98 : 0) *
+        VISUAL_IMPACT_WEIGHT.calves,
+      directive: {
+        id: 'dir-train-calves',
+        domain: 'training',
+        priority: 'medium',
+        title: 'Prioritize Calf Development',
+        action:
+          'Add +6–8 weekly sets of standing & seated calf raises with a full stretch pause at the bottom.',
+        rationale: `Calves ${calvesIn?.toFixed(1)}" vs ${targetCalves?.toFixed(1)}" target${calvesArms ? ` (Calves/Arms ${calvesArms.toFixed(2)} vs 0.95–1.00)` : ''}.${volumeNote(['calves'])}`,
+        targetMuscleGroups: ['calves'],
+        metricKeysUsed: calfKeys,
+        confidence: confidenceFor(calfKeys),
+      },
+    });
+  }
+
+  // Neck
+  const targetNeck = armsIn
+    ? Number((armsIn * 0.98).toFixed(1))
+    : wristIn
+      ? Number((wristIn * 2.45).toFixed(1))
+      : null;
+  const neckGap = neckIn != null && targetNeck != null ? (targetNeck - neckIn) / targetNeck : 0;
+  if (
+    (neckArms != null && neckArms < 0.92) ||
+    (neckIn != null && targetNeck != null && neckIn < targetNeck - 0.5)
+  ) {
+    const neckKeys: BiometricKey[] = armsIn ? ['neck', 'arms'] : ['neck'];
+    trainingCandidates.push({
+      tier: 2,
+      weightedScore:
+        Math.max(neckGap, neckArms ? (0.98 - neckArms) / 0.98 : 0) *
+        VISUAL_IMPACT_WEIGHT.neck,
+      directive: {
+        id: 'dir-train-neck',
+        domain: 'training',
+        priority: 'medium',
+        title: 'Prioritize Neck Thickness',
+        action:
+          'Add +4–6 weekly sets of controlled neck flexion, neck extension, and heavy trap work.',
+        rationale: `Neck ${neckIn?.toFixed(1)}" vs ${targetNeck?.toFixed(1)}" target${neckArms ? ` (Neck/Arms ${neckArms.toFixed(2)} vs 0.95–1.00)` : ''}.${volumeNote(['neck'])}`,
+        targetMuscleGroups: ['neck'],
+        metricKeysUsed: neckKeys,
+        confidence: confidenceFor(neckKeys),
+      },
+    });
+  }
+
+  // Surface top 2 lagging training directives: primary structural tier first, then visual-impact weighted gap
   trainingCandidates
-    .sort((a, b) => b.gapPct - a.gapPct)
+    .sort((a, b) => a.tier - b.tier || b.weightedScore - a.weightedScore)
     .slice(0, 2)
     .forEach((c) => directives.push(c.directive));
 
@@ -929,6 +1030,7 @@ export const BIOMETRIC_TO_MUSCLES: Partial<Record<BiometricKey, MuscleGroup[]>> 
   arms: ['biceps', 'triceps'],
   thighs: ['quads', 'hamstrings', 'glutes'],
   calves: ['calves'],
+  neck: ['neck'],
   waist: ['core'],
 };
 

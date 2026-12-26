@@ -193,6 +193,58 @@ enum SeedData {
                 movieRefQuote: "Explosive conditioning engine.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-standing-calf-raise",
+                name: "Standing Calf Raise",
+                muscleGroup: "calves",
+                secondaryMuscles: nil,
+                equipment: "machine",
+                cues: "Full stretch at the bottom with a 2-second pause, drive straight up onto big toe, squeeze hard at peak.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Lower-leg power and sprint propulsion.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-seated-calf-raise",
+                name: "Seated Calf Raise",
+                muscleGroup: "calves",
+                secondaryMuscles: nil,
+                equipment: "machine",
+                cues: "Slow eccentric into deep soleus stretch, pause 2 seconds, press smoothly to full plantar flexion.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Soleus thickness and ankle stability.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-plate-neck-curl",
+                name: "Plate Neck Curl",
+                muscleGroup: "neck",
+                secondaryMuscles: nil,
+                equipment: "other",
+                cues: "Lie supine with head off bench, pad a light plate on forehead, tuck chin smoothly to chest under full control.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Anterior neck density and frame presence.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-neck-extension",
+                name: "Neck Harness Extension",
+                muscleGroup: "neck",
+                secondaryMuscles: nil,
+                equipment: "other",
+                cues: "Seated hinge forward, brace hands on knees, extend neck smoothly through full controlled range without jerking.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Posterior neck armor and posture strength.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
             )
         ],
         templates: [

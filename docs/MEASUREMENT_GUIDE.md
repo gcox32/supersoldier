@@ -33,14 +33,14 @@ Because the diagnostic engine uses your measurements to compute **7-day rolling 
 | **Wrist** | `wrist` | `in` | Once (static) | 10 yr | Frame-size anchor (auto-scales arm target via `wrist × 2.5`) |
 | **Bodyweight** | `weight` | `lb` | Daily (or 3–7×/wk) | 7 days | 7-day rolling median, 14-day velocity, LBM, BMR/TDEE |
 | **Waist** | `waist` | `in` | Weekly | 14 days | WHtR, Navy BF%, V-Taper, all waist-anchored ratios, Cut/Bulk directives |
-| **Neck** | `neck` | `in` | Every 2–4 weeks | 30 days | U.S. Navy BF%, Neck-to-Arms ratio |
+| **Neck** | `neck` | `in` | Every 2–4 weeks | 30 days | U.S. Navy BF%, Neck-to-Arms (`0.95–1.00`), neck training priority |
 | **Hips** | `hips` | `in` | Every 2–4 weeks *(optional)* | 30 days | Female U.S. Navy BF%, general lower-body tracking |
 | **Body Fat %** | `body_fat_pct` | `%` | Monthly / per scan | 30 days | Overrides U.S. Navy BF% when fresher; drives LBM, FFMI, Cut/Bulk directives |
 | **Shoulders** | `shoulders` | `in` | Every 2–4 weeks | 30 days | Shoulder-to-Waist V-Taper ratio (target `φ ≈ 1.618`, band `1.60–1.64`) |
 | **Chest** | `chest` | `in` | Every 2–4 weeks | 30 days | Chest-to-Waist ratio (`1.35–1.42`), chest training priority |
 | **Arms** | `arms` | `in` | Every 2–4 weeks | 30 days | Arms-to-Waist (`0.48–0.52`), Neck-to-Arms (`0.95–1.00`), arm training priority |
 | **Thighs** | `thighs` | `in` | Every 2–4 weeks | 30 days | Thighs-to-Waist (`0.72–0.78`), lower-body training priority |
-| **Calves** | `calves` | `in` | Monthly | 45 days | Lower-leg symmetry tracking |
+| **Calves** | `calves` | `in` | Monthly | 45 days | Calves-to-Arms (`0.95–1.00`), calf training priority |
 
 ---
 

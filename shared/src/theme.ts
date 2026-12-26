@@ -37,6 +37,7 @@ export const MUSCLE_GROUP_LABELS: Record<string, string> = {
   chest: 'Chest',
   back: 'Back',
   shoulders: 'Shoulders',
+  neck: 'Neck',
   biceps: 'Biceps',
   triceps: 'Triceps',
   quads: 'Quads',
