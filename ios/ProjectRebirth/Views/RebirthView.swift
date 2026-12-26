@@ -89,7 +89,7 @@ struct RebirthView: View {
                     }
 
                     // Mission Priorities (Diagnostic Directives)
-                    Label("MISSION PRIORITIES", systemImage: "scope")
+                    Text("MISSION PRIORITIES")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .tracking(1.4)
                         .foregroundStyle(SSRTheme.vitaRayBright)
@@ -218,7 +218,7 @@ struct RebirthView: View {
                     .ssrCard()
 
                     // Proportion & Symmetry Matrix
-                    Label("PROPORTION MATRIX", systemImage: "ruler")
+                    Text("PROPORTION MATRIX")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .tracking(1.4)
                         .foregroundStyle(SSRTheme.brass)
@@ -229,27 +229,8 @@ struct RebirthView: View {
                         }
                     }
 
-                    // Baseline vs Goal Reference Stills
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("BASELINE")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundStyle(SSRTheme.textMuted)
-                            SSRReelView(asset: store.asset(for: .transformation_before), height: 135)
-                        }
-                        .frame(maxWidth: .infinity)
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("GOAL PHYSIQUE")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundStyle(SSRTheme.vitaRayBright)
-                            SSRReelView(asset: store.asset(for: .transformation_after), height: 135)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-
                     // Progression Tiers
-                    Label("PROGRESSION TIERS", systemImage: "star.circle.fill")
+                    Text("PROGRESSION TIERS")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .tracking(1.4)
                         .foregroundStyle(SSRTheme.brass)

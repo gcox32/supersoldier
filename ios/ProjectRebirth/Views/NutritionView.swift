@@ -490,7 +490,7 @@ struct NutritionView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border, lineWidth: 1))
 
-        Label("SAVED MEALS (\(store.data.meals.count))", systemImage: "square.stack.3d.up.fill")
+        Text("SAVED MEALS (\(store.data.meals.count))")
             .font(.system(size: 11, weight: .bold, design: .monospaced))
             .foregroundStyle(SSRTheme.brassBright)
 
@@ -532,7 +532,7 @@ struct NutritionView: View {
             return f.name.lowercased().contains(q) || f.aliases.contains { $0.lowercased().contains(q) }
         }
 
-        Label("FOOD DATABASE (\(filteredFoods.count))", systemImage: "list.bullet.rectangle")
+        Text("FOOD DATABASE (\(filteredFoods.count))")
             .font(.system(size: 11, weight: .bold, design: .monospaced))
             .foregroundStyle(SSRTheme.vitaRayBright)
 
