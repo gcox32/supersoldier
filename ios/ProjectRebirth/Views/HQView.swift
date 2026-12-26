@@ -24,6 +24,22 @@ struct HQView: View {
         )
     }
 
+    private var todayFueling: (totals: DailyMacroTotals, targets: ComputedNutritionTargets) {
+        let dk = dayKey(for: Date())
+        let totals = NutritionEngine.sumMacros(store.data.foodLog, dateKey: dk)
+        let targets = NutritionEngine.calculateTargets(
+            profile: store.data.nutritionProfile,
+            biometricSummary: biometricSummary,
+            sex: store.data.biometricTargets.sex,
+            isTrainingDay: NutritionEngine.isTrainingDay(
+                dateKey: dk,
+                scheduled: store.data.scheduledWorkouts,
+                sessions: store.data.sessions
+            )
+        )
+        return (totals, targets)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -44,6 +60,38 @@ struct HQView: View {
                         } ?? "MAX LEVEL ACHIEVED"
                     )
 
+                    // Today's Fueling Summary (Tappable -> Nutrition Tab)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        onOpenTab(2)
+                    } label: {
+                        let fuel = todayFueling
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Label("TODAY'S FUELING", systemImage: "fork.knife")
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .tracking(1.2)
+                                    .foregroundStyle(SSRTheme.brassBright)
+                                Spacer()
+                                HStack(spacing: 3) {
+                                    Text("LOG FOOD")
+                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 9, weight: .bold))
+                                }
+                                .foregroundStyle(SSRTheme.vitaRayBright)
+                            }
+                            HStack(spacing: 8) {
+                                fuelingMini("KCAL", "\(fuel.totals.kcal)/\(fuel.targets.targetKcal)", SSRTheme.textPrimary)
+                                fuelingMini("P", "\(Int(fuel.totals.proteinG))/\(fuel.targets.targetProteinG)g", SSRTheme.vitaRayBright)
+                                fuelingMini("C", "\(Int(fuel.totals.carbsG))/\(fuel.targets.targetCarbsG)g", SSRTheme.brassBright)
+                                fuelingMini("F", "\(Int(fuel.totals.fatG))/\(fuel.targets.targetFatG)g", SSRTheme.success)
+                            }
+                        }
+                        .ssrCard()
+                    }
+                    .buttonStyle(.plain)
+
                     // Top Mission Priorities (Biometric Diagnostics)
                     if !biometricSummary.directives.isEmpty {
                         HStack {
@@ -53,7 +101,7 @@ struct HQView: View {
                                 .foregroundStyle(SSRTheme.vitaRayBright)
                             Spacer()
                             Button {
-                                onOpenTab(3)
+                                onOpenTab(4)
                             } label: {
                                 Text("ALL →")
                                     .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -179,8 +227,21 @@ struct HQView: View {
         case .training:
             onOpenTab(1)
         case .nutrition:
-            onOpenTab(3)
+            onOpenTab(2)
         }
     }
 
+    private func fuelingMini(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .foregroundStyle(SSRTheme.textMuted)
+            Text(value)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }

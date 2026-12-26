@@ -7,12 +7,17 @@ import {
   Film,
   Flame,
   Scale,
+  Utensils,
   Zap,
 } from 'lucide-react';
 import {
+  calculateNutritionTargets,
   computeBiometricSummary,
   computePersonalRecords,
   getRankProgress,
+  isDateTrainingDay,
+  sumDailyMacros,
+  toLocalDateKey,
 } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
 import { MediaFrame } from '../components/MediaFrame';
@@ -29,6 +34,14 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
     data.sessions,
     data.exercises
   );
+  const todayKey = toLocalDateKey();
+  const todayNutritionTargets = calculateNutritionTargets({
+    profile: data.nutritionProfile,
+    biometricSummary,
+    sex: data.biometricTargets.sex,
+    isTrainingDay: isDateTrainingDay(todayKey, data.scheduledWorkouts, data.sessions),
+  });
+  const todayMacros = sumDailyMacros(data.foodLog, todayKey);
   const heroAsset = data.mediaAssets.find((m) => m.slotKey === 'hero_banner');
   const prClipAsset = data.mediaAssets.find((m) => m.slotKey === 'pr_celebration');
   const latestWeight = data.bodyMetrics[data.bodyMetrics.length - 1];
@@ -145,6 +158,60 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
           }
           onClick={() => onNavigate('rebirth')}
         />
+      </div>
+
+      {/* Daily Fueling Summary */}
+      <div className="ssr-card rounded-xl p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="flex items-center gap-2 font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
+            <Utensils className="h-5 w-5 text-[#C5A059]" /> Today&apos;s Fueling
+          </h2>
+          <button
+            type="button"
+            onClick={() => onNavigate('nutrition')}
+            className="font-mono text-xs text-[#38BDF8] hover:text-[#67E8F9] underline underline-offset-4 cursor-pointer"
+          >
+            Log Food →
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 font-mono text-xs">
+          <div className="rounded-lg border border-[#2E382E] bg-[#111511] p-3">
+            <span className="text-[10px] uppercase text-[#7A7566]">Calories</span>
+            <p className="mt-1 text-base font-bold text-[#EDE4CE]">
+              {todayMacros.kcal}{' '}
+              <span className="text-[11px] font-normal text-[#7A7566]">
+                / {todayNutritionTargets.targetKcal}
+              </span>
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#2E382E] bg-[#111511] p-3">
+            <span className="text-[10px] uppercase text-[#38BDF8]">Protein</span>
+            <p className="mt-1 text-base font-bold text-[#EDE4CE]">
+              {todayMacros.proteinG}g{' '}
+              <span className="text-[11px] font-normal text-[#7A7566]">
+                / {todayNutritionTargets.targetProteinG}g
+              </span>
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#2E382E] bg-[#111511] p-3">
+            <span className="text-[10px] uppercase text-[#E2C07A]">Carbs</span>
+            <p className="mt-1 text-base font-bold text-[#EDE4CE]">
+              {todayMacros.carbsG}g{' '}
+              <span className="text-[11px] font-normal text-[#7A7566]">
+                / {todayNutritionTargets.targetCarbsG}g
+              </span>
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#2E382E] bg-[#111511] p-3">
+            <span className="text-[10px] uppercase text-[#4ADE80]">Fat</span>
+            <p className="mt-1 text-base font-bold text-[#EDE4CE]">
+              {todayMacros.fatG}g{' '}
+              <span className="text-[11px] font-normal text-[#7A7566]">
+                / {todayNutritionTargets.targetFatG}g
+              </span>
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Mission Priorities (Biometric Diagnostics) */}

@@ -116,23 +116,50 @@ Users think in **foods, kitchen portions, and repeatable meals** (*"6 oz cooked 
 | **Tier 3 — External Lookup + Auto-Cache** | **USDA FoodData Central** (whole foods) & **Open Food Facts** (packaged / barcodes) | Searching or scanning an item not in the personal DB queries the external API, normalizes it to per-100g + default serving, and **caches it into `foods`** on log so it becomes instant and editable forever after. |
 | **Tier 4 — Quick Capture & Escape Hatches** | Barcode, Copy Yesterday, Quick Macro, Optional AI Parse | Covers edge cases (eating out, packaged snacks, rapid logging) without breaking the flow. |
 
-### 3.4 Logging Pathways (Progressive Rollout)
+### 3.4 Primary Food & Meal Capture Methods (DB-First, LLM Fallback)
 
-1. **Fast Search + Portion Picker (Web + iOS):** Type a few letters → frecency-ranked hits → pick serving unit (`oz`, `g`, `scoop`, `egg`) + quantity → log in 2–3 taps.
-2. **Saved Meals & "Copy Yesterday" (Web + iOS):** One-tap logging for recurring breakfasts, shakes, and meal prep.
-3. **Quick Macro Entry (Escape Hatch):** Enter raw `P / C / F` or `kcal` with a label (e.g., *"Restaurant Burger"*) when precision isn't worth creating a food item.
-4. **Native Barcode Scanner (iOS):** Uses built-in `AVFoundation` / `VisionKit` (`DataScannerViewController` — zero third-party SPM dependencies). Checks local `foods.barcode` first, then falls back to Open Food Facts and auto-caches.
-5. **Natural Language / AI Meal Parser *(Optional Future)*:** Free-text or voice input (*"3 eggs, 2 slices toast with butter, 1 banana"*) parsed into structured `{ food, quantity, unit }` candidates matched against the personal DB first, with a confirmation sheet before saving.
-6. **Nutrition Label Photo OCR *(Optional Future)*:** Snap a packaged label to pre-fill a new `foods` + `food_servings` entry.
+Every logging method follows the same core principle: **resolve against the user's personal DB first** for speed, consistency, and zero hallucination—then **fall back to an LLM** for unknowns, and optionally **promote confirmed results back into the DB** so the database gets smarter every week.
+
+#### 1. Select from Previous (Autocomplete)
+- **UX:** Type a few letters into the Quick-Add bar (Web & iOS) to filter previous `foods` and `meals` via instant autocomplete.
+- **Ranking:** Frecency-weighted (recency + frequency) with meal-slot affinity (morning foods surface at breakfast; shakes surface post-workout) and alias matching (e.g. `"pb"` → *Peanut Butter*).
+- **Completion:** Pick a match → adjust quantity & serving unit (`oz`, `g`, `scoop`, `egg`, `serving`) → log in 1–2 taps. Includes one-tap **"Copy Yesterday"** and **Quick Macro Entry** as escape hatches.
+
+#### 2. Dictate (Voice → Transcribe → DB Match → LLM Fallback)
+- **Capture & Transcribe:**
+  - **iOS:** Native `Speech` (`SFSpeechRecognizer`) for low-latency on-device transcription (or audio upload to backend Whisper/transcription endpoint).
+  - **Web:** Browser Speech Recognition / audio recorder sent to backend.
+- **Backend Resolution Pipeline (Supabase Edge Function — `resolve-food-text`):**
+  1. **Parse & Segment:** Extract structured candidate items `{ raw_phrase, quantity, unit }` from the transcript (e.g. *"two eggs, 6 oz cooked chicken breast, and my usual shake"*).
+  2. **DB Match First:** Match each candidate against the user's `meals` and `foods` (exact name, aliases, fuzzy trigram / semantic text match). Matched items immediately resolve using the user's trusted DB macros and `food_servings`.
+  3. **LLM Fallback for Unknowns:** Any item not found in the DB is sent to an LLM to estimate canonical per-100g macros + a sensible default serving, tagged `source: 'llm'` and `is_estimated: true`.
+  4. **Confirm & Graduate:** The client shows a fast **Confirmation Sheet** listing DB-matched items (green/verified) alongside LLM-estimated items (editable, with a toggle to *"Save to Food Library"* so future dictations hit the DB directly).
+
+#### 3. Take a Picture (Photo → Visual DB Match → Multimodal LLM Fallback)
+- **Capture:** Snap a meal/food photo on iOS (Camera / `PhotosUI`) or upload on Web, with an optional short text hint (e.g. *"2 scoops whey"* or *"half portion"*).
+- **Backend Resolution Pipeline (Supabase Edge Function — `resolve-food-photo`):**
+  1. **Visual Match Against Previous Foods & Meals First:** Compute an image embedding for the photo and query stored visual embeddings (`food_media_embeddings` via Postgres `pgvector`) of previously logged foods and meals.
+     - If a high-confidence visual match is found (e.g., your recurring oatmeal bowl, meal-prep container, or favorite smoothie), return that exact `meal`/`food` candidate immediately.
+  2. **Multimodal LLM Vision Fallback:** If no previous photo clears the similarity threshold, send the image to a multimodal LLM (e.g., Gemini Vision) to identify visible components and estimate portions.
+     - Identified component names are still **cross-checked against the user's `foods` DB** before falling back to LLM macro estimates.
+  3. **Confirm & Grow Visual DB:** User reviews/adjusts the proposed breakdown on the **Confirmation Sheet**. On confirm, the photo is stored in `ssr-media` (`food_photos/`) and its embedding is linked to the logged `food` or `meal` so future photos of the same dish resolve locally in Step 1.
+
+#### Secondary Capture Helpers
+- **Native Barcode Scanner (iOS):** `AVFoundation` / `VisionKit` (`DataScannerViewController`, zero third-party SPM dependencies) → check local `foods.barcode` → fallback to Open Food Facts → auto-cache.
+- **Nutrition Label Photo OCR:** Snap a packaged nutrition facts panel to create a verified `foods` + `food_servings` entry directly.
 
 ### 3.5 Components Required (Layer 2)
 
 - **Unit & Serving Translator (`shared/src/units.ts`):** Mass/volume conversions, per-100g scaling, macro rounding rules.
-- **Food Search & Frecency Ranker:** Prefix/fuzzy search across names, brands, and aliases with recency/frequency weighting.
-- **Food Library & Serving Editor (Web + iOS):** CRUD for foods, custom servings, raw/cooked tags, favorites, and CSV/JSON bulk import (mirroring the Exercise Armory pattern).
-- **Meal / Recipe Builder (Web + iOS):** Compose ingredients, calculate total & per-serving macros live, save as reusable template.
-- **External Food Importers:** Adapters normalizing USDA FoodData Central and Open Food Facts responses into the canonical `foods` + `food_servings` schema.
-- **iOS Barcode Scanner Sheet:** Native camera scanner wired to barcode lookup + auto-cache.
+- **Autocomplete & Frecency Search Engine:** Instant prefix/fuzzy/alias search across `foods` and `meals` with recency, frequency, and meal-slot weighting.
+- **Voice Capture & Transcription Hook (Web + iOS):** Hold-to-dictate mic button on Quick-Add bar feeding `resolve-food-text`.
+- **Photo Capture & Upload Hook (Web + iOS):** Camera/picker button on Quick-Add bar feeding `resolve-food-photo`.
+- **Backend Resolution Edge Functions (`supabase/functions/`):**
+  - `resolve-food-text`: Transcript segmentation → DB lookup (`meals`/`foods`) → LLM fallback for unknowns.
+  - `resolve-food-photo`: Image embedding + `pgvector` similarity search against prior food/meal photos → Multimodal LLM Vision fallback → DB name cross-check.
+- **Unified Confirmation Sheet (Web + iOS):** Shared review UI for Dictate & Photo results—distinguishes DB-matched vs. LLM-estimated items, allows inline portion/macro tweaks, and offers one-tap *"Save to Library / Remember Photo"*.
+- **Food Library & Meal/Recipe Builder (Web + iOS):** CRUD for foods, aliases, custom servings, reference photos, composite meals, and CSV/JSON bulk import.
+- **External Food Importers & iOS Barcode Scanner:** USDA FoodData Central / Open Food Facts adapters + native `VisionKit` barcode scanner.
 
 ---
 
@@ -155,7 +182,7 @@ All Web UI views follow [`docs/DESIGN.md`](./DESIGN.md): SSR olive-charcoal surf
 
 - **Nutrition Tab (or quick-access view):** Designed for 10-second logging in the kitchen or post-gym.
 - **Macro HUD:** Vita-Ray inspired gauges for Calories + P / C / F remaining.
-- **Quick-Add Sheet:** Tabs for *Recent/Frequent*, *Meals*, *Search*, *Scan Barcode*, and *Quick Macros*.
+- **Quick-Add Sheet:** Unified entry bar with **Autocomplete** (previous foods & meals), **Dictate** (mic button), **Take Photo** (camera button), plus **Barcode** and **Quick Macros** shortcuts.
 - **Offline-First Sync:** Mirrors existing `SupabaseStore` pattern—instant local persistence with background sync to Supabase.
 
 ---
@@ -190,11 +217,13 @@ create table if not exists public.nutrition_profiles (
 create table if not exists public.foods (
   id text primary key,
   name text not null,
+  aliases text[] not null default '{}',        -- shorthand / dictation synonyms (e.g. 'pb', 'whey')
   brand text,
   category text not null default 'other',
   prep_state text not null default 'prepared', -- 'raw' | 'cooked' | 'prepared'
   barcode text,
-  source text not null default 'user',         -- 'seed' | 'user' | 'usda' | 'open_food_facts'
+  photo_url text,                              -- reference thumbnail in ssr-media
+  source text not null default 'user',         -- 'seed' | 'user' | 'usda' | 'open_food_facts' | 'llm'
   external_id text,
   kcal_per_100g numeric not null,
   protein_per_100g numeric not null,
@@ -274,6 +303,17 @@ create table if not exists public.daily_nutrition_targets (
   is_training_day boolean not null default false,
   updated_at timestamptz not null default now()
 );
+
+-- 7. Visual Reference Embeddings (for Photo -> Previous Food/Meal matching)
+-- Requires `create extension if not exists vector;` (pgvector in Supabase)
+create table if not exists public.food_media_embeddings (
+  id text primary key,
+  food_id text references public.foods(id) on delete cascade,
+  meal_id text references public.meals(id) on delete cascade,
+  photo_url text not null,
+  embedding vector(768) not null,              -- dimension matches chosen image embedding model
+  created_at timestamptz not null default now()
+);
 ```
 
 > **Key Integrity Decision:** `food_log_entries` stores the resolved `kcal`, `protein_g`, `carbs_g`, and `fat_g` at the time of logging. Editing a food or recipe later will never silently rewrite historical days.
@@ -292,16 +332,17 @@ create table if not exists public.daily_nutrition_targets (
 - Build **Food Library** CRUD (search, frecency ranking, custom servings, favorites) on Web.
 - Build **Daily Food Log** + **Macro HUD** on Web and iOS, including Quick Macro entry and "Copy Yesterday".
 
-### Phase 3 — Composite Meals & External Growing DB
+### Phase 3 — Composite Meals, Dictate & Photo Capture (DB-First + LLM Fallback)
 - Build **Meal / Recipe Builder** (compose ingredients, batch yield, log as single item or explode).
-- Integrate **USDA FoodData Central** and **Open Food Facts** search adapters with auto-caching into Supabase `foods`.
-- Add native **iOS Barcode Scanner** (`VisionKit` / `AVFoundation`) wired to local barcode lookup → Open Food Facts fallback → auto-cache.
+- Build Supabase Edge Function `resolve-food-text` + Web/iOS **Dictate** flow (transcribe → DB match → LLM fallback → Confirmation Sheet → save to DB).
+- Enable `pgvector` + `food_media_embeddings`, build `resolve-food-photo` + Web/iOS **Take a Picture** flow (visual similarity search against prior food/meal photos → Multimodal LLM Vision fallback → Confirmation Sheet → remember photo).
+- Integrate **USDA FoodData Central** / **Open Food Facts** adapters and native **iOS Barcode Scanner** (`VisionKit` / `AVFoundation`).
 
-### Phase 4 — Adaptive Calibration, Calendar Integration & AI Capture
+### Phase 4 — Adaptive Calibration & Calendar Integration
 - Wire **Training Day vs. Rest Day** macro cycling to `scheduled_workouts` and `workout_sessions`.
-- Implement **Adaptive TDEE Calibration** comparing 14-day logged intake against `body_metrics` weight trend.
+- Implement **Adaptive TDEE Calibration** comparing 14-day logged intake against `biometric_readings` weight trend.
 - Surface nutrition summary on `DashboardPage` and adherence dots on `WorkoutCalendar`.
-- *(Optional)* Add natural-language meal parser and nutrition-label OCR behind a user-confirmed preview sheet.
+- Add nutrition-label photo OCR to quickly create verified packaged `foods` + `food_servings`.
 
 ---
 
@@ -310,4 +351,4 @@ create table if not exists public.daily_nutrition_targets (
 1. **Tracking Scope:** Keep v1 strictly focused on `Calories / Protein / Carbs / Fat` (+ optional Fiber), or include Water / Sodium / Micronutrients from day one? *(Recommendation: P/C/F/kcal + optional Fiber in v1 to keep logging ultra-fast.)*
 2. **Training-Day Cycling:** Same daily macro targets every day by default, or automatic carb/calorie bump on scheduled workout days? *(Recommendation: Same daily target by default, with an opt-in Training Day `+kcal` carb bump in profile settings.)*
 3. **Display Units:** Imperial (`lbs`, `oz`, `in`) with `g` for food weights, or full Metric/Imperial toggle? *(Recommendation: Support `g` and `oz` seamlessly on every food since kitchen scales and nutrition labels mix both.)*
-4. **External APIs & AI Parsing:** USDA FoodData Central requires a free `api.data.gov` key; Open Food Facts is keyless. If we add natural-language parsing in Phase 4, decide whether to route it through a Supabase Edge Function or keep it local/optional.
+4. **Backend LLM & Embedding Providers (Phase 3):** Choose the model stack behind the Supabase Edge Functions (`resolve-food-text` and `resolve-food-photo`)—e.g., Gemini multimodal for both text/vision fallback + a lightweight image embedding model stored in `pgvector`—and tune the visual-match similarity threshold so near-identical recurring meals auto-match without false positives.

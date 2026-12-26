@@ -352,7 +352,7 @@ struct DirectiveRowCard: View {
         case .training:
             return "Open Train"
         case .nutrition:
-            return "View Biometrics"
+            return "Open Nutrition"
         }
     }
 

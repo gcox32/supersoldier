@@ -444,6 +444,131 @@ final class SSRStore: ObservableObject {
         }
     }
 
+    // MARK: - Nutrition Mutations
+
+    func upsertNutritionProfile(_ profile: NutritionProfile) async {
+        var updated = profile
+        updated.updatedAt = nowISO()
+        data.nutritionProfile = updated
+        saveLocalCache()
+
+        if canSync {
+            try? await upsertRow(table: "nutrition_profiles", body: updated)
+        }
+    }
+
+    func upsertFood(_ food: FoodItem) async {
+        var updated = food
+        updated.updatedAt = nowISO()
+        if let idx = data.foods.firstIndex(where: { $0.id == updated.id }) {
+            data.foods[idx] = updated
+        } else {
+            data.foods.insert(updated, at: 0)
+        }
+        saveLocalCache()
+
+        if canSync {
+            try? await upsertRow(table: "foods", body: updated.row)
+            if !updated.servings.isEmpty {
+                try? await upsertRows(table: "food_servings", body: updated.servings)
+            }
+        }
+    }
+
+    func deleteFood(id: String) async {
+        data.foods.removeAll { $0.id == id }
+        saveLocalCache()
+        if canSync {
+            try? await deleteRow(table: "foods", id: id)
+        }
+    }
+
+    func upsertMeal(_ meal: CompositeMeal) async {
+        var updated = meal
+        updated.updatedAt = nowISO()
+        if let idx = data.meals.firstIndex(where: { $0.id == updated.id }) {
+            data.meals[idx] = updated
+        } else {
+            data.meals.insert(updated, at: 0)
+        }
+        saveLocalCache()
+
+        if canSync {
+            try? await upsertRow(table: "meals", body: updated.row)
+            if !updated.ingredients.isEmpty {
+                try? await upsertRows(table: "meal_ingredients", body: updated.ingredients)
+            }
+        }
+    }
+
+    func deleteMeal(id: String) async {
+        data.meals.removeAll { $0.id == id }
+        saveLocalCache()
+        if canSync {
+            try? await deleteRow(table: "meals", id: id)
+        }
+    }
+
+    func addFoodLogEntries(_ entries: [FoodLogEntry]) async {
+        guard !entries.isEmpty else { return }
+        let ts = nowISO()
+        let usedFoods = Set(entries.compactMap(\.foodId))
+        let usedMeals = Set(entries.compactMap(\.mealId))
+
+        data.foodLog.append(contentsOf: entries)
+        for i in data.foods.indices where usedFoods.contains(data.foods[i].id) {
+            data.foods[i].useCount += 1
+            data.foods[i].lastUsedAt = ts
+        }
+        for i in data.meals.indices where usedMeals.contains(data.meals[i].id) {
+            data.meals[i].useCount += 1
+            data.meals[i].lastUsedAt = ts
+        }
+        saveLocalCache()
+
+        if canSync {
+            try? await upsertRows(table: "food_log_entries", body: entries)
+        }
+    }
+
+    func deleteFoodLogEntry(id: String) async {
+        data.foodLog.removeAll { $0.id == id }
+        saveLocalCache()
+        if canSync {
+            try? await deleteRow(table: "food_log_entries", id: id)
+        }
+    }
+
+    func copyFoodLog(from sourceDate: String, to targetDate: String) async -> Int {
+        let source = data.foodLog.filter { $0.loggedDate == sourceDate }
+        guard !source.isEmpty else { return 0 }
+        let ts = Int(Date().timeIntervalSince1970)
+        let iso = nowISO()
+        let cloned = source.enumerated().map { idx, e in
+            FoodLogEntry(
+                id: "fl-\(ts)-\(idx)",
+                loggedDate: targetDate,
+                loggedAt: iso,
+                mealSlot: e.mealSlot,
+                foodId: e.foodId,
+                mealId: e.mealId,
+                displayName: e.displayName,
+                quantity: e.quantity,
+                unitLabel: e.unitLabel,
+                gramWeight: e.gramWeight,
+                kcal: e.kcal,
+                proteinG: e.proteinG,
+                carbsG: e.carbsG,
+                fatG: e.fatG,
+                fiberG: e.fiberG,
+                isEstimated: e.isEstimated,
+                notes: e.notes
+            )
+        }
+        await addFoodLogEntries(cloned)
+        return cloned.count
+    }
+
     // MARK: - Supabase REST Sync (Zero Third-Party Dependencies)
 
     func refreshFromSupabase() async {
@@ -470,8 +595,18 @@ final class SSRStore: ObservableObject {
             async let schedTask: [ScheduledWorkout]? = try? fetchTable("scheduled_workouts?select=*&order=scheduled_date.asc")
             async let brTask: [BiometricReading]? = try? fetchTable("biometric_readings?select=*&order=measured_at.asc")
             async let btTask: [BiometricTargets]? = try? fetchTable("biometric_targets?select=*&id=eq.default")
+            async let npTask: [NutritionProfile]? = try? fetchTable("nutrition_profiles?select=*&id=eq.default")
+            async let foodTask: [FoodItemRow]? = try? fetchTable("foods?select=*&order=name.asc")
+            async let fsTask: [FoodServing]? = try? fetchTable("food_servings?select=*")
+            async let mealTask: [CompositeMealRow]? = try? fetchTable("meals?select=*&order=name.asc")
+            async let miTask: [MealIngredient]? = try? fetchTable("meal_ingredients?select=*")
+            async let logTask: [FoodLogEntry]? = try? fetchTable("food_log_entries?select=*&order=logged_at.asc")
+
             let (exercises, tplRows, teRows, sessRows, setRows, bodyMetrics, dbMedia, dbScheduled, dbReadings, dbTargets) = try await (
                 exTask, tplTask, teTask, sessTask, setsTask, bmTask, mediaTask, schedTask, brTask, btTask
+            )
+            let (dbProfiles, dbFoodRows, dbServings, dbMealRows, dbMealIngs, dbFoodLog) = await (
+                npTask, foodTask, fsTask, mealTask, miTask, logTask
             )
 
             let teByTemplate = Dictionary(grouping: teRows, by: { $0.templateId })
@@ -507,6 +642,43 @@ final class SSRStore: ObservableObject {
 
             let resolvedReadings = dbReadings ?? BiometricsEngine.backfillReadings(from: bodyMetrics)
             let resolvedTargets = dbTargets?.first ?? self.data.biometricTargets
+            let resolvedProfile = dbProfiles?.first ?? self.data.nutritionProfile
+
+            let servingsByFood = Dictionary(grouping: dbServings ?? [], by: { $0.foodId })
+            let resolvedFoods: [FoodItem] = {
+                guard let rows = dbFoodRows, !rows.isEmpty else {
+                    return self.data.foods.isEmpty ? NutritionSeed.foods : self.data.foods
+                }
+                return rows.map { r in
+                    FoodItem(
+                        id: r.id, name: r.name, aliases: r.aliases ?? [], brand: r.brand,
+                        category: r.category ?? "other", prepState: r.prepState ?? "prepared",
+                        barcode: r.barcode, photoUrl: r.photoUrl, source: r.source ?? "user",
+                        externalId: r.externalId, kcalPer100g: r.kcalPer100g,
+                        proteinPer100g: r.proteinPer100g, carbsPer100g: r.carbsPer100g,
+                        fatPer100g: r.fatPer100g, fiberPer100g: r.fiberPer100g,
+                        isFavorite: r.isFavorite ?? false, useCount: r.useCount ?? 0,
+                        lastUsedAt: r.lastUsedAt, servings: servingsByFood[r.id] ?? [],
+                        createdAt: r.createdAt, updatedAt: r.updatedAt
+                    )
+                }
+            }()
+
+            let ingByMeal = Dictionary(grouping: dbMealIngs ?? [], by: { $0.mealId })
+            let resolvedMeals: [CompositeMeal] = {
+                guard let rows = dbMealRows, !rows.isEmpty else {
+                    return self.data.meals.isEmpty ? NutritionSeed.meals : self.data.meals
+                }
+                return rows.map { r in
+                    CompositeMeal(
+                        id: r.id, name: r.name, notes: r.notes,
+                        servingsYield: r.servingsYield ?? 1, isFavorite: r.isFavorite ?? false,
+                        useCount: r.useCount ?? 0, lastUsedAt: r.lastUsedAt,
+                        ingredients: ingByMeal[r.id] ?? [], createdAt: r.createdAt, updatedAt: r.updatedAt
+                    )
+                }
+            }()
+
             self.data = AppDataset(
                 exercises: exercises.isEmpty ? SeedData.dataset.exercises : exercises,
                 templates: templates.isEmpty ? SeedData.dataset.templates : templates,
@@ -514,6 +686,10 @@ final class SSRStore: ObservableObject {
                 bodyMetrics: bodyMetrics,
                 biometricReadings: resolvedReadings,
                 biometricTargets: resolvedTargets,
+                nutritionProfile: resolvedProfile,
+                foods: resolvedFoods,
+                meals: resolvedMeals,
+                foodLog: dbFoodLog ?? self.data.foodLog,
                 mediaAssets: mergedMedia,
                 scheduledWorkouts: dbScheduled ?? self.data.scheduledWorkouts
             )

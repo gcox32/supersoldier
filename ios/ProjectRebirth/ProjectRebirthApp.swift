@@ -29,17 +29,23 @@ struct ProjectRebirthApp: App {
                     }
                     .tag(1)
 
+                NutritionView()
+                    .tabItem {
+                        Label("Nutrition", systemImage: "fork.knife")
+                    }
+                    .tag(2)
+
                 ArmoryView()
                     .tabItem {
                         Label("Exercises", systemImage: "dumbbell.fill")
                     }
-                    .tag(2)
+                    .tag(3)
 
                 RebirthView()
                     .tabItem {
                         Label("Rebirth", systemImage: "figure.strengthtraining.traditional")
                     }
-                    .tag(3)
+                    .tag(4)
             }
             .tint(SSRTheme.vitaRayBright)
             .preferredColorScheme(.dark)

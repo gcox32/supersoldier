@@ -1,5 +1,7 @@
 import type { AppDataset } from './types';
 import { DEFAULT_BIOMETRIC_TARGETS } from './biometrics';
+import { DEFAULT_NUTRITION_PROFILE } from './nutrition';
+import { SEED_FOODS, SEED_MEALS } from './nutritionSeed';
 
 const NOW = new Date().toISOString();
 const DAYS_AGO = (n: number) => new Date(Date.now() - n * 86400_000).toISOString();
@@ -508,6 +510,13 @@ export const SEED_DATASET: AppDataset = {
     ...DEFAULT_BIOMETRIC_TARGETS,
     updatedAt: NOW,
   },
+  nutritionProfile: {
+    ...DEFAULT_NUTRITION_PROFILE,
+    updatedAt: NOW,
+  },
+  foods: SEED_FOODS,
+  meals: SEED_MEALS,
+  foodLog: [],
   mediaAssets: [
     {
       id: 'media-hero',

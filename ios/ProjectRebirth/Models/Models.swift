@@ -459,11 +459,15 @@ struct AppDataset: Codable {
     var bodyMetrics: [BodyMetricLog]
     var biometricReadings: [BiometricReading] = []
     var biometricTargets: BiometricTargets = .default
+    var nutritionProfile: NutritionProfile = .default
+    var foods: [FoodItem] = NutritionSeed.foods
+    var meals: [CompositeMeal] = NutritionSeed.meals
+    var foodLog: [FoodLogEntry] = []
     var mediaAssets: [MediaAsset]
     var scheduledWorkouts: [ScheduledWorkout] = []
 
     enum CodingKeys: String, CodingKey {
-        case exercises, templates, sessions, bodyMetrics, biometricReadings, biometricTargets, mediaAssets, scheduledWorkouts
+        case exercises, templates, sessions, bodyMetrics, biometricReadings, biometricTargets, nutritionProfile, foods, meals, foodLog, mediaAssets, scheduledWorkouts
     }
 
     init(
@@ -473,6 +477,10 @@ struct AppDataset: Codable {
         bodyMetrics: [BodyMetricLog],
         biometricReadings: [BiometricReading]? = nil,
         biometricTargets: BiometricTargets = .default,
+        nutritionProfile: NutritionProfile = .default,
+        foods: [FoodItem] = NutritionSeed.foods,
+        meals: [CompositeMeal] = NutritionSeed.meals,
+        foodLog: [FoodLogEntry] = [],
         mediaAssets: [MediaAsset],
         scheduledWorkouts: [ScheduledWorkout] = []
     ) {
@@ -482,6 +490,10 @@ struct AppDataset: Codable {
         self.bodyMetrics = bodyMetrics
         self.biometricReadings = biometricReadings ?? BiometricsEngine.backfillReadings(from: bodyMetrics)
         self.biometricTargets = biometricTargets
+        self.nutritionProfile = nutritionProfile
+        self.foods = foods
+        self.meals = meals
+        self.foodLog = foodLog
         self.mediaAssets = mediaAssets
         self.scheduledWorkouts = scheduledWorkouts
     }
@@ -500,6 +512,14 @@ struct AppDataset: Codable {
             biometricReadings = BiometricsEngine.backfillReadings(from: bodyMetrics)
         }
         biometricTargets = (try? c.decode(BiometricTargets.self, forKey: .biometricTargets)) ?? .default
+        nutritionProfile = (try? c.decode(NutritionProfile.self, forKey: .nutritionProfile)) ?? .default
+        if let decodedFoods = try? c.decode([FoodItem].self, forKey: .foods), !decodedFoods.isEmpty {
+            foods = decodedFoods
+        } else {
+            foods = NutritionSeed.foods
+        }
+        meals = (try? c.decode([CompositeMeal].self, forKey: .meals)) ?? NutritionSeed.meals
+        foodLog = (try? c.decode([FoodLogEntry].self, forKey: .foodLog)) ?? []
     }
 }
 

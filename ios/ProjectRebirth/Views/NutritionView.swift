@@ -1,0 +1,1021 @@
+import SwiftUI
+
+struct NutritionView: View {
+    @EnvironmentObject var store: SSRStore
+
+    enum SubTab: String, CaseIterable {
+        case log = "Daily Log"
+        case library = "Food DB"
+        case targets = "Targets"
+    }
+
+    @State private var subTab: SubTab = .log
+    @State private var selectedDate: Date = Date()
+
+    // Quick-Add Autocomplete State
+    @State private var searchQuery = ""
+    @State private var selectedCandidate: AutocompleteCandidate? = nil
+    @State private var portionQty = "1"
+    @State private var selectedServingId = ""
+    @State private var mealSlot: MealSlot = .lunch
+    @State private var explodeMeal = false
+    @State private var showQuickMacroSheet = false
+    @State private var showNewFoodSheet = false
+    @State private var showNewMealSheet = false
+
+    // Food DB Filter
+    @State private var librarySearch = ""
+
+    private var dateKey: String { dayKey(for: selectedDate) }
+    private var isToday: Bool { dateKey == dayKey(for: Date()) }
+
+    private var foodsById: [String: FoodItem] {
+        Dictionary(uniqueKeysWithValues: store.data.foods.map { ($0.id, $0) })
+    }
+
+    private var biometricSummary: BiometricSummary {
+        BiometricsEngine.computeSummary(
+            readings: store.data.biometricReadings,
+            targets: store.data.biometricTargets,
+            sessions: store.data.sessions,
+            exercises: store.data.exercises
+        )
+    }
+
+    private var trainingDay: Bool {
+        NutritionEngine.isTrainingDay(
+            dateKey: dateKey,
+            scheduled: store.data.scheduledWorkouts,
+            sessions: store.data.sessions
+        )
+    }
+
+    private var computedTargets: ComputedNutritionTargets {
+        NutritionEngine.calculateTargets(
+            profile: store.data.nutritionProfile,
+            biometricSummary: biometricSummary,
+            sex: store.data.biometricTargets.sex,
+            isTrainingDay: trainingDay
+        )
+    }
+
+    private var dayEntries: [FoodLogEntry] {
+        store.data.foodLog.filter { $0.loggedDate == dateKey }
+    }
+
+    private var dayTotals: DailyMacroTotals {
+        NutritionEngine.sumMacros(dayEntries)
+    }
+
+    private var autocompleteResults: [AutocompleteCandidate] {
+        guard selectedCandidate == nil else { return [] }
+        return NutritionEngine.searchFoodsAndMeals(
+            query: searchQuery,
+            foods: store.data.foods,
+            meals: store.data.meals,
+            limit: searchQuery.isEmpty ? 6 : 8
+        )
+    }
+
+    private var activeServingOptions: [ServingOption] {
+        guard let food = selectedCandidate?.food else { return [] }
+        return NutritionEngine.servingOptions(for: food)
+    }
+
+    private var livePreview: (macros: ResolvedMacros, unitLabel: String)? {
+        guard let c = selectedCandidate, let qty = Double(portionQty), qty > 0 else { return nil }
+        if let food = c.food {
+            let opt = activeServingOptions.first(where: { $0.id == selectedServingId }) ?? activeServingOptions.first
+            guard let opt else { return nil }
+            return (NutritionEngine.macros(for: food, gramWeight: qty * opt.gramWeight), opt.label)
+        }
+        if let meal = c.meal {
+            return (NutritionEngine.macros(for: meal, foodsById: foodsById, servingsEaten: qty), qty == 1 ? "serving" : "servings")
+        }
+        return nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Picker("Section", selection: $subTab) {
+                        ForEach(SubTab.allCases, id: \.self) { t in
+                            Text(t.rawValue).tag(t)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    switch subTab {
+                    case .log:
+                        dailyLogSection
+                    case .library:
+                        foodLibrarySection
+                    case .targets:
+                        targetsSection
+                    }
+                }
+                .padding(16)
+            }
+            .background(SSRTheme.bgPrimary.ignoresSafeArea())
+            .refreshable {
+                await store.refreshFromSupabase()
+            }
+            .navigationTitle("Nutrition")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            showQuickMacroSheet = true
+                        } label: {
+                            Label("Quick Macro Entry", systemImage: "bolt.fill")
+                        }
+                        Button {
+                            showNewFoodSheet = true
+                        } label: {
+                            Label("Add Custom Food", systemImage: "plus.circle")
+                        }
+                        Button {
+                            showNewMealSheet = true
+                        } label: {
+                            Label("Build Saved Meal", systemImage: "square.stack.3d.up")
+                        }
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundStyle(SSRTheme.vitaRayBright)
+                    }
+                }
+            }
+            .sheet(isPresented: $showQuickMacroSheet) {
+                QuickMacroSheet(dateKey: dateKey, defaultSlot: mealSlot)
+            }
+            .sheet(isPresented: $showNewFoodSheet) {
+                NewFoodSheet()
+            }
+            .sheet(isPresented: $showNewMealSheet) {
+                NewMealSheet()
+            }
+        }
+    }
+
+    // MARK: - Daily Log Section
+
+    @ViewBuilder
+    private var dailyLogSection: some View {
+        // Date Bar
+        HStack {
+            Button {
+                selectedDate = Calendar.current.date(byAdding: .day, value: -1, to: selectedDate) ?? selectedDate
+            } label: {
+                Image(systemName: "chevron.left")
+                    .foregroundStyle(SSRTheme.textSecondary)
+                    .padding(6)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+            VStack(spacing: 2) {
+                Text(isToday ? "TODAY · \(dateKey)" : dateKey)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(SSRTheme.textPrimary)
+                if trainingDay {
+                    Text("TRAINING DAY\(computedTargets.trainingDayDeltaKcal > 0 ? " +\(computedTargets.trainingDayDeltaKcal) KCAL" : "")")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.vitaRayBright)
+                }
+            }
+            Spacer()
+
+            Button {
+                selectedDate = Calendar.current.date(byAdding: .day, value: 1, to: selectedDate) ?? selectedDate
+            } label: {
+                Image(systemName: "chevron.right")
+                    .foregroundStyle(SSRTheme.textSecondary)
+                    .padding(6)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: selectedDate) ?? selectedDate
+                Task {
+                    let count = await store.copyFoodLog(from: dayKey(for: yesterday), to: dateKey)
+                    if count > 0 {
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    }
+                }
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.caption)
+                    .foregroundStyle(SSRTheme.brassBright)
+                    .padding(6)
+            }
+            .buttonStyle(.plain)
+        }
+        .ssrCard()
+
+        // 4-Card Macro HUD
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            MacroHudCard(title: "CALORIES", consumed: Double(dayTotals.kcal), target: Double(computedTargets.targetKcal), unit: "kcal", color: SSRTheme.vitaRayBright)
+            MacroHudCard(title: "PROTEIN", consumed: dayTotals.proteinG, target: Double(computedTargets.targetProteinG), unit: "g", color: SSRTheme.vitaRay)
+            MacroHudCard(title: "CARBS", consumed: dayTotals.carbsG, target: Double(computedTargets.targetCarbsG), unit: "g", color: SSRTheme.brassBright)
+            MacroHudCard(title: "FAT", consumed: dayTotals.fatG, target: Double(computedTargets.targetFatG), unit: "g", color: SSRTheme.success)
+        }
+
+        // Autocomplete Quick-Add Card
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("QUICK LOG", systemImage: "magnifyingglass")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(SSRTheme.vitaRayBright)
+                Spacer()
+                Button("Quick Macros") {
+                    showQuickMacroSheet = true
+                }
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(SSRTheme.brassBright)
+            }
+
+            HStack {
+                TextField("Search foods, aliases (pb, whey), meals...", text: $searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.subheadline)
+                    .foregroundStyle(SSRTheme.textPrimary)
+                    .onChange(of: searchQuery) { _, newVal in
+                        if selectedCandidate != nil && newVal != selectedCandidate?.name {
+                            selectedCandidate = nil
+                        }
+                    }
+                if !searchQuery.isEmpty {
+                    Button {
+                        searchQuery = ""
+                        selectedCandidate = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(SSRTheme.textMuted)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(10)
+            .background(SSRTheme.bgPrimary)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border, lineWidth: 1))
+
+            if let candidate = selectedCandidate {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("QTY")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .foregroundStyle(SSRTheme.textMuted)
+                            TextField("1", text: $portionQty)
+                                .keyboardType(.decimalPad)
+                                .font(.system(size: 14, weight: .bold, design: .monospaced))
+                                .padding(8)
+                                .frame(width: 70)
+                                .background(SSRTheme.bgPrimary)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+
+                        if candidate.kind == .food {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("PORTION")
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.textMuted)
+                                Picker("Portion", selection: $selectedServingId) {
+                                    ForEach(activeServingOptions) { opt in
+                                        Text(opt.label).tag(opt.id)
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .tint(SSRTheme.textPrimary)
+                            }
+                        }
+
+                        Spacer()
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("SLOT")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .foregroundStyle(SSRTheme.textMuted)
+                            Picker("Slot", selection: $mealSlot) {
+                                ForEach(MealSlot.allCases) { s in
+                                    Text(s.label).tag(s)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .tint(SSRTheme.vitaRayBright)
+                        }
+                    }
+
+                    if candidate.kind == .meal {
+                        Toggle("Explode into individual ingredients", isOn: $explodeMeal)
+                            .font(.caption)
+                            .tint(SSRTheme.vitaRay)
+                    }
+
+                    if let preview = livePreview {
+                        HStack {
+                            Text("\(preview.macros.kcal) kcal · P \(String(format: "%.0f", preview.macros.proteinG)) · C \(String(format: "%.0f", preview.macros.carbsG)) · F \(String(format: "%.0f", preview.macros.fatG))")
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .foregroundStyle(SSRTheme.textSecondary)
+                            Spacer()
+                            Button {
+                                Task { await logSelectedCandidate() }
+                            } label: {
+                                Text("LOG")
+                                    .font(.system(size: 12, weight: .black, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.bgPrimary)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 8)
+                                    .background(SSRTheme.vitaRayBright)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(10)
+                .background(SSRTheme.vitaRayDim.opacity(0.25))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            } else if !autocompleteResults.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(autocompleteResults) { c in
+                        Button {
+                            selectCandidate(c)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(c.name)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(SSRTheme.textPrimary)
+                                        if c.kind == .meal {
+                                            Text("MEAL")
+                                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                                .foregroundStyle(SSRTheme.brassBright)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 2)
+                                                .background(SSRTheme.brassDim)
+                                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                        }
+                                    }
+                                    Text(c.subtitle)
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundStyle(SSRTheme.textMuted)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text("\(c.previewKcal) kcal")
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(SSRTheme.textPrimary)
+                                    Text("P\(Int(c.previewProteinG)) C\(Int(c.previewCarbsG)) F\(Int(c.previewFatG))")
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundStyle(SSRTheme.textSecondary)
+                                }
+                            }
+                            .padding(.vertical, 6)
+                            .padding(.horizontal, 8)
+                            .background(SSRTheme.bgPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .ssrCard()
+
+        // Meal Buckets
+        ForEach(MealSlot.allCases) { slot in
+            let items = dayEntries.filter { $0.mealSlot == slot.rawValue }
+            let sub = NutritionEngine.sumMacros(items)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(slot.label.uppercased())
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.brassBright)
+                    Spacer()
+                    Text("\(sub.kcal) kcal · P\(Int(sub.proteinG)) C\(Int(sub.carbsG)) F\(Int(sub.fatG))")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(SSRTheme.textSecondary)
+                }
+
+                if items.isEmpty {
+                    Text("No items logged.")
+                        .font(.caption2)
+                        .foregroundStyle(SSRTheme.textMuted)
+                } else {
+                    ForEach(items) { entry in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.displayName)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(SSRTheme.textPrimary)
+                                Text("\(String(format: "%.1f", entry.quantity)) × \(entry.unitLabel)")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.textMuted)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text("\(Int(entry.kcal)) kcal")
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.textPrimary)
+                                Text("P\(Int(entry.proteinG)) C\(Int(entry.carbsG)) F\(Int(entry.fatG))")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.textSecondary)
+                            }
+                            Button(role: .destructive) {
+                                Task { await store.deleteFoodLogEntry(id: entry.id) }
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.caption)
+                                    .foregroundStyle(SSRTheme.textMuted)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+            .ssrCard()
+        }
+    }
+
+    // MARK: - Food DB Section
+
+    @ViewBuilder
+    private var foodLibrarySection: some View {
+        HStack {
+            TextField("Filter foods or aliases...", text: $librarySearch)
+                .textFieldStyle(.plain)
+                .font(.subheadline)
+                .foregroundStyle(SSRTheme.textPrimary)
+        }
+        .padding(10)
+        .background(SSRTheme.bgCard)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border, lineWidth: 1))
+
+        Label("SAVED MEALS (\(store.data.meals.count))", systemImage: "square.stack.3d.up.fill")
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .foregroundStyle(SSRTheme.brassBright)
+
+        VStack(spacing: 8) {
+            ForEach(store.data.meals) { meal in
+                let m = NutritionEngine.macros(for: meal, foodsById: foodsById, servingsEaten: 1)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(meal.name)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(SSRTheme.textPrimary)
+                        Text("\(m.kcal) kcal · P \(Int(m.proteinG))g · C \(Int(m.carbsG))g · F \(Int(m.fatG))g")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textSecondary)
+                    }
+                    Spacer()
+                    Button {
+                        selectCandidate(AutocompleteCandidate(
+                            kind: .meal, id: "meal-\(meal.id)", name: meal.name,
+                            subtitle: "", previewKcal: m.kcal, previewProteinG: m.proteinG,
+                            previewCarbsG: m.carbsG, previewFatG: m.fatG, score: 100,
+                            food: nil, meal: meal
+                        ))
+                        subTab = .log
+                    } label: {
+                        Text("LOG")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.vitaRayBright)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .ssrCard()
+            }
+        }
+
+        let filteredFoods = store.data.foods.filter { f in
+            let q = librarySearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if q.isEmpty { return true }
+            return f.name.lowercased().contains(q) || f.aliases.contains { $0.lowercased().contains(q) }
+        }
+
+        Label("FOOD DATABASE (\(filteredFoods.count))", systemImage: "list.bullet.rectangle")
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .foregroundStyle(SSRTheme.vitaRayBright)
+
+        VStack(spacing: 8) {
+            ForEach(filteredFoods) { food in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(food.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(SSRTheme.textPrimary)
+                        Text("\(Int(food.kcalPer100g)) kcal/100g · P\(Int(food.proteinPer100g)) C\(Int(food.carbsPer100g)) F\(Int(food.fatPer100g))")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textMuted)
+                    }
+                    Spacer()
+                    if food.source == "user" {
+                        Button(role: .destructive) {
+                            Task { await store.deleteFood(id: food.id) }
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.caption)
+                                .foregroundStyle(SSRTheme.textMuted)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .ssrCard()
+            }
+        }
+    }
+
+    // MARK: - Targets & Math Section
+
+    @ViewBuilder
+    private var targetsSection: some View {
+        NutritionTargetsEditorCard(targets: computedTargets, biometricSummary: biometricSummary)
+    }
+
+    // MARK: - Helpers
+
+    private func selectCandidate(_ c: AutocompleteCandidate) {
+        selectedCandidate = c
+        searchQuery = c.name
+        portionQty = "1"
+        if let food = c.food {
+            let opts = NutritionEngine.servingOptions(for: food)
+            selectedServingId = (opts.first(where: \.isDefault) ?? opts.first)?.id ?? "__g"
+        }
+    }
+
+    private func logSelectedCandidate() async {
+        guard let candidate = selectedCandidate, let preview = livePreview else { return }
+        let qty = max(0.01, Double(portionQty) ?? 1)
+        let ts = Int(Date().timeIntervalSince1970)
+        let iso = nowISO()
+
+        if let food = candidate.food {
+            let entry = FoodLogEntry(
+                id: "fl-\(ts)", loggedDate: dateKey, loggedAt: iso, mealSlot: mealSlot.rawValue,
+                foodId: food.id, mealId: nil, displayName: food.name, quantity: qty,
+                unitLabel: preview.unitLabel, gramWeight: preview.macros.gramWeight,
+                kcal: Double(preview.macros.kcal), proteinG: preview.macros.proteinG,
+                carbsG: preview.macros.carbsG, fatG: preview.macros.fatG,
+                fiberG: preview.macros.fiberG, isEstimated: false, notes: nil
+            )
+            await store.addFoodLogEntries([entry])
+        } else if let meal = candidate.meal {
+            if explodeMeal {
+                let scale = qty / max(0.1, meal.servingsYield)
+                let entries: [FoodLogEntry] = meal.ingredients.enumerated().compactMap { idx, ing in
+                    guard let food = foodsById[ing.foodId] else { return nil }
+                    let m = NutritionEngine.macros(for: food, gramWeight: ing.gramWeight * scale)
+                    return FoodLogEntry(
+                        id: "fl-\(ts)-\(idx)", loggedDate: dateKey, loggedAt: iso, mealSlot: mealSlot.rawValue,
+                        foodId: food.id, mealId: meal.id, displayName: food.name,
+                        quantity: (ing.quantity * scale * 10).rounded() / 10,
+                        unitLabel: "\(Int(m.gramWeight))g", gramWeight: m.gramWeight,
+                        kcal: Double(m.kcal), proteinG: m.proteinG, carbsG: m.carbsG,
+                        fatG: m.fatG, fiberG: m.fiberG, isEstimated: false, notes: "From \(meal.name)"
+                    )
+                }
+                await store.addFoodLogEntries(entries)
+            } else {
+                let entry = FoodLogEntry(
+                    id: "fl-\(ts)", loggedDate: dateKey, loggedAt: iso, mealSlot: mealSlot.rawValue,
+                    foodId: nil, mealId: meal.id, displayName: meal.name, quantity: qty,
+                    unitLabel: preview.unitLabel, gramWeight: preview.macros.gramWeight,
+                    kcal: Double(preview.macros.kcal), proteinG: preview.macros.proteinG,
+                    carbsG: preview.macros.carbsG, fatG: preview.macros.fatG,
+                    fiberG: preview.macros.fiberG, isEstimated: false, notes: nil
+                )
+                await store.addFoodLogEntries([entry])
+            }
+        }
+
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        selectedCandidate = nil
+        searchQuery = ""
+        portionQty = "1"
+    }
+}
+
+private struct MacroHudCard: View {
+    let title: String
+    let consumed: Double
+    let target: Double
+    let unit: String
+    let color: Color
+
+    private var remaining: Double { target - consumed }
+    private var over: Bool { remaining < 0 }
+    private var fraction: Double {
+        guard target > 0 else { return 0 }
+        return min(1.0, max(consumed > 0 ? 0.05 : 0, consumed / target))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(SSRTheme.textMuted)
+                Spacer()
+                Text(over ? "\(Int(abs(remaining))) over" : "\(Int(remaining)) left")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(over ? SSRTheme.crimsonBright : color)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("\(Int(consumed.rounded()))")
+                    .font(.system(size: 20, weight: .black, design: .monospaced))
+                    .foregroundStyle(SSRTheme.textPrimary)
+                Text("/ \(Int(target.rounded())) \(unit)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(SSRTheme.textMuted)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(SSRTheme.bgPrimary)
+                    Capsule()
+                        .fill(over ? SSRTheme.crimsonBright : color)
+                        .frame(width: geo.size.width * fraction)
+                }
+            }
+            .frame(height: 6)
+        }
+        .ssrCard()
+    }
+}
+
+private struct NutritionTargetsEditorCard: View {
+    @EnvironmentObject var store: SSRStore
+    let targets: ComputedNutritionTargets
+    let biometricSummary: BiometricSummary
+
+    @State private var goalMode: NutritionGoalMode = .lean_bulk
+    @State private var activityLevel: ActivityLevel = .moderate
+    @State private var macroPreset: MacroPreset = .balanced
+    @State private var weeklyRate = "0.5"
+    @State private var proteinPerLb = "1.0"
+    @State private var fatPerLb = "0.32"
+    @State private var trainingDelta = "0"
+    @State private var loaded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // Show The Math Card
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("SHOW THE MATH", systemImage: "function")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.brassBright)
+                    Spacer()
+                    Text(targets.formulaUsed == "katch_mcardle" ? "KATCH-MCARDLE" : "MIFFLIN-ST JEOR")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.vitaRayBright)
+                }
+
+                mathLine("Biometrics", "\(targets.weightLbsUsed) lb · \(targets.heightInUsed)\" · \(targets.ageYears)y")
+                if let lbm = targets.leanBodyMassLbs, let bf = targets.bodyFatPctUsed {
+                    mathLine("Lean Body Mass", "\(lbm) lb (\(bf)% BF)")
+                }
+                mathLine("1. BMR", "\(targets.bmr) kcal")
+                mathLine("2. TDEE (×\(String(format: "%.2f", targets.activityMultiplier)))", "\(targets.tdee) kcal")
+                mathLine("3. Goal Offset", "\(targets.goalDeltaKcal >= 0 ? "+" : "")\(targets.goalDeltaKcal) kcal/day")
+                Divider().overlay(SSRTheme.border)
+                mathLine("Daily Target", "\(targets.targetKcal) kcal", highlight: true)
+
+                HStack(spacing: 8) {
+                    macroChip("PROTEIN", "\(targets.targetProteinG)g", "\(targets.proteinPct)%", SSRTheme.vitaRayBright)
+                    macroChip("CARBS", "\(targets.targetCarbsG)g", "\(targets.carbsPct)%", SSRTheme.brassBright)
+                    macroChip("FAT", "\(targets.targetFatG)g", "\(targets.fatPct)%", SSRTheme.success)
+                }
+                .padding(.top, 4)
+            }
+            .ssrCard()
+
+            // Profile Controls
+            VStack(alignment: .leading, spacing: 12) {
+                Text("GOAL & MACRO SETTINGS")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(SSRTheme.vitaRayBright)
+
+                HStack {
+                    Text("Goal Phase").font(.subheadline).foregroundStyle(SSRTheme.textSecondary)
+                    Spacer()
+                    Picker("Goal", selection: $goalMode) {
+                        ForEach(NutritionGoalMode.allCases) { m in Text(m.label).tag(m) }
+                    }
+                    .onChange(of: goalMode) { _, m in
+                        weeklyRate = String(m.defaultWeeklyRateLbs)
+                        proteinPerLb = String(m.defaultProteinGPerLb)
+                    }
+                }
+
+                HStack {
+                    Text("Activity Level").font(.subheadline).foregroundStyle(SSRTheme.textSecondary)
+                    Spacer()
+                    Picker("Activity", selection: $activityLevel) {
+                        ForEach(ActivityLevel.allCases) { a in Text(a.label).tag(a) }
+                    }
+                }
+
+                HStack {
+                    Text("Macro Preset").font(.subheadline).foregroundStyle(SSRTheme.textSecondary)
+                    Spacer()
+                    Picker("Preset", selection: $macroPreset) {
+                        ForEach(MacroPreset.allCases) { p in Text(p.label).tag(p) }
+                    }
+                    .onChange(of: macroPreset) { _, p in
+                        if p != .custom {
+                            proteinPerLb = String(p.proteinGPerLb)
+                            fatPerLb = String(p.fatGPerLb)
+                        }
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    labeledField("Rate lb/wk", text: $weeklyRate)
+                    labeledField("Prot g/lb", text: $proteinPerLb)
+                    labeledField("Fat g/lb", text: $fatPerLb)
+                    labeledField("Lift +kcal", text: $trainingDelta)
+                }
+
+                Button {
+                    Task {
+                        var p = store.data.nutritionProfile
+                        p.goalMode = goalMode.rawValue
+                        p.activityLevel = activityLevel.rawValue
+                        p.macroPreset = macroPreset.rawValue
+                        p.weeklyRateLbs = Double(weeklyRate) ?? p.weeklyRateLbs
+                        p.proteinGPerLb = Double(proteinPerLb) ?? p.proteinGPerLb
+                        p.fatGPerLb = Double(fatPerLb) ?? p.fatGPerLb
+                        p.trainingDayKcalDelta = max(0, Int(trainingDelta) ?? 0)
+                        await store.upsertNutritionProfile(p)
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    }
+                } label: {
+                    Text("SAVE TARGETS")
+                        .font(.system(size: 13, weight: .black, design: .monospaced))
+                        .foregroundStyle(SSRTheme.bgPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(SSRTheme.vitaRayBright)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+            }
+            .ssrCard()
+        }
+        .onAppear {
+            guard !loaded else { return }
+            let p = store.data.nutritionProfile
+            goalMode = NutritionGoalMode(rawValue: p.goalMode) ?? .lean_bulk
+            activityLevel = ActivityLevel(rawValue: p.activityLevel) ?? .moderate
+            macroPreset = MacroPreset(rawValue: p.macroPreset) ?? .balanced
+            weeklyRate = String(p.weeklyRateLbs)
+            proteinPerLb = String(p.proteinGPerLb)
+            fatPerLb = String(p.fatGPerLb)
+            trainingDelta = String(p.trainingDayKcalDelta)
+            loaded = true
+        }
+    }
+
+    private func mathLine(_ label: String, _ val: String, highlight: Bool = false) -> some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(highlight ? SSRTheme.textPrimary : SSRTheme.textSecondary)
+            Spacer()
+            Text(val)
+                .font(.system(size: 11, weight: highlight ? .black : .semibold, design: .monospaced))
+                .foregroundStyle(highlight ? SSRTheme.vitaRayBright : SSRTheme.textPrimary)
+        }
+    }
+
+    private func macroChip(_ title: String, _ grams: String, _ pct: String, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(title).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundStyle(color)
+            Text(grams).font(.system(size: 16, weight: .black, design: .monospaced)).foregroundStyle(SSRTheme.textPrimary)
+            Text(pct).font(.system(size: 9, design: .monospaced)).foregroundStyle(SSRTheme.textMuted)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(SSRTheme.bgPrimary)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func labeledField(_ label: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.system(size: 9, design: .monospaced)).foregroundStyle(SSRTheme.textMuted)
+            TextField("", text: text)
+                .keyboardType(.decimalPad)
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .padding(7)
+                .background(SSRTheme.bgPrimary)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+        }
+    }
+}
+
+struct QuickMacroSheet: View {
+    @EnvironmentObject var store: SSRStore
+    @Environment(\.dismiss) var dismiss
+    let dateKey: String
+    let defaultSlot: MealSlot
+
+    @State private var label = ""
+    @State private var protein = ""
+    @State private var carbs = ""
+    @State private var fat = ""
+    @State private var kcal = ""
+    @State private var slot: MealSlot = .lunch
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Quick Macro Entry") {
+                    TextField("Label (e.g. Restaurant Burger)", text: $label)
+                    Picker("Meal Slot", selection: $slot) {
+                        ForEach(MealSlot.allCases) { s in Text(s.label).tag(s) }
+                    }
+                    TextField("Protein (g)", text: $protein).keyboardType(.decimalPad)
+                    TextField("Carbs (g)", text: $carbs).keyboardType(.decimalPad)
+                    TextField("Fat (g)", text: $fat).keyboardType(.decimalPad)
+                    TextField("Calories (auto if blank)", text: $kcal).keyboardType(.numberPad)
+                }
+            }
+            .navigationTitle("Quick Macros")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear { slot = defaultSlot }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Log") {
+                        Task {
+                            let p = max(0, Double(protein) ?? 0)
+                            let c = max(0, Double(carbs) ?? 0)
+                            let f = max(0, Double(fat) ?? 0)
+                            let cal = Double(kcal) ?? (p * 4 + c * 4 + f * 9)
+                            guard cal > 0 || p + c + f > 0 else { return }
+                            let entry = FoodLogEntry(
+                                id: "fl-qm-\(Int(Date().timeIntervalSince1970))",
+                                loggedDate: dateKey, loggedAt: nowISO(), mealSlot: slot.rawValue,
+                                foodId: nil, mealId: nil,
+                                displayName: label.isEmpty ? "Quick Macro Entry" : label,
+                                quantity: 1, unitLabel: "entry", gramWeight: nil,
+                                kcal: cal.rounded(), proteinG: p, carbsG: c, fatG: f,
+                                fiberG: nil, isEstimated: true, notes: nil
+                            )
+                            await store.addFoodLogEntries([entry])
+                            dismiss()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct NewFoodSheet: View {
+    @EnvironmentObject var store: SSRStore
+    @Environment(\.dismiss) var dismiss
+
+    @State private var name = ""
+    @State private var aliases = ""
+    @State private var category: FoodCategory = .protein
+    @State private var kcal = ""
+    @State private var protein = ""
+    @State private var carbs = ""
+    @State private var fat = ""
+    @State private var servingLabel = "1 serving"
+    @State private var servingGrams = "100"
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Food Info") {
+                    TextField("Name *", text: $name)
+                    TextField("Aliases (comma-separated)", text: $aliases)
+                    Picker("Category", selection: $category) {
+                        ForEach(FoodCategory.allCases) { c in Text(c.label).tag(c) }
+                    }
+                }
+                Section("Macros per 100g") {
+                    TextField("Calories / 100g", text: $kcal).keyboardType(.decimalPad)
+                    TextField("Protein (g) / 100g", text: $protein).keyboardType(.decimalPad)
+                    TextField("Carbs (g) / 100g", text: $carbs).keyboardType(.decimalPad)
+                    TextField("Fat (g) / 100g", text: $fat).keyboardType(.decimalPad)
+                }
+                Section("Default Serving") {
+                    TextField("Label (e.g. 1 scoop, 4 oz)", text: $servingLabel)
+                    TextField("Gram Weight", text: $servingGrams).keyboardType(.decimalPad)
+                }
+            }
+            .navigationTitle("Add Food")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        Task {
+                            guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                            let id = "food-user-\(Int(Date().timeIntervalSince1970))"
+                            let now = nowISO()
+                            let g = max(1, Double(servingGrams) ?? 100)
+                            let food = FoodItem(
+                                id: id,
+                                name: name.trimmingCharacters(in: .whitespaces),
+                                aliases: aliases.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty },
+                                brand: nil, category: category.rawValue, prepState: "prepared",
+                                barcode: nil, photoUrl: nil, source: "user", externalId: nil,
+                                kcalPer100g: Double(kcal) ?? 0, proteinPer100g: Double(protein) ?? 0,
+                                carbsPer100g: Double(carbs) ?? 0, fatPer100g: Double(fat) ?? 0,
+                                fiberPer100g: 0, isFavorite: false, useCount: 0, lastUsedAt: nil,
+                                servings: [FoodServing(id: "\(id)-srv-1", foodId: id, label: servingLabel.isEmpty ? "\(Int(g))g" : servingLabel, gramWeight: g, isDefault: true)],
+                                createdAt: now, updatedAt: now
+                            )
+                            await store.upsertFood(food)
+                            dismiss()
+                        }
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+    }
+}
+
+struct NewMealSheet: View {
+    @EnvironmentObject var store: SSRStore
+    @Environment(\.dismiss) var dismiss
+
+    @State private var name = ""
+    @State private var yield = "1"
+    @State private var selectedFoodId = ""
+    @State private var grams = "100"
+    @State private var ingredients: [MealIngredient] = []
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Meal Info") {
+                    TextField("Meal Name *", text: $name)
+                    TextField("Servings Yield", text: $yield).keyboardType(.decimalPad)
+                }
+                Section("Add Ingredient") {
+                    Picker("Food", selection: $selectedFoodId) {
+                        ForEach(store.data.foods) { f in Text(f.name).tag(f.id) }
+                    }
+                    TextField("Grams", text: $grams).keyboardType(.decimalPad)
+                    Button("+ Add Ingredient") {
+                        guard !selectedFoodId.isEmpty, let g = Double(grams), g > 0 else { return }
+                        ingredients.append(MealIngredient(id: "mi-\(Int(Date().timeIntervalSince1970))-\(ingredients.count)", mealId: "draft", foodId: selectedFoodId, servingId: nil, quantity: 1, gramWeight: g))
+                    }
+                }
+                if !ingredients.isEmpty {
+                    Section("Ingredients (\(ingredients.count))") {
+                        ForEach(ingredients) { ing in
+                            let foodName = store.data.foods.first(where: { $0.id == ing.foodId })?.name ?? ing.foodId
+                            HStack {
+                                Text(foodName)
+                                Spacer()
+                                Text("\(Int(ing.gramWeight))g").foregroundStyle(.secondary)
+                            }
+                        }
+                        .onDelete { offsets in ingredients.remove(atOffsets: offsets) }
+                    }
+                }
+            }
+            .navigationTitle("Build Saved Meal")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear { selectedFoodId = store.data.foods.first?.id ?? "" }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        Task {
+                            guard !name.trimmingCharacters(in: .whitespaces).isEmpty, !ingredients.isEmpty else { return }
+                            let id = "meal-user-\(Int(Date().timeIntervalSince1970))"
+                            let now = nowISO()
+                            let meal = CompositeMeal(
+                                id: id, name: name.trimmingCharacters(in: .whitespaces),
+                                notes: nil, servingsYield: max(0.5, Double(yield) ?? 1),
+                                isFavorite: true, useCount: 0, lastUsedAt: nil,
+                                ingredients: ingredients.enumerated().map { idx, ing in
+                                    MealIngredient(id: "\(id)-ing-\(idx + 1)", mealId: id, foodId: ing.foodId, servingId: nil, quantity: ing.quantity, gramWeight: ing.gramWeight)
+                                },
+                                createdAt: now, updatedAt: now
+                            )
+                            await store.upsertMeal(meal)
+                            dismiss()
+                        }
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || ingredients.isEmpty)
+                }
+            }
+        }
+    }
+}

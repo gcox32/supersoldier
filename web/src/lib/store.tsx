@@ -2,13 +2,20 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   backfillReadingsFromBodyMetrics,
   DEFAULT_BIOMETRIC_TARGETS,
+  DEFAULT_NUTRITION_PROFILE,
   SEED_DATASET,
+  SEED_FOODS,
+  SEED_MEALS,
   type AppDataset,
   type BiometricReading,
   type BiometricTargets,
   type BodyMetricLog,
+  type CompositeMeal,
   type Exercise,
+  type FoodItem,
+  type FoodLogEntry,
   type MediaAsset,
+  type NutritionProfile,
   type SceneSlotKey,
   type ScheduledWorkout,
   type WorkoutSession,
@@ -46,6 +53,15 @@ interface StoreContextValue {
   // Scheduled Workouts (Calendar)
   upsertScheduledWorkout: (item: ScheduledWorkout) => Promise<void>;
   deleteScheduledWorkout: (id: string) => Promise<void>;
+  // Nutrition
+  upsertNutritionProfile: (profile: NutritionProfile) => Promise<void>;
+  upsertFood: (food: FoodItem) => Promise<void>;
+  deleteFood: (id: string) => Promise<void>;
+  upsertMeal: (meal: CompositeMeal) => Promise<void>;
+  deleteMeal: (id: string) => Promise<void>;
+  addFoodLogEntries: (entries: FoodLogEntry[]) => Promise<void>;
+  deleteFoodLogEntry: (id: string) => Promise<void>;
+  copyFoodLogFromDate: (sourceDate: string, targetDate: string) => Promise<number>;
   // Import/Export
   importDataset: (dataset: AppDataset) => void;
   resetLocalDemo: () => void;
@@ -70,6 +86,10 @@ function loadLocalDataset(): AppDataset {
           ? backfillReadingsFromBodyMetrics(parsed.bodyMetrics)
           : SEED_DATASET.biometricReadings),
       biometricTargets: parsed.biometricTargets ?? DEFAULT_BIOMETRIC_TARGETS,
+      nutritionProfile: parsed.nutritionProfile ?? DEFAULT_NUTRITION_PROFILE,
+      foods: parsed.foods && parsed.foods.length > 0 ? parsed.foods : SEED_FOODS,
+      meals: parsed.meals ?? SEED_MEALS,
+      foodLog: parsed.foodLog ?? [],
     };
   } catch {
     return SEED_DATASET;
@@ -101,19 +121,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return;
     setLoading(true);
     try {
-      const [exRes, tplRes, teRes, sessRes, setRes, bmRes, mediaRes, schedRes, brRes, btRes] =
-        await Promise.all([
-          supabase.from('exercises').select('*').order('name'),
-          supabase.from('workout_templates').select('*').order('created_at'),
-          supabase.from('template_exercises').select('*').order('order_index'),
-          supabase.from('workout_sessions').select('*').order('started_at', { ascending: false }),
-          supabase.from('workout_sets').select('*').order('set_number'),
-          supabase.from('body_metrics').select('*').order('logged_at', { ascending: true }),
-          supabase.from('media_assets').select('*'),
-          supabase.from('scheduled_workouts').select('*').order('scheduled_date', { ascending: true }),
-          supabase.from('biometric_readings').select('*').order('measured_at', { ascending: true }),
-          supabase.from('biometric_targets').select('*').eq('id', 'default').maybeSingle(),
-        ]);
+      const [
+        exRes,
+        tplRes,
+        teRes,
+        sessRes,
+        setRes,
+        bmRes,
+        mediaRes,
+        schedRes,
+        brRes,
+        btRes,
+        npRes,
+        foodRes,
+        fsRes,
+        mealRes,
+        miRes,
+        logRes,
+      ] = await Promise.all([
+        supabase.from('exercises').select('*').order('name'),
+        supabase.from('workout_templates').select('*').order('created_at'),
+        supabase.from('template_exercises').select('*').order('order_index'),
+        supabase.from('workout_sessions').select('*').order('started_at', { ascending: false }),
+        supabase.from('workout_sets').select('*').order('set_number'),
+        supabase.from('body_metrics').select('*').order('logged_at', { ascending: true }),
+        supabase.from('media_assets').select('*'),
+        supabase.from('scheduled_workouts').select('*').order('scheduled_date', { ascending: true }),
+        supabase.from('biometric_readings').select('*').order('measured_at', { ascending: true }),
+        supabase.from('biometric_targets').select('*').eq('id', 'default').maybeSingle(),
+        supabase.from('nutrition_profiles').select('*').eq('id', 'default').maybeSingle(),
+        supabase.from('foods').select('*').order('name'),
+        supabase.from('food_servings').select('*'),
+        supabase.from('meals').select('*').order('name'),
+        supabase.from('meal_ingredients').select('*'),
+        supabase.from('food_log_entries').select('*').order('logged_at', { ascending: true }),
+      ]);
 
       const exercises: Exercise[] = (exRes.data ?? []).map((r) => ({
         id: r.id,
@@ -257,6 +299,120 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           }
         : DEFAULT_BIOMETRIC_TARGETS;
 
+      const np = !npRes.error ? npRes.data : null;
+      const nutritionProfile: NutritionProfile = np
+        ? {
+            id: np.id,
+            birthDate: np.birth_date ?? '1995-01-01',
+            activityLevel: np.activity_level ?? 'moderate',
+            goalMode: np.goal_mode ?? 'lean_bulk',
+            weeklyRateLbs: Number(np.weekly_rate_lbs ?? 0.5),
+            macroPreset: np.macro_preset ?? 'balanced',
+            proteinGPerLb: Number(np.protein_g_per_lb ?? 1.0),
+            fatGPerLb: Number(np.fat_g_per_lb ?? 0.32),
+            trainingDayKcalDelta: Number(np.training_day_kcal_delta ?? 0),
+            customKcalOverride: np.custom_kcal_override != null ? Number(np.custom_kcal_override) : null,
+            customProteinOverride: np.custom_protein_override != null ? Number(np.custom_protein_override) : null,
+            customCarbsOverride: np.custom_carbs_override != null ? Number(np.custom_carbs_override) : null,
+            customFatOverride: np.custom_fat_override != null ? Number(np.custom_fat_override) : null,
+            updatedAt: np.updated_at ?? new Date().toISOString(),
+          }
+        : DEFAULT_NUTRITION_PROFILE;
+
+      const servingsByFood = new Map<string, FoodItem['servings']>();
+      if (!fsRes.error) {
+        for (const s of fsRes.data ?? []) {
+          const list = servingsByFood.get(s.food_id) ?? [];
+          list.push({
+            id: s.id,
+            foodId: s.food_id,
+            label: s.label,
+            gramWeight: Number(s.gram_weight),
+            isDefault: Boolean(s.is_default),
+          });
+          servingsByFood.set(s.food_id, list);
+        }
+      }
+
+      const dbFoods: FoodItem[] | null = foodRes.error
+        ? null
+        : (foodRes.data ?? []).map((r) => ({
+            id: r.id,
+            name: r.name,
+            aliases: r.aliases ?? [],
+            brand: r.brand,
+            category: r.category ?? 'other',
+            prepState: r.prep_state ?? 'prepared',
+            barcode: r.barcode,
+            photoUrl: r.photo_url,
+            source: r.source ?? 'user',
+            externalId: r.external_id,
+            kcalPer100g: Number(r.kcal_per_100g),
+            proteinPer100g: Number(r.protein_per_100g),
+            carbsPer100g: Number(r.carbs_per_100g),
+            fatPer100g: Number(r.fat_per_100g),
+            fiberPer100g: r.fiber_per_100g != null ? Number(r.fiber_per_100g) : null,
+            isFavorite: Boolean(r.is_favorite),
+            useCount: Number(r.use_count ?? 0),
+            lastUsedAt: r.last_used_at,
+            servings: servingsByFood.get(r.id) ?? [],
+            createdAt: r.created_at,
+            updatedAt: r.updated_at,
+          }));
+
+      const ingByMeal = new Map<string, CompositeMeal['ingredients']>();
+      if (!miRes.error) {
+        for (const i of miRes.data ?? []) {
+          const list = ingByMeal.get(i.meal_id) ?? [];
+          list.push({
+            id: i.id,
+            mealId: i.meal_id,
+            foodId: i.food_id,
+            servingId: i.serving_id,
+            quantity: Number(i.quantity),
+            gramWeight: Number(i.gram_weight),
+          });
+          ingByMeal.set(i.meal_id, list);
+        }
+      }
+
+      const dbMeals: CompositeMeal[] | null = mealRes.error
+        ? null
+        : (mealRes.data ?? []).map((r) => ({
+            id: r.id,
+            name: r.name,
+            notes: r.notes,
+            servingsYield: Number(r.servings_yield ?? 1),
+            isFavorite: Boolean(r.is_favorite),
+            useCount: Number(r.use_count ?? 0),
+            lastUsedAt: r.last_used_at,
+            ingredients: ingByMeal.get(r.id) ?? [],
+            createdAt: r.created_at,
+            updatedAt: r.updated_at,
+          }));
+
+      const dbFoodLog: FoodLogEntry[] | null = logRes.error
+        ? null
+        : (logRes.data ?? []).map((r) => ({
+            id: r.id,
+            loggedDate: r.logged_date,
+            loggedAt: r.logged_at,
+            mealSlot: r.meal_slot ?? 'snack',
+            foodId: r.food_id,
+            mealId: r.meal_id,
+            displayName: r.display_name,
+            quantity: Number(r.quantity),
+            unitLabel: r.unit_label ?? 'serving',
+            gramWeight: r.gram_weight != null ? Number(r.gram_weight) : null,
+            kcal: Number(r.kcal),
+            proteinG: Number(r.protein_g),
+            carbsG: Number(r.carbs_g),
+            fatG: Number(r.fat_g),
+            fiberG: r.fiber_g != null ? Number(r.fiber_g) : null,
+            isEstimated: Boolean(r.is_estimated),
+            notes: r.notes,
+          }));
+
       setData((prev) => ({
         exercises,
         templates,
@@ -264,6 +420,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         bodyMetrics,
         biometricReadings,
         biometricTargets,
+        nutritionProfile,
+        foods: dbFoods && dbFoods.length > 0 ? dbFoods : prev.foods.length > 0 ? prev.foods : SEED_FOODS,
+        meals: dbMeals && dbMeals.length > 0 ? dbMeals : prev.meals.length > 0 ? prev.meals : SEED_MEALS,
+        foodLog: dbFoodLog ?? prev.foodLog,
         mediaAssets,
         scheduledWorkouts: scheduledWorkouts ?? prev.scheduledWorkouts,
       }));
@@ -720,6 +880,240 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [flashStatus]
   );
 
+  // --- Nutrition Mutations ---
+
+  const upsertNutritionProfile = useCallback(
+    async (profile: NutritionProfile) => {
+      const updated: NutritionProfile = { ...profile, updatedAt: new Date().toISOString() };
+      setData((prev) => ({ ...prev, nutritionProfile: updated }));
+      if (supabase) {
+        await supabase.from('nutrition_profiles').upsert({
+          id: updated.id,
+          birth_date: updated.birthDate,
+          activity_level: updated.activityLevel,
+          goal_mode: updated.goalMode,
+          weekly_rate_lbs: updated.weeklyRateLbs,
+          macro_preset: updated.macroPreset,
+          protein_g_per_lb: updated.proteinGPerLb,
+          fat_g_per_lb: updated.fatGPerLb,
+          training_day_kcal_delta: updated.trainingDayKcalDelta,
+          custom_kcal_override: updated.customKcalOverride ?? null,
+          custom_protein_override: updated.customProteinOverride ?? null,
+          custom_carbs_override: updated.customCarbsOverride ?? null,
+          custom_fat_override: updated.customFatOverride ?? null,
+          updated_at: updated.updatedAt,
+        });
+      }
+      flashStatus('Updated nutrition targets & profile.');
+    },
+    [flashStatus]
+  );
+
+  const upsertFood = useCallback(
+    async (food: FoodItem) => {
+      const updated: FoodItem = { ...food, updatedAt: new Date().toISOString() };
+      setData((prev) => {
+        const exists = prev.foods.some((f) => f.id === updated.id);
+        return {
+          ...prev,
+          foods: exists
+            ? prev.foods.map((f) => (f.id === updated.id ? updated : f))
+            : [updated, ...prev.foods],
+        };
+      });
+      if (supabase) {
+        await supabase.from('foods').upsert({
+          id: updated.id,
+          name: updated.name,
+          aliases: updated.aliases,
+          brand: updated.brand ?? null,
+          category: updated.category,
+          prep_state: updated.prepState,
+          barcode: updated.barcode ?? null,
+          photo_url: updated.photoUrl ?? null,
+          source: updated.source,
+          external_id: updated.externalId ?? null,
+          kcal_per_100g: updated.kcalPer100g,
+          protein_per_100g: updated.proteinPer100g,
+          carbs_per_100g: updated.carbsPer100g,
+          fat_per_100g: updated.fatPer100g,
+          fiber_per_100g: updated.fiberPer100g ?? null,
+          is_favorite: Boolean(updated.isFavorite),
+          use_count: updated.useCount,
+          last_used_at: updated.lastUsedAt ?? null,
+          created_at: updated.createdAt,
+          updated_at: updated.updatedAt,
+        });
+        await supabase.from('food_servings').delete().eq('food_id', updated.id);
+        if (updated.servings.length > 0) {
+          await supabase.from('food_servings').insert(
+            updated.servings.map((s) => ({
+              id: s.id,
+              food_id: updated.id,
+              label: s.label,
+              gram_weight: s.gramWeight,
+              is_default: Boolean(s.isDefault),
+            }))
+          );
+        }
+      }
+      flashStatus(`Saved food "${updated.name}"`);
+    },
+    [flashStatus]
+  );
+
+  const deleteFood = useCallback(
+    async (id: string) => {
+      setData((prev) => ({
+        ...prev,
+        foods: prev.foods.filter((f) => f.id !== id),
+      }));
+      if (supabase) {
+        await supabase.from('foods').delete().eq('id', id);
+      }
+      flashStatus('Food removed.');
+    },
+    [flashStatus]
+  );
+
+  const upsertMeal = useCallback(
+    async (meal: CompositeMeal) => {
+      const updated: CompositeMeal = { ...meal, updatedAt: new Date().toISOString() };
+      setData((prev) => {
+        const exists = prev.meals.some((m) => m.id === updated.id);
+        return {
+          ...prev,
+          meals: exists
+            ? prev.meals.map((m) => (m.id === updated.id ? updated : m))
+            : [updated, ...prev.meals],
+        };
+      });
+      if (supabase) {
+        await supabase.from('meals').upsert({
+          id: updated.id,
+          name: updated.name,
+          notes: updated.notes ?? null,
+          servings_yield: updated.servingsYield,
+          is_favorite: Boolean(updated.isFavorite),
+          use_count: updated.useCount,
+          last_used_at: updated.lastUsedAt ?? null,
+          created_at: updated.createdAt,
+          updated_at: updated.updatedAt,
+        });
+        await supabase.from('meal_ingredients').delete().eq('meal_id', updated.id);
+        if (updated.ingredients.length > 0) {
+          await supabase.from('meal_ingredients').insert(
+            updated.ingredients.map((i) => ({
+              id: i.id,
+              meal_id: updated.id,
+              food_id: i.foodId,
+              serving_id: i.servingId ?? null,
+              quantity: i.quantity,
+              gram_weight: i.gramWeight,
+            }))
+          );
+        }
+      }
+      flashStatus(`Saved meal "${updated.name}"`);
+    },
+    [flashStatus]
+  );
+
+  const deleteMeal = useCallback(
+    async (id: string) => {
+      setData((prev) => ({
+        ...prev,
+        meals: prev.meals.filter((m) => m.id !== id),
+      }));
+      if (supabase) {
+        await supabase.from('meals').delete().eq('id', id);
+      }
+      flashStatus('Saved meal removed.');
+    },
+    [flashStatus]
+  );
+
+  const addFoodLogEntries = useCallback(
+    async (entries: FoodLogEntry[]) => {
+      if (entries.length === 0) return;
+      const nowIso = new Date().toISOString();
+      const usedFoodIds = new Set(entries.map((e) => e.foodId).filter(Boolean) as string[]);
+      const usedMealIds = new Set(entries.map((e) => e.mealId).filter(Boolean) as string[]);
+
+      setData((prev) => ({
+        ...prev,
+        foodLog: [...prev.foodLog, ...entries],
+        foods: prev.foods.map((f) =>
+          usedFoodIds.has(f.id) ? { ...f, useCount: f.useCount + 1, lastUsedAt: nowIso } : f
+        ),
+        meals: prev.meals.map((m) =>
+          usedMealIds.has(m.id) ? { ...m, useCount: m.useCount + 1, lastUsedAt: nowIso } : m
+        ),
+      }));
+
+      if (supabase) {
+        await supabase.from('food_log_entries').upsert(
+          entries.map((e) => ({
+            id: e.id,
+            logged_date: e.loggedDate,
+            logged_at: e.loggedAt,
+            meal_slot: e.mealSlot,
+            food_id: e.foodId ?? null,
+            meal_id: e.mealId ?? null,
+            display_name: e.displayName,
+            quantity: e.quantity,
+            unit_label: e.unitLabel,
+            gram_weight: e.gramWeight ?? null,
+            kcal: e.kcal,
+            protein_g: e.proteinG,
+            carbs_g: e.carbsG,
+            fat_g: e.fatG,
+            fiber_g: e.fiberG ?? null,
+            is_estimated: Boolean(e.isEstimated),
+            notes: e.notes ?? null,
+          }))
+        );
+      }
+      flashStatus(
+        entries.length === 1
+          ? `Logged "${entries[0].displayName}"`
+          : `Logged ${entries.length} food items.`
+      );
+    },
+    [flashStatus]
+  );
+
+  const deleteFoodLogEntry = useCallback(async (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      foodLog: prev.foodLog.filter((e) => e.id !== id),
+    }));
+    if (supabase) {
+      await supabase.from('food_log_entries').delete().eq('id', id);
+    }
+  }, []);
+
+  const copyFoodLogFromDate = useCallback(
+    async (sourceDate: string, targetDate: string): Promise<number> => {
+      const sourceEntries = data.foodLog.filter((e) => e.loggedDate === sourceDate);
+      if (sourceEntries.length === 0) {
+        flashStatus(`No entries found on ${sourceDate}.`);
+        return 0;
+      }
+      const nowIso = new Date().toISOString();
+      const baseTs = Date.now();
+      const cloned: FoodLogEntry[] = sourceEntries.map((e, idx) => ({
+        ...e,
+        id: `fl-${baseTs}-${idx}`,
+        loggedDate: targetDate,
+        loggedAt: nowIso,
+      }));
+      await addFoodLogEntries(cloned);
+      return cloned.length;
+    },
+    [data.foodLog, addFoodLogEntries, flashStatus]
+  );
+
   const importDataset = useCallback(
     (dataset: AppDataset) => {
       setData(dataset);
@@ -758,6 +1152,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         deleteSession,
         upsertScheduledWorkout,
         deleteScheduledWorkout,
+        upsertNutritionProfile,
+        upsertFood,
+        deleteFood,
+        upsertMeal,
+        deleteMeal,
+        addFoodLogEntries,
+        deleteFoodLogEntry,
+        copyFoodLogFromDate,
         importDataset,
         resetLocalDemo,
       }}

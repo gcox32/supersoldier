@@ -13,6 +13,7 @@ import {
   ListChecks,
   LogOut,
   RefreshCw,
+  Utensils,
 } from 'lucide-react';
 import { SSRShieldCrest } from './components/SSRLogo';
 import { LoginScreen } from './components/LoginScreen';
@@ -25,10 +26,12 @@ import { MediaVaultPage } from './pages/MediaVaultPage';
 import { RebirthPage } from './pages/RebirthPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { CalendarPage } from './pages/CalendarPage';
+import { NutritionPage } from './pages/NutritionPage';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'nutrition', label: 'Nutrition', icon: Utensils },
   { id: 'exercises', label: 'Exercises', icon: Dumbbell },
   { id: 'templates', label: 'Workouts', icon: ListChecks },
   { id: 'media', label: 'Media Vault', icon: Film },
@@ -162,6 +165,7 @@ function Shell() {
         <div className="mx-auto max-w-6xl">
           {tab === 'dashboard' && <DashboardPage onNavigate={setTab} />}
           {tab === 'calendar' && <CalendarPage />}
+          {tab === 'nutrition' && <NutritionPage />}
           {tab === 'exercises' && <ExercisesPage />}
           {tab === 'templates' && <TemplatesPage />}
           {tab === 'media' && <MediaVaultPage />}

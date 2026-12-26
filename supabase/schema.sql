@@ -134,6 +134,118 @@ create table if not exists public.biometric_targets (
   updated_at timestamptz not null default now()
 );
 
+-- 8. Nutrition & Fueling System
+create table if not exists public.nutrition_profiles (
+  id text primary key,
+  birth_date date not null default '1995-01-01',
+  activity_level text not null default 'moderate',
+  goal_mode text not null default 'lean_bulk',
+  weekly_rate_lbs numeric not null default 0.5,
+  macro_preset text not null default 'balanced',
+  protein_g_per_lb numeric not null default 1.0,
+  fat_g_per_lb numeric not null default 0.32,
+  training_day_kcal_delta integer not null default 0,
+  custom_kcal_override integer,
+  custom_protein_override integer,
+  custom_carbs_override integer,
+  custom_fat_override integer,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.foods (
+  id text primary key,
+  name text not null,
+  aliases text[] not null default '{}',
+  brand text,
+  category text not null default 'other',
+  prep_state text not null default 'prepared',
+  barcode text,
+  photo_url text,
+  source text not null default 'user',
+  external_id text,
+  kcal_per_100g numeric not null,
+  protein_per_100g numeric not null,
+  carbs_per_100g numeric not null,
+  fat_per_100g numeric not null,
+  fiber_per_100g numeric,
+  is_favorite boolean not null default false,
+  use_count integer not null default 0,
+  last_used_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_foods_barcode on public.foods (barcode) where barcode is not null;
+
+create table if not exists public.food_servings (
+  id text primary key,
+  food_id text not null references public.foods(id) on delete cascade,
+  label text not null,
+  gram_weight numeric not null,
+  is_default boolean not null default false
+);
+
+create index if not exists idx_food_servings_food_id on public.food_servings (food_id);
+
+create table if not exists public.meals (
+  id text primary key,
+  name text not null,
+  notes text,
+  servings_yield numeric not null default 1,
+  is_favorite boolean not null default false,
+  use_count integer not null default 0,
+  last_used_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.meal_ingredients (
+  id text primary key,
+  meal_id text not null references public.meals(id) on delete cascade,
+  food_id text not null references public.foods(id) on delete cascade,
+  serving_id text references public.food_servings(id) on delete set null,
+  quantity numeric not null,
+  gram_weight numeric not null
+);
+
+create index if not exists idx_meal_ingredients_meal_id on public.meal_ingredients (meal_id);
+
+create table if not exists public.food_log_entries (
+  id text primary key,
+  logged_date date not null,
+  logged_at timestamptz not null default now(),
+  meal_slot text not null default 'snack',
+  food_id text references public.foods(id) on delete set null,
+  meal_id text references public.meals(id) on delete set null,
+  display_name text not null,
+  quantity numeric not null default 1,
+  unit_label text not null default 'serving',
+  gram_weight numeric,
+  kcal numeric not null,
+  protein_g numeric not null,
+  carbs_g numeric not null,
+  fat_g numeric not null,
+  fiber_g numeric,
+  is_estimated boolean not null default false,
+  notes text
+);
+
+create index if not exists idx_food_log_entries_date on public.food_log_entries (logged_date desc);
+
+create table if not exists public.daily_nutrition_targets (
+  target_date date primary key,
+  weight_lbs_used numeric not null,
+  bmr integer not null,
+  tdee integer not null,
+  target_kcal integer not null,
+  target_protein_g integer not null,
+  target_carbs_g integer not null,
+  target_fat_g integer not null,
+  goal_mode text not null,
+  is_training_day boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
 -- ============================================================================
 -- Storage Bucket for Movie Clips, Stills, Exercise Demos & Progress Photos
 -- ============================================================================
@@ -156,6 +268,13 @@ alter table public.media_assets enable row level security;
 alter table public.scheduled_workouts enable row level security;
 alter table public.biometric_readings enable row level security;
 alter table public.biometric_targets enable row level security;
+alter table public.nutrition_profiles enable row level security;
+alter table public.foods enable row level security;
+alter table public.food_servings enable row level security;
+alter table public.meals enable row level security;
+alter table public.meal_ingredients enable row level security;
+alter table public.food_log_entries enable row level security;
+alter table public.daily_nutrition_targets enable row level security;
 
 create policy "authenticated_all_exercises" on public.exercises for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 create policy "authenticated_all_templates" on public.workout_templates for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
@@ -167,6 +286,13 @@ create policy "authenticated_all_media_assets" on public.media_assets for all to
 create policy "authenticated_all_scheduled_workouts" on public.scheduled_workouts for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 create policy "authenticated_all_biometric_readings" on public.biometric_readings for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 create policy "authenticated_all_biometric_targets" on public.biometric_targets for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_nutrition_profiles" on public.nutrition_profiles for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_foods" on public.foods for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_food_servings" on public.food_servings for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_meals" on public.meals for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_meal_ingredients" on public.meal_ingredients for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_food_log_entries" on public.food_log_entries for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_daily_nutrition_targets" on public.daily_nutrition_targets for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 
 -- Media bucket stays readable for direct <img>/<video>/AVPlayer URLs,
 -- while uploads, updates, and deletes require an authenticated session.

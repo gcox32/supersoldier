@@ -161,6 +161,126 @@ export type BiometricUnit = 'lb' | 'in' | 'pct' | 'kg' | 'cm';
 export type BiometricSex = 'male' | 'female';
 export type BiometricTargetPreset = 'supersoldier' | 'athletic' | 'custom';
 export type NutritionGoalMode = 'cut' | 'maintain' | 'lean_bulk' | 'bulk';
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'very_active';
+export type MacroPreset = 'balanced' | 'high_carb' | 'lower_carb' | 'custom';
+export type FoodPrepState = 'raw' | 'cooked' | 'prepared';
+export type FoodSource = 'seed' | 'user' | 'usda' | 'open_food_facts' | 'llm';
+export type FoodCategory =
+  | 'protein'
+  | 'carb'
+  | 'fat'
+  | 'dairy'
+  | 'fruit'
+  | 'vegetable'
+  | 'supplement'
+  | 'beverage'
+  | 'other';
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'peri_workout' | 'snack';
+
+export interface NutritionProfile {
+  id: string;
+  birthDate: string; // YYYY-MM-DD
+  activityLevel: ActivityLevel;
+  goalMode: NutritionGoalMode;
+  weeklyRateLbs: number;
+  macroPreset: MacroPreset;
+  proteinGPerLb: number;
+  fatGPerLb: number;
+  trainingDayKcalDelta: number;
+  customKcalOverride?: number | null;
+  customProteinOverride?: number | null;
+  customCarbsOverride?: number | null;
+  customFatOverride?: number | null;
+  updatedAt: string;
+}
+
+export interface FoodServing {
+  id: string;
+  foodId: string;
+  label: string; // e.g. '1 large egg', '1 scoop', '1 cup cooked'
+  gramWeight: number;
+  isDefault?: boolean;
+}
+
+export interface FoodItem {
+  id: string;
+  name: string;
+  aliases: string[];
+  brand?: string | null;
+  category: FoodCategory;
+  prepState: FoodPrepState;
+  barcode?: string | null;
+  photoUrl?: string | null;
+  source: FoodSource;
+  externalId?: string | null;
+  kcalPer100g: number;
+  proteinPer100g: number;
+  carbsPer100g: number;
+  fatPer100g: number;
+  fiberPer100g?: number | null;
+  isFavorite?: boolean;
+  useCount: number;
+  lastUsedAt?: string | null;
+  servings: FoodServing[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MealIngredient {
+  id: string;
+  mealId: string;
+  foodId: string;
+  servingId?: string | null;
+  quantity: number;
+  gramWeight: number;
+}
+
+export interface CompositeMeal {
+  id: string;
+  name: string;
+  notes?: string | null;
+  servingsYield: number;
+  isFavorite?: boolean;
+  useCount: number;
+  lastUsedAt?: string | null;
+  ingredients: MealIngredient[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FoodLogEntry {
+  id: string;
+  loggedDate: string; // YYYY-MM-DD local date
+  loggedAt: string; // ISO timestamp
+  mealSlot: MealSlot;
+  foodId?: string | null;
+  mealId?: string | null;
+  displayName: string;
+  quantity: number;
+  unitLabel: string;
+  gramWeight?: number | null;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  fiberG?: number | null;
+  isEstimated?: boolean;
+  notes?: string | null;
+}
+
+export interface DailyNutritionTarget {
+  targetDate: string; // YYYY-MM-DD
+  weightLbsUsed: number;
+  bmr: number;
+  tdee: number;
+  targetKcal: number;
+  targetProteinG: number;
+  targetCarbsG: number;
+  targetFatG: number;
+  goalMode: NutritionGoalMode;
+  isTrainingDay: boolean;
+  updatedAt: string;
+}
 
 export interface BiometricReading {
   id: string;
@@ -209,6 +329,10 @@ export interface AppDataset {
   bodyMetrics: BodyMetricLog[];
   biometricReadings: BiometricReading[];
   biometricTargets: BiometricTargets;
+  nutritionProfile: NutritionProfile;
+  foods: FoodItem[];
+  meals: CompositeMeal[];
+  foodLog: FoodLogEntry[];
   mediaAssets: MediaAsset[];
   scheduledWorkouts: ScheduledWorkout[];
 }
