@@ -12,7 +12,7 @@ export function HistoryPage() {
     <div className="space-y-6">
       <div>
         <h1 className="font-[Oswald] text-3xl font-bold uppercase tracking-wider text-[#EDE4CE]">
-          Mission Logs & PR Ledger
+          Workout History & PRs
         </h1>
         <p className="font-mono text-xs text-[#7A7566]">
           SYNCED WORKOUT HISTORY FROM MOBILE FIELD APP
@@ -63,7 +63,7 @@ export function HistoryPage() {
               </div>
               <button
                 onClick={() => {
-                  if (confirm(`Delete mission "${session.name}"?`)) {
+                  if (confirm(`Delete workout "${session.name}"?`)) {
                     void deleteSession(session.id);
                   }
                 }}

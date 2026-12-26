@@ -30,15 +30,15 @@ export function MediaVaultPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="font-mono text-[11px] uppercase tracking-widest text-[#C5A059]">
-            CAPTAIN AMERICA: THE FIRST AVENGER (1943 ARCHIVE)
+            PROJECT: REBIRTH // CLIPS & STILLS
           </span>
           <h1 className="font-[Oswald] text-3xl font-bold uppercase tracking-wider text-[#EDE4CE]">
-            SSR Media Vault
+            Media Vault
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[#B3AA95]">
-            Drop your personal movie clips (`.mp4`/`.webm`) and stills (`.jpg`/`.png`) into each
-            scene slot below. Changes sync to your mobile app via Supabase Storage so the movie
-            plays right alongside your training.
+            Drop your motivational clips (`.mp4`/`.webm`) and reference stills (`.jpg`/`.png`) into
+            each slot below. Changes sync to your mobile app via Supabase Storage so clips play
+            fullscreen ahead of your training actions.
           </p>
         </div>
       </div>

@@ -76,31 +76,27 @@ export function RebirthPage() {
     <div className="space-y-6">
       <div>
         <span className="font-mono text-[11px] uppercase tracking-widest text-[#38BDF8]">
-          PROJECT: REBIRTH // PHYSICAL TRANSFORMATION DOSSIER
+          PROJECT: REBIRTH // TRANSFORMATION
         </span>
         <h1 className="font-[Oswald] text-3xl font-bold uppercase tracking-wider text-[#EDE4CE]">
-          Subject 01 Transformation Log
+          Transformation Log
         </h1>
       </div>
 
-      {/* Before / After Movie Reference Frames */}
+      {/* Before / After Reference Frames */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <div className="ssr-card rounded-xl p-4 space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-mono text-xs uppercase text-[#7A7566]">
-              PHASE 0 // PRE-SERUM BASELINE
+              BASELINE
             </span>
-            <span className="ssr-stamp rounded px-2 py-0.5 text-[10px]">4-F</span>
           </div>
           <MediaFrame asset={beforeAsset} aspectClass="aspect-[16/10]" />
         </div>
         <div className="ssr-card rounded-xl p-4 space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-mono text-xs uppercase text-[#67E8F9]">
-              PHASE FINAL // SUPER SOLDIER TARGET
-            </span>
-            <span className="rounded border border-[#38BDF8]/40 bg-[#0E3A4D] px-2 py-0.5 font-mono text-[10px] text-[#67E8F9]">
-              VITA-RAY 100%
+              GOAL PHYSIQUE
             </span>
           </div>
           <MediaFrame asset={afterAsset} aspectClass="aspect-[16/10]" />
@@ -111,7 +107,7 @@ export function RebirthPage() {
         {/* Log Entry Form */}
         <form onSubmit={handleSubmit} className="ssr-card rounded-xl p-5 space-y-4 lg:col-span-5">
           <h2 className="font-[Oswald] text-xl uppercase tracking-wider text-[#EDE4CE]">
-            Log New Biometrics
+            Log Check-In
           </h2>
 
           <div className="grid grid-cols-2 gap-3">
@@ -318,7 +314,7 @@ export function RebirthPage() {
       {/* Rank Progression Milestones */}
       <div className="ssr-card rounded-xl p-5">
         <h2 className="mb-4 font-[Oswald] text-xl uppercase tracking-wider text-[#EDE4CE]">
-          Project: Rebirth Clearance Ladder
+          Progression Tiers
         </h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {REBIRTH_RANKS.map((rank) => {
@@ -347,7 +343,6 @@ export function RebirthPage() {
                 <p className="mt-1 font-[Oswald] text-base uppercase tracking-wide text-[#EDE4CE]">
                   {rank.title}
                 </p>
-                <p className="mt-0.5 text-xs text-[#B3AA95]">{rank.subtitle}</p>
               </div>
             );
           })}

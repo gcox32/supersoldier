@@ -30,17 +30,16 @@ struct HQView: View {
                         score: rankInfo.score,
                         nextLabel: rankInfo.nextRank.map {
                             "\(rankInfo.pointsToNext) PTS TO \($0.title.uppercased())"
-                        } ?? "PEAK HUMAN CLEARANCE ACHIEVED"
+                        } ?? "MAX LEVEL ACHIEVED"
                     )
 
-                    // Deploy Mission Blueprints
+                    // Workout Templates
                     HStack {
-                        Label("DEPLOY MISSION", systemImage: "scope")
+                        Label("WORKOUTS", systemImage: "figure.strengthtraining.traditional")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .tracking(1.4)
                             .foregroundStyle(SSRTheme.brassBright)
                         Spacer()
-                        SSRStampBadge(text: "SSR-1943")
                     }
                     .padding(.top, 4)
 
@@ -52,7 +51,7 @@ struct HQView: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(tpl.codename.isEmpty ? "OPERATION" : tpl.codename)
+                                        Text(tpl.codename.isEmpty ? "WORKOUT" : tpl.codename)
                                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                                             .foregroundStyle(SSRTheme.brass)
                                         Text(tpl.name)
@@ -77,7 +76,7 @@ struct HQView: View {
                     }
 
                     // Top Personal Records
-                    Label("PERSONAL RECORD LEDGER", systemImage: "flame.fill")
+                    Label("PERSONAL RECORDS", systemImage: "flame.fill")
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .tracking(1.4)
                         .foregroundStyle(SSRTheme.crimsonBright)

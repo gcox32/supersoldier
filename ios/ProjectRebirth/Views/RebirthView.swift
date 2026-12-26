@@ -14,15 +14,14 @@ struct RebirthView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Pre-Serum vs Post-Serum Movie Reference Stills
+                    // Baseline vs Goal Reference Stills
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text("PRE-SERUM")
+                                Text("BASELINE")
                                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                                     .foregroundStyle(SSRTheme.textMuted)
                                 Spacer()
-                                SSRStampBadge(text: "4-F")
                             }
                             SSRReelView(asset: store.asset(for: .transformation_before), height: 135)
                         }
@@ -30,7 +29,7 @@ struct RebirthView: View {
 
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text("SUPER SOLDIER")
+                                Text("GOAL PHYSIQUE")
                                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                                     .foregroundStyle(SSRTheme.vitaRayBright)
                                 Spacer()
@@ -43,7 +42,7 @@ struct RebirthView: View {
                     // Native Swift Charts Bodyweight Trajectory
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("BODYWEIGHT TRAJECTORY")
+                            Text("BODYWEIGHT")
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundStyle(SSRTheme.brassBright)
                             Spacer()
@@ -55,7 +54,7 @@ struct RebirthView: View {
                         }
 
                         if store.data.bodyMetrics.isEmpty {
-                            Text("Log your first weigh-in to chart your Project: Rebirth curve.")
+                            Text("Log your first weigh-in to track your progress.")
                                 .font(.caption)
                                 .foregroundStyle(SSRTheme.textMuted)
                                 .padding(.vertical, 24)
@@ -91,8 +90,8 @@ struct RebirthView: View {
                     }
                     .ssrCard()
 
-                    // Recent Biometric Entries
-                    Label("BIOMETRIC LOGS", systemImage: "ruler")
+                    // Recent Check-Ins
+                    Label("CHECK-INS", systemImage: "ruler")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .tracking(1.4)
                         .foregroundStyle(SSRTheme.brass)
@@ -142,8 +141,8 @@ struct RebirthView: View {
                         }
                     }
 
-                    // Clearance Ladder
-                    Label("PROJECT: REBIRTH CLEARANCE LADDER", systemImage: "star.circle.fill")
+                    // Progression Tiers
+                    Label("PROGRESSION TIERS", systemImage: "star.circle.fill")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .tracking(1.4)
                         .foregroundStyle(SSRTheme.brass)
@@ -160,9 +159,6 @@ struct RebirthView: View {
                                     Text(rank.title)
                                         .font(.subheadline.weight(.bold))
                                         .foregroundStyle(SSRTheme.textPrimary)
-                                    Text(rank.subtitle)
-                                        .font(.caption)
-                                        .foregroundStyle(SSRTheme.textSecondary)
                                 }
                                 Spacer()
                                 Image(systemName: unlocked ? "checkmark.seal.fill" : "lock.fill")
@@ -218,7 +214,7 @@ struct BiometricCheckInSheet: View {
                     TextField("Shoulders (in)", text: $shoulders).keyboardType(.decimalPad)
                     TextField("Waist (in)", text: $waist).keyboardType(.decimalPad)
                 }
-                Section("Field Notes & Progress Photo") {
+                Section("Notes & Progress Photo") {
                     TextField("Notes (energy, pump, etc.)", text: $notes)
                     PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                         Label(
@@ -236,7 +232,7 @@ struct BiometricCheckInSheet: View {
                     }
                 }
             }
-            .navigationTitle("Log Biometrics")
+            .navigationTitle("Log Check-In")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

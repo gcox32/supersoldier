@@ -182,7 +182,7 @@ export function ExercisesPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-[Oswald] text-3xl font-bold uppercase tracking-wider text-[#EDE4CE]">
-            Exercise Armory
+            Exercises
           </h1>
           <p className="font-mono text-xs text-[#7A7566]">
             RAPID DESKTOP DATABASE EDITOR // ADD EXERCISES, CUES & DEMO VIDEOS
@@ -241,7 +241,7 @@ export function ExercisesPage() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search armory..."
+                placeholder="Search exercises..."
                 className="w-full rounded-lg border border-[#2E382E] bg-[#0E110E] py-2 pl-9 pr-3 text-sm text-[#EDE4CE] placeholder-[#7A7566] focus:border-[#38BDF8] focus:outline-none"
               />
             </div>
@@ -299,7 +299,7 @@ export function ExercisesPage() {
             })}
             {filtered.length === 0 && (
               <p className="py-10 text-center font-mono text-xs text-[#7A7566]">
-                No matching exercises in the Armory.
+                No matching exercises.
               </p>
             )}
           </div>
@@ -312,7 +312,7 @@ export function ExercisesPage() {
               <div className="flex items-center justify-between border-b border-[#2E382E] pb-3">
                 <div>
                   <span className="font-mono text-[10px] uppercase tracking-widest text-[#C5A059]">
-                    DOSSIER INSPECTOR
+                    EXERCISE DETAILS
                   </span>
                   <h2 className="font-[Oswald] text-xl uppercase tracking-wide text-[#EDE4CE]">
                     {selectedExercise.name}
@@ -467,12 +467,12 @@ export function ExercisesPage() {
 
                 <div>
                   <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
-                    SSR / Movie Flavor Note
+                    Motivation Note
                   </label>
                   <input
                     type="text"
                     value={selectedExercise.movieRefQuote ?? ''}
-                    placeholder="e.g., Built for lifting the Vibranium shield."
+                    placeholder="e.g., Heavy pressing strength."
                     onChange={(e) =>
                       void upsertExercise({
                         ...selectedExercise,
@@ -505,7 +505,7 @@ export function ExercisesPage() {
           <div className="ssr-card w-full max-w-2xl rounded-xl p-6">
             <div className="flex items-center justify-between">
               <h2 className="font-[Oswald] text-xl uppercase tracking-wider text-[#EDE4CE]">
-                Bulk Armory Import (CSV or JSON)
+                Bulk Exercise Import (CSV or JSON)
               </h2>
               <button
                 onClick={() => setShowBulkModal(false)}
@@ -534,7 +534,7 @@ export function ExercisesPage() {
                 onClick={handleBulkImport}
                 className="rounded-lg bg-[#38BDF8] px-5 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer"
               >
-                Import Into Armory
+                Import Exercises
               </button>
             </div>
           </div>

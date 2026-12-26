@@ -24,7 +24,7 @@ export function MediaFrame({
   const resolvedUrl = url ?? asset?.url ?? null;
   const resolvedType = mediaType ?? asset?.mediaType ?? 'image';
   const resolvedQuote = quote ?? asset?.sceneQuote;
-  const resolvedLabel = label ?? asset?.title ?? 'SSR ARCHIVE REEL';
+  const resolvedLabel = label ?? asset?.title ?? 'MEDIA';
 
   const isVideo =
     resolvedType === 'video' ||
@@ -65,7 +65,7 @@ export function MediaFrame({
             {resolvedLabel}
           </p>
           <p className="mt-1 font-mono text-[11px] text-[#7A7566]">
-            REEL SLOT EMPTY // DROP 1943 FILM CLIP OR STILL
+            SLOT EMPTY // DROP CLIP OR STILL
           </p>
         </div>
       )}

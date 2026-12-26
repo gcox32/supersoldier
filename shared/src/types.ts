@@ -130,9 +130,7 @@ export interface RankTier {
   id: string;
   code: string;
   title: string;
-  subtitle: string;
   minScore: number;
-  quote: string;
   badgeColor: string;
 }
 

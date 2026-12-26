@@ -66,7 +66,7 @@ struct ArmoryView: View {
                 .scrollContentBackground(.hidden)
             }
             .background(SSRTheme.bgPrimary.ignoresSafeArea())
-            .navigationTitle("Armory")
+            .navigationTitle("Exercises")
             .searchable(text: $searchText, prompt: "Search exercises...")
             .sheet(item: $inspected) { ex in
                 ExerciseBriefingSheet(exercise: ex)

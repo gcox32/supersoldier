@@ -41,7 +41,7 @@ struct SettingsSheet: View {
                 } header: {
                     Text("Supabase Sync (Desktop ↔ iPhone)")
                 } footer: {
-                    Text("Paste your Supabase Project URL and Anon Key to sync exercises, blueprints, PRs, and movie clips with the Desktop Command Center.")
+                    Text("Paste your Supabase Project URL and Anon Key to sync workouts, exercises, PRs, and clips with the desktop app.")
                 }
 
                 Section {
@@ -100,9 +100,9 @@ struct SettingsSheet: View {
                         }
                     }
                 } header: {
-                    Text("SSR Media Vault (Load From iPhone Photos)")
+                    Text("Media Clips & Stills (iPhone Photos)")
                 } footer: {
-                    Text("Pick any Captain America: The First Avenger still or short clip directly from your iPhone Photos Library—no desktop required.")
+                    Text("Pick any photo or video clip directly from your iPhone Photos Library—no desktop required.")
                 }
             }
             .onChange(of: pickerItem) { _, item in
@@ -123,7 +123,7 @@ struct SettingsSheet: View {
             .sheet(item: $previewAsset) { asset in
                 MediaPreviewSheet(asset: asset)
             }
-            .navigationTitle("SSR Vault & Sync")
+            .navigationTitle("Media & Sync")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

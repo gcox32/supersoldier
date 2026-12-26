@@ -1,60 +1,12 @@
 import type { PersonalRecord, RankTier, WorkoutSession, WorkoutSet } from './types';
 
 export const REBIRTH_RANKS: RankTier[] = [
-  {
-    id: '4f-reject',
-    code: 'CLASS 4-F',
-    title: 'Brooklyn Applicant',
-    subtitle: 'Heart of a soldier, frame still in progress',
-    minScore: 0,
-    quote: 'I don’t like bullies; I don’t care where they’re from.',
-    badgeColor: '#7A7566',
-  },
-  {
-    id: 'camp-lehigh',
-    code: 'SSR-01',
-    title: 'Camp Lehigh Recruit',
-    subtitle: 'First out of the dirt, first to the flagpole',
-    minScore: 250,
-    quote: 'He’s still skinny.',
-    badgeColor: '#C5A059',
-  },
-  {
-    id: 'vita-candidate',
-    code: 'SSR-02',
-    title: 'Vita-Ray Candidate',
-    subtitle: 'Selected by Dr. Erskine for Project: Rebirth',
-    minScore: 800,
-    quote: 'Not a perfect soldier, but a good man.',
-    badgeColor: '#38BDF8',
-  },
-  {
-    id: 'subject-01',
-    code: 'REBIRTH-01',
-    title: 'Subject 01 // Post-Serum',
-    subtitle: '100% Vita-Ray saturation achieved',
-    minScore: 2000,
-    quote: 'I did it. I really did it.',
-    badgeColor: '#67E8F9',
-  },
-  {
-    id: 'howling-commando',
-    code: 'SSR-CMD',
-    title: 'Howling Commando',
-    subtitle: 'Behind enemy lines, unstoppable conditioning',
-    minScore: 4500,
-    quote: 'I can do this all day.',
-    badgeColor: '#C83232',
-  },
-  {
-    id: 'first-avenger',
-    code: 'CAPT-USA',
-    title: 'The First Avenger',
-    subtitle: 'Peak human potential unlocked',
-    minScore: 9000,
-    quote: 'The price of freedom is high, and it’s a price I’m willing to pay.',
-    badgeColor: '#E2C07A',
-  },
+  { id: '4f-reject', code: 'TIER 01', title: 'Foundation', minScore: 0, badgeColor: '#7A7566' },
+  { id: 'camp-lehigh', code: 'TIER 02', title: 'Contender', minScore: 250, badgeColor: '#C5A059' },
+  { id: 'vita-candidate', code: 'TIER 03', title: 'Ironclad', minScore: 800, badgeColor: '#38BDF8' },
+  { id: 'subject-01', code: 'TIER 04', title: 'Vanguard', minScore: 2000, badgeColor: '#67E8F9' },
+  { id: 'howling-commando', code: 'TIER 05', title: 'Apex', minScore: 4500, badgeColor: '#C83232' },
+  { id: 'first-avenger', code: 'TIER 06', title: 'Peak Human', minScore: 9000, badgeColor: '#E2C07A' },
 ];
 
 /** Epley formula for estimated 1-rep max */

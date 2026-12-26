@@ -14,7 +14,7 @@ struct ProjectRebirthApp: App {
                     selectedTab = 1
                 }
                 .tabItem {
-                    Label("HQ", systemImage: "shield.fill")
+                    Label("Home", systemImage: "house.fill")
                 }
                 .tag(0)
 
@@ -26,7 +26,7 @@ struct ProjectRebirthApp: App {
 
                 ArmoryView()
                     .tabItem {
-                        Label("Armory", systemImage: "dumbbell.fill")
+                        Label("Exercises", systemImage: "dumbbell.fill")
                     }
                     .tag(2)
 

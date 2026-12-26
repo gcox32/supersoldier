@@ -46,7 +46,7 @@ struct VitaRayGaugeView: View {
                     Text("\(Int((progress * 100).rounded()))%")
                         .font(.system(size: 18, weight: .black, design: .monospaced))
                         .foregroundStyle(SSRTheme.vitaRayBright)
-                    Text("VITA-RAY")
+                    Text("PROGRESS")
                         .font(.system(size: 7, weight: .bold, design: .monospaced))
                         .foregroundStyle(SSRTheme.textMuted)
                 }

@@ -28,7 +28,7 @@ struct SSRReelView: View {
     }
 
     private var displayLabel: String {
-        label ?? asset?.title ?? "SSR ARCHIVE REEL"
+        label ?? asset?.title ?? "MEDIA"
     }
 
     var body: some View {
@@ -119,7 +119,7 @@ struct SSRReelView: View {
                     .tracking(1.3)
                     .foregroundStyle(SSRTheme.brassBright)
                     .multilineTextAlignment(.center)
-                Text("ADD CLIP OR STILL IN SETTINGS / DESKTOP VAULT")
+                Text("ADD MEDIA IN SETTINGS")
                     .font(.system(size: 9, design: .monospaced))
                     .foregroundStyle(SSRTheme.textMuted)
             }

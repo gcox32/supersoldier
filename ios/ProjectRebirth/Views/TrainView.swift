@@ -81,7 +81,7 @@ struct TrainView: View {
                     activeSessionView
                 }
             }
-            .navigationTitle(sessionName ?? "Field Operations")
+            .navigationTitle(sessionName ?? "Train")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if sessionName != nil {
@@ -151,7 +151,7 @@ struct TrainView: View {
                 } label: {
                     HStack {
                         Image(systemName: "bolt.fill")
-                        Text("START FREESTYLE SESSION")
+                        Text("START FREESTYLE WORKOUT")
                             .font(.system(size: 14, weight: .black, design: .monospaced))
                             .tracking(1.2)
                     }
@@ -162,7 +162,7 @@ struct TrainView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
 
-                Text("OR DEPLOY A BLUEPRINT")
+                Text("OR PICK A WORKOUT")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .tracking(1.4)
                     .foregroundStyle(SSRTheme.brass)
@@ -205,7 +205,7 @@ struct TrainView: View {
             // Live Vita-Ray Session Charge Bar
             VStack(spacing: 6) {
                 HStack {
-                    Label("CHAMBER CHARGE", systemImage: "bolt.fill")
+                    Label("WORKOUT PROGRESS", systemImage: "bolt.fill")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(SSRTheme.vitaRayBright)
                     Spacer()
@@ -376,7 +376,7 @@ struct TrainView: View {
                     Button {
                         showAddExercise = true
                     } label: {
-                        Label("ADD EXERCISE FROM ARMORY", systemImage: "plus.circle.fill")
+                        Label("ADD EXERCISE", systemImage: "plus.circle.fill")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(SSRTheme.brassBright)
                             .frame(maxWidth: .infinity)
@@ -394,7 +394,7 @@ struct TrainView: View {
     private var restTimerBanner: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(restIsBetweenExercises ? "STATION COMPLETE // RECOVERING" : "VITA-RAY RECOVERY")
+                Text(restIsBetweenExercises ? "EXERCISE COMPLETE · REST" : "REST TIMER")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
                     .foregroundStyle(restIsBetweenExercises ? SSRTheme.brassBright : SSRTheme.vitaRayBright)
                 Text(String(format: "%d:%02d", restSecondsLeft / 60, restSecondsLeft % 60))
@@ -439,21 +439,21 @@ struct TrainView: View {
                 loop: false,
                 initialMuted: false,
                 autoAdvanceOnEnd: true,
-                primaryButtonTitle: "BEGIN MISSION",
+                primaryButtonTitle: "START WORKOUT",
                 onDismiss: { activeCut = nil }
             )
 
         case .stationComplete(let url, let exerciseName, let quote):
             FullscreenClipCutView(
                 url: url,
-                kicker: "STATION COMPLETE // DIALING UP",
+                kicker: "EXERCISE COMPLETE",
                 title: exerciseName,
                 quote: quote,
                 accentColor: SSRTheme.brassBright,
                 loop: false,
                 initialMuted: false,
                 autoAdvanceOnEnd: true,
-                primaryButtonTitle: "NEXT STATION",
+                primaryButtonTitle: "NEXT EXERCISE",
                 onDismiss: { activeCut = nil }
             )
 
@@ -461,14 +461,14 @@ struct TrainView: View {
             let prAsset = store.asset(for: .pr_celebration)
             FullscreenClipCutView(
                 url: prAsset?.url.flatMap(URL.init(string:)),
-                kicker: "⚡ VITA-RAY SURGE // NEW PR",
+                kicker: "NEW PERSONAL RECORD",
                 title: pr.exerciseName,
                 quote: prAsset?.sceneQuote,
                 accentColor: SSRTheme.crimson,
                 loop: prAsset?.loop ?? true,
                 initialMuted: prAsset?.muted ?? false,
                 autoAdvanceOnEnd: false,
-                primaryButtonTitle: "I CAN DO THIS ALL DAY",
+                primaryButtonTitle: "KEEP GOING",
                 onDismiss: { activeCut = nil }
             ) {
                 Text("\(Int(pr.weightLbs)) lb × \(pr.reps) reps  ·  e1RM \(pr.e1rm) lb")
@@ -480,14 +480,14 @@ struct TrainView: View {
             let completeAsset = store.asset(for: .workout_complete)
             FullscreenClipCutView(
                 url: completeAsset?.url.flatMap(URL.init(string:)),
-                kicker: "MISSION ACCOMPLISHED // DEBRIEF",
+                kicker: "WORKOUT COMPLETE",
                 title: debrief.sessionName,
                 quote: completeAsset?.sceneQuote,
                 accentColor: SSRTheme.vitaRay,
                 loop: completeAsset?.loop ?? false,
                 initialMuted: completeAsset?.muted ?? false,
                 autoAdvanceOnEnd: false,
-                primaryButtonTitle: "TALLER.",
+                primaryButtonTitle: "DONE",
                 onDismiss: { activeCut = nil }
             ) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -496,7 +496,7 @@ struct TrainView: View {
                         debriefStatBox(label: "VOLUME", value: "\(debrief.totalVolumeLbs.formatted()) lb")
                         debriefStatBox(label: "PRs", value: "\(debrief.prCount)", highlight: debrief.prCount > 0)
                     }
-                    Text("\(debrief.rankTitle.uppercased())  ·  \(debrief.score) VITA-RAY PTS")
+                    Text("\(debrief.rankTitle.uppercased())  ·  \(debrief.score) PTS")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .tracking(1.1)
                         .foregroundStyle(SSRTheme.vitaRayBright)
@@ -593,7 +593,7 @@ struct TrainView: View {
             return FullscreenCutPresentation(
                 kind: .missionStart(
                     url: url,
-                    kicker: tpl.codename.isEmpty ? "DEPLOYING MISSION" : tpl.codename,
+                    kicker: tpl.codename.isEmpty ? "STARTING WORKOUT" : tpl.codename,
                     title: tpl.name,
                     quote: featured.movieRefQuote ?? store.asset(for: .workout_start)?.sceneQuote
                 )
@@ -606,7 +606,7 @@ struct TrainView: View {
             return FullscreenCutPresentation(
                 kind: .missionStart(
                     url: url,
-                    kicker: tpl.codename.isEmpty ? "DEPLOYING MISSION" : tpl.codename,
+                    kicker: tpl.codename.isEmpty ? "STARTING WORKOUT" : tpl.codename,
                     title: tpl.name,
                     quote: startAsset.sceneQuote
                 )
@@ -653,7 +653,7 @@ struct TrainView: View {
         let id = "sess-\(Int(Date().timeIntervalSince1970))"
         sessionId = id
         templateId = nil
-        sessionName = "Camp Lehigh Freestyle"
+        sessionName = "Freestyle Workout"
         startedAt = nowISO()
         blocks = []
 
@@ -665,8 +665,8 @@ struct TrainView: View {
                 FullscreenCutPresentation(
                     kind: .missionStart(
                         url: url,
-                        kicker: "FIELD OPERATION",
-                        title: "Camp Lehigh Freestyle",
+                        kicker: "FREESTYLE",
+                        title: "Freestyle Workout",
                         quote: startAsset.sceneQuote
                     )
                 )
@@ -841,7 +841,7 @@ struct ExerciseBriefingSheet: View {
                         Text("COACHING CUES")
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundStyle(SSRTheme.brass)
-                        Text(exercise.cues.isEmpty ? "Add coaching cues in the Desktop Armory." : exercise.cues)
+                        Text(exercise.cues.isEmpty ? "Add coaching cues in Exercises." : exercise.cues)
                             .font(.body)
                             .foregroundStyle(SSRTheme.textPrimary)
                     }
@@ -861,7 +861,7 @@ struct ExerciseBriefingSheet: View {
             .fullScreenCover(isPresented: $showFullscreenClip) {
                 FullscreenClipCutView(
                     url: videoURL,
-                    kicker: "\(exercise.muscleLabel.uppercased()) // FIELD BRIEFING",
+                    kicker: exercise.muscleLabel.uppercased(),
                     title: exercise.name,
                     quote: exercise.movieRefQuote,
                     accentColor: SSRTheme.vitaRay,

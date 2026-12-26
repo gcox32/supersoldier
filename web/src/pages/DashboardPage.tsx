@@ -43,24 +43,17 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
                 <span className="rounded bg-[#0E3A4D] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-widest text-[#67E8F9] border border-[#38BDF8]/30">
                   {rankInfo.currentRank.code}
                 </span>
-                <span className="ssr-stamp rounded px-2 py-0.5 text-[11px] font-bold">
-                  CLASSIFIED // SSR-1943
-                </span>
               </div>
               <h1 className="mt-3 font-[Oswald] text-3xl font-bold uppercase tracking-wider text-[#EDE4CE] sm:text-4xl">
-                SUBJECT 01: {rankInfo.currentRank.title}
+                {rankInfo.currentRank.title}
               </h1>
-              <p className="mt-1 text-sm text-[#B3AA95]">{rankInfo.currentRank.subtitle}</p>
-              <p className="mt-2 font-mono text-xs italic text-[#C5A059]">
-                “{rankInfo.currentRank.quote}”
-              </p>
             </div>
 
             {/* Vita-Ray Saturation Progress Bar */}
             <div className="mt-6 rounded-lg border border-[#2E382E] bg-[#111511] p-4">
               <div className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 font-mono uppercase tracking-wider text-[#67E8F9]">
-                  <Zap className="h-3.5 w-3.5" /> Vita-Ray Serum Saturation
+                  <Zap className="h-3.5 w-3.5" /> Progression
                 </span>
                 <span className="font-mono text-[#EDE4CE]">
                   {rankInfo.score} PTS
@@ -74,7 +67,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
                 />
               </div>
               <div className="mt-2 flex items-center justify-between font-mono text-[11px] text-[#7A7566]">
-                <span>{rankInfo.progressPct}% TO NEXT CLEARANCE</span>
+                <span>{rankInfo.progressPct}% TO NEXT TIER</span>
                 {rankInfo.nextRank && (
                   <span>
                     NEXT: <strong className="text-[#C5A059]">{rankInfo.nextRank.title}</strong> (
@@ -89,13 +82,13 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
             <MediaFrame asset={heroAsset} aspectClass="aspect-video" />
             <div className="flex items-center justify-between text-xs text-[#7A7566]">
               <span className="font-mono">
-                MEDIA VAULT: {filledClips}/{data.mediaAssets.length} REELS LOADED
+                MEDIA VAULT: {filledClips}/{data.mediaAssets.length} SLOTS LOADED
               </span>
               <button
                 onClick={() => onNavigate('media')}
                 className="font-mono text-[#38BDF8] hover:text-[#67E8F9] underline underline-offset-4 cursor-pointer"
               >
-                Manage Movie Clips →
+                Manage Clips →
               </button>
             </div>
           </div>
@@ -106,16 +99,16 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           icon={<Dumbbell className="h-5 w-5 text-[#C5A059]" />}
-          label="Exercises in Armory"
+          label="Exercises"
           value={String(data.exercises.length)}
           sub={`${data.exercises.filter((e) => Boolean(e.videoUrl)).length} with video demos`}
           onClick={() => onNavigate('exercises')}
         />
         <StatCard
           icon={<Activity className="h-5 w-5 text-[#38BDF8]" />}
-          label="Missions Completed"
+          label="Workouts Completed"
           value={String(data.sessions.length)}
-          sub={`${data.templates.length} active blueprints`}
+          sub={`${data.templates.length} active templates`}
           onClick={() => onNavigate('templates')}
         />
         <StatCard
@@ -178,7 +171,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
           <div>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="flex items-center gap-2 font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
-                <Film className="h-5 w-5 text-[#38BDF8]" /> PR Celebration Reel
+                <Film className="h-5 w-5 text-[#38BDF8]" /> PR Celebration Clip
               </h2>
               <span className="rounded bg-[#471515] px-2 py-0.5 font-mono text-[10px] text-[#EF4444]">
                 AUTO-TRIGGERS ON PR
@@ -186,15 +179,15 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
             </div>
             <MediaFrame asset={prClipAsset} aspectClass="aspect-video" />
             <p className="mt-3 text-xs text-[#B3AA95]">
-              Upload a short clip of Steve emerging from the Vita-Ray pod (`.mp4`/`.webm`) in the
-              SSR Media Vault. Whenever you hit a new PR on mobile, this reel plays automatically.
+              Upload a short motivational clip (`.mp4`/`.webm`) in the Media Vault. Whenever you hit
+              a new PR on mobile, it plays fullscreen automatically.
             </p>
           </div>
           <button
             onClick={() => onNavigate('media')}
             className="mt-4 w-full rounded-lg border border-[#38BDF8]/40 bg-[#0E3A4D]/60 py-2 font-[Oswald] text-sm uppercase tracking-widest text-[#67E8F9] hover:bg-[#0E3A4D] transition cursor-pointer"
           >
-            Open SSR Media Vault
+            Open Media Vault
           </button>
         </div>
       </div>

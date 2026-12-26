@@ -271,7 +271,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }))
       );
       await fetchFromSupabase();
-      flashStatus('Starter SSR Armory seeded to Supabase.');
+      flashStatus('Starter data seeded to Supabase.');
     } finally {
       setLoading(false);
     }
@@ -332,7 +332,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           }))
         );
       }
-      flashStatus(`Imported ${exercises.length} exercises into Armory.`);
+      flashStatus(`Imported ${exercises.length} exercises.`);
     },
     [flashStatus]
   );
@@ -346,7 +346,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (supabase) {
         await supabase.from('exercises').delete().eq('id', id);
       }
-      flashStatus('Exercise removed from Armory.');
+      flashStatus('Exercise removed.');
     },
     [flashStatus]
   );
@@ -387,7 +387,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           );
         }
       }
-      flashStatus(`Saved blueprint "${template.name}"`);
+      flashStatus(`Saved workout "${template.name}"`);
     },
     [flashStatus]
   );
@@ -401,7 +401,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (supabase) {
         await supabase.from('workout_templates').delete().eq('id', id);
       }
-      flashStatus('Blueprint deleted.');
+      flashStatus('Workout deleted.');
     },
     [flashStatus]
   );
@@ -536,7 +536,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const resetLocalDemo = useCallback(() => {
     setData(SEED_DATASET);
     localStorage.removeItem(STORAGE_KEY);
-    flashStatus('Reset to Camp Lehigh starter data.');
+    flashStatus('Reset to starter data.');
   }, [flashStatus]);
 
   return (

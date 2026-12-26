@@ -22,12 +22,12 @@ import { RebirthPage } from './pages/RebirthPage';
 import { HistoryPage } from './pages/HistoryPage';
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Command HQ', icon: LayoutDashboard },
-  { id: 'exercises', label: 'Exercise Armory', icon: Dumbbell },
-  { id: 'templates', label: 'Workout Blueprints', icon: ListChecks },
-  { id: 'media', label: 'SSR Media Vault', icon: Film },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'exercises', label: 'Exercises', icon: Dumbbell },
+  { id: 'templates', label: 'Workouts', icon: ListChecks },
+  { id: 'media', label: 'Media Vault', icon: Film },
   { id: 'rebirth', label: 'Project: Rebirth', icon: Activity },
-  { id: 'history', label: 'Mission Logs & PRs', icon: History },
+  { id: 'history', label: 'History & PRs', icon: History },
 ] as const;
 
 function Shell() {
@@ -56,7 +56,7 @@ function Shell() {
                 Project: Rebirth
               </p>
               <p className="font-mono text-[10px] uppercase tracking-widest text-[#C5A059]">
-                SSR COMMAND // 1943
+                TRAINING & PROGRESSION
               </p>
             </div>
           </div>

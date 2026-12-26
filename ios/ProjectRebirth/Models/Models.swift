@@ -259,9 +259,7 @@ struct RankTier: Identifiable {
     let id: String
     let code: String
     let title: String
-    let subtitle: String
     let minScore: Int
-    let quote: String
 }
 
 struct AppDataset: Codable {

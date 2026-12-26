@@ -92,7 +92,7 @@ export function TemplatesPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-[Oswald] text-3xl font-bold uppercase tracking-wider text-[#EDE4CE]">
-            Workout Blueprints
+            Workout Templates
           </h1>
           <p className="font-mono text-xs text-[#7A7566]">
             BUILD ROUTINES ON DESKTOP — INSTANTLY READY ON MOBILE GYM FLOOR
@@ -102,7 +102,7 @@ export function TemplatesPage() {
           onClick={createNewBlueprint}
           className="flex items-center gap-1.5 rounded-lg bg-[#38BDF8] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer"
         >
-          <Plus className="h-4 w-4" /> New Blueprint
+          <Plus className="h-4 w-4" /> New Workout
         </button>
       </div>
 
@@ -131,7 +131,7 @@ export function TemplatesPage() {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (confirm(`Delete blueprint "${tpl.name}"?`)) {
+                      if (confirm(`Delete workout "${tpl.name}"?`)) {
                         void deleteTemplate(tpl.id);
                         if (selectedId === tpl.id) setSelectedId(null);
                       }
@@ -157,7 +157,7 @@ export function TemplatesPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
-                    Blueprint Name
+                    Workout Name
                   </label>
                   <input
                     type="text"
@@ -168,7 +168,7 @@ export function TemplatesPage() {
                 </div>
                 <div>
                   <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
-                    SSR Codename
+                    Tag / Label
                   </label>
                   <input
                     type="text"
@@ -202,7 +202,7 @@ export function TemplatesPage() {
                   onChange={setAddExerciseId}
                   options={exerciseOptions}
                   placeholder="Select an exercise..."
-                  aria-label="Exercise to add to blueprint"
+                  aria-label="Exercise to add to workout"
                   className="min-w-[220px] flex-1"
                 />
                 <button
@@ -306,14 +306,14 @@ export function TemplatesPage() {
                 })}
                 {selected.exercises.length === 0 && (
                   <p className="py-8 text-center font-mono text-xs text-[#7A7566]">
-                    Add exercises above to assemble this workout blueprint.
+                    Add exercises above to build this workout.
                   </p>
                 )}
               </div>
             </div>
           ) : (
             <p className="py-12 text-center font-mono text-xs text-[#7A7566]">
-              Select or create a blueprint.
+              Select or create a workout template.
             </p>
           )}
         </div>

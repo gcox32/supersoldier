@@ -16,7 +16,7 @@ enum SeedData {
                 cues: "30° bench angle. Drive shoulders into pad, lower to upper chest with 2-second eccentric, press smoothly.",
                 videoUrl: nil,
                 thumbnailUrl: nil,
-                movieRefQuote: "Upper-chest armor — built for the star-spangled uniform.",
+                movieRefQuote: "Upper-chest thickness and pressing stability.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
             ),
@@ -29,7 +29,7 @@ enum SeedData {
                 cues: "Arch upper back, plant feet hard, touch mid-sternum, drive bar slightly back toward rack.",
                 videoUrl: nil,
                 thumbnailUrl: nil,
-                movieRefQuote: "Heavy pressing strength worthy of lifting the Vibranium shield.",
+                movieRefQuote: "Foundational horizontal pressing strength.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
             ),
@@ -42,7 +42,7 @@ enum SeedData {
                 cues: "Full dead hang at bottom, drive elbows down to ribs, chest to bar. No kipping.",
                 videoUrl: nil,
                 thumbnailUrl: nil,
-                movieRefQuote: "Camp Lehigh flagpole discipline — pull your own weight and then some.",
+                movieRefQuote: "Lat width and relative upper-body strength.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
             ),
@@ -55,7 +55,7 @@ enum SeedData {
                 cues: "Pull elbows back toward hips, pause 1 second at peak contraction, stretch lats fully.",
                 videoUrl: nil,
                 thumbnailUrl: nil,
-                movieRefQuote: "Thick upper back for that V-taper silhouette.",
+                movieRefQuote: "Strict upper-back thickness and V-taper.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
             ),
@@ -68,7 +68,7 @@ enum SeedData {
                 cues: "Brace glutes and abs, press bar straight overhead, push head through window at lockout.",
                 videoUrl: nil,
                 thumbnailUrl: nil,
-                movieRefQuote: "Broad 1940s hero shoulders — zero momentum.",
+                movieRefQuote: "Broad, strong shoulders with zero momentum.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
             ),
@@ -81,7 +81,7 @@ enum SeedData {
                 cues: "Set cable at wrist height, sweep out to 30° scapular plane, control the negative.",
                 videoUrl: nil,
                 thumbnailUrl: nil,
-                movieRefQuote: "Capped delts fresh out of the Vita-Ray pod.",
+                movieRefQuote: "Constant-tension side delt width.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
             ),
@@ -94,7 +94,7 @@ enum SeedData {
                 cues: "Big belly brace, break hips and knees together, hit parallel or below, drive up explosively.",
                 videoUrl: nil,
                 thumbnailUrl: nil,
-                movieRefQuote: "Chasing down HYDRA sedans barefoot in Brooklyn.",
+                movieRefQuote: "Explosive lower-body strength and drive.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
             ),
@@ -133,7 +133,7 @@ enum SeedData {
                 cues: "Lock elbows to ribs, spread rope handles apart at bottom lockout, slow 2-second return.",
                 videoUrl: nil,
                 thumbnailUrl: nil,
-                movieRefQuote: "Lockout power for throwing the shield.",
+                movieRefQuote: "Triceps lockout strength and definition.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
             ),
@@ -146,7 +146,7 @@ enum SeedData {
                 cues: "Curl pelvis toward ribs rather than just swinging legs. Pause at top.",
                 videoUrl: nil,
                 thumbnailUrl: nil,
-                movieRefQuote: "Core armor forged at Camp Lehigh.",
+                movieRefQuote: "Strict lower-ab and core control.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
             ),
@@ -159,7 +159,7 @@ enum SeedData {
                 cues: "All-out 20-30s sprint efforts followed by 60-90s walk/jog recovery. Tall posture, aggressive arm drive.",
                 videoUrl: nil,
                 thumbnailUrl: nil,
-                movieRefQuote: "Chasing down HYDRA operatives through 1943 Brooklyn.",
+                movieRefQuote: "Top-end speed and anaerobic power.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
             ),
@@ -172,7 +172,7 @@ enum SeedData {
                 cues: "Steady aerobic pace (conversational or threshold). Relaxed shoulders, quick cadence.",
                 videoUrl: nil,
                 thumbnailUrl: nil,
-                movieRefQuote: "“On your left.”",
+                movieRefQuote: "Aerobic base and relentless work capacity.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
             ),
@@ -193,9 +193,9 @@ enum SeedData {
         templates: [
             WorkoutTemplate(
                 id: "tpl-push",
-                name: "Camp Lehigh Push",
-                codename: "OP-LEHIGH // PUSH",
-                description: "Chest, shoulders, and triceps focused on upper-body armor.",
+                name: "Upper Push",
+                codename: "PUSH",
+                description: "Chest, shoulders, and triceps focused on upper-body strength and size.",
                 focus: "Chest · Shoulders · Triceps",
                 createdAt: daysAgo(28),
                 exercises: [
@@ -208,9 +208,9 @@ enum SeedData {
             ),
             WorkoutTemplate(
                 id: "tpl-pull",
-                name: "Brooklyn Back & Arms",
-                codename: "OP-BROOKLYN // PULL",
-                description: "V-taper back width, thickness, and biceps conditioning.",
+                name: "Back & Arms",
+                codename: "PULL",
+                description: "Back width, thickness, and biceps hypertrophy.",
                 focus: "Back · Biceps",
                 createdAt: daysAgo(28),
                 exercises: [
@@ -221,9 +221,9 @@ enum SeedData {
             ),
             WorkoutTemplate(
                 id: "tpl-legs",
-                name: "Vita-Ray Lower Body",
-                codename: "OP-REBIRTH // LEGS",
-                description: "Explosive leg strength for chasing down HYDRA operatives.",
+                name: "Lower Body",
+                codename: "LEGS",
+                description: "Heavy lower-body strength and posterior chain power.",
                 focus: "Quads · Hamstrings",
                 createdAt: daysAgo(28),
                 exercises: [
@@ -233,9 +233,9 @@ enum SeedData {
             ),
             WorkoutTemplate(
                 id: "tpl-conditioning",
-                name: "Brooklyn Conditioning",
-                codename: "OP-BROOKLYN // CONDITIONING",
-                description: "Super Soldier engine work: sprint intervals, aerobic base, and explosive conditioning.",
+                name: "Conditioning",
+                codename: "CONDITIONING",
+                description: "Sprint intervals, aerobic base, and explosive conditioning.",
                 focus: "Speed · Engine · Core",
                 createdAt: daysAgo(28),
                 exercises: [
@@ -250,7 +250,7 @@ enum SeedData {
             WorkoutSession(
                 id: "sess-1",
                 templateId: "tpl-push",
-                name: "Camp Lehigh Push",
+                name: "Upper Push",
                 startedAt: daysAgo(5),
                 endedAt: daysAgo(5),
                 notes: "Strong incline press session.",
@@ -263,7 +263,7 @@ enum SeedData {
             WorkoutSession(
                 id: "sess-2",
                 templateId: "tpl-pull",
-                name: "Brooklyn Back & Arms",
+                name: "Back & Arms",
                 startedAt: daysAgo(2),
                 endedAt: daysAgo(2),
                 notes: "Weighted pull-ups felt light.",
@@ -274,19 +274,19 @@ enum SeedData {
             )
         ],
         bodyMetrics: [
-            BodyMetricLog(id: "bm-1", loggedAt: daysAgo(21), weightLbs: 162.4, chestIn: 38.5, armsIn: 14.1, waistIn: 32.0, shouldersIn: 45.5, notes: "Enlistment baseline — Day 1."),
-            BodyMetricLog(id: "bm-2", loggedAt: daysAgo(10), weightLbs: 164.1, chestIn: 39.0, armsIn: 14.3, waistIn: 31.8, shouldersIn: 46.0, notes: "Camp Lehigh week 2."),
-            BodyMetricLog(id: "bm-3", loggedAt: daysAgo(1), weightLbs: 165.8, chestIn: 39.6, armsIn: 14.6, waistIn: 31.5, shouldersIn: 46.7, notes: "Post-serum trajectory dialed in.")
+            BodyMetricLog(id: "bm-1", loggedAt: daysAgo(21), weightLbs: 162.4, chestIn: 38.5, armsIn: 14.1, waistIn: 32.0, shouldersIn: 45.5, notes: "Starting baseline — Day 1."),
+            BodyMetricLog(id: "bm-2", loggedAt: daysAgo(10), weightLbs: 164.1, chestIn: 39.0, armsIn: 14.3, waistIn: 31.8, shouldersIn: 46.0, notes: "Week 2 check-in."),
+            BodyMetricLog(id: "bm-3", loggedAt: daysAgo(1), weightLbs: 165.8, chestIn: 39.6, armsIn: 14.6, waistIn: 31.5, shouldersIn: 46.7, notes: "Strength and weight trending up.")
         ],
         mediaAssets: [
-            MediaAsset(id: "media-hero", slotKey: "hero_banner", title: "SSR Headquarters Banner", caption: "Header still or silent loop", sceneQuote: "Strategic Scientific Reserve // Project: Rebirth — Brooklyn, 1943", mediaType: "image", url: nil, loop: true, muted: true, updatedAt: nowISO()),
-            MediaAsset(id: "media-start", slotKey: "workout_start", title: "Mission Start Clip", caption: "Plays when launching a workout", sceneQuote: "“I can do this all day.”", mediaType: "video", url: nil, loop: false, muted: false, updatedAt: nowISO()),
-            MediaAsset(id: "media-complete", slotKey: "workout_complete", title: "Mission Debrief / Post-Workout Clip", caption: "Plays when you finish a workout alongside your session stats", sceneQuote: "“How do you feel?” — “Taller.”", mediaType: "video", url: nil, loop: false, muted: false, updatedAt: nowISO()),
-            MediaAsset(id: "media-pr", slotKey: "pr_celebration", title: "Vita-Ray PR Celebration Clip", caption: "Auto-plays whenever you hit a new Personal Record", sceneQuote: "VITA-RAY SATURATION 100% — NEW PERSONAL RECORD", mediaType: "video", url: nil, loop: true, muted: false, updatedAt: nowISO()),
-            MediaAsset(id: "media-rest", slotKey: "rest_timer_bg", title: "Camp Lehigh Rest Timer Loop", caption: "Background loop while resting between sets", sceneQuote: "Recover. Breathe. Prepare for the next set.", mediaType: "video", url: nil, loop: true, muted: true, updatedAt: nowISO()),
-            MediaAsset(id: "media-exercise-complete", slotKey: "exercise_complete", title: "Between-Exercise Vita-Ray Dial-Up", caption: "Plays during recovery when you finish the last set of an exercise", sceneQuote: "STATION COMPLETE // DIALING UP VITA-RAY OUTPUT", mediaType: "video", url: nil, loop: true, muted: true, updatedAt: nowISO()),
-            MediaAsset(id: "media-before", slotKey: "transformation_before", title: "Pre-Serum Reference Still (4-F)", caption: "Before-frame on Transformation Dossier", sceneQuote: "CLASSIFICATION: 4-F // PRE-SERUM BASELINE", mediaType: "image", url: nil, loop: false, muted: true, updatedAt: nowISO()),
-            MediaAsset(id: "media-after", slotKey: "transformation_after", title: "Post-Serum Target Still", caption: "Target Super Soldier still", sceneQuote: "SUBJECT 01 // PEAK HUMAN POTENTIAL", mediaType: "image", url: nil, loop: false, muted: true, updatedAt: nowISO())
+            MediaAsset(id: "media-hero", slotKey: "hero_banner", title: "Home Banner", caption: "Header still on Home & Dashboard", sceneQuote: "", mediaType: "image", url: nil, loop: true, muted: true, updatedAt: nowISO()),
+            MediaAsset(id: "media-start", slotKey: "workout_start", title: "Workout Start Clip", caption: "Plays fullscreen when launching a workout", sceneQuote: "Time to work.", mediaType: "video", url: nil, loop: false, muted: false, updatedAt: nowISO()),
+            MediaAsset(id: "media-complete", slotKey: "workout_complete", title: "Post-Workout Clip", caption: "Plays fullscreen when you finish a workout alongside your stats", sceneQuote: "Session complete.", mediaType: "video", url: nil, loop: false, muted: false, updatedAt: nowISO()),
+            MediaAsset(id: "media-pr", slotKey: "pr_celebration", title: "New PR Clip", caption: "Plays fullscreen whenever you hit a new Personal Record", sceneQuote: "New personal record.", mediaType: "video", url: nil, loop: true, muted: false, updatedAt: nowISO()),
+            MediaAsset(id: "media-rest", slotKey: "rest_timer_bg", title: "Rest Clip", caption: "Optional recovery clip", sceneQuote: "Recover. Breathe. Prepare for the next set.", mediaType: "video", url: nil, loop: true, muted: true, updatedAt: nowISO()),
+            MediaAsset(id: "media-exercise-complete", slotKey: "exercise_complete", title: "Between-Exercise Clip", caption: "Plays fullscreen when you finish the last set of an exercise", sceneQuote: "Exercise complete.", mediaType: "video", url: nil, loop: true, muted: true, updatedAt: nowISO()),
+            MediaAsset(id: "media-before", slotKey: "transformation_before", title: "Baseline Reference Still", caption: "Before reference on the Rebirth tab", sceneQuote: "", mediaType: "image", url: nil, loop: false, muted: true, updatedAt: nowISO()),
+            MediaAsset(id: "media-after", slotKey: "transformation_after", title: "Goal Reference Still", caption: "Target physique reference on the Rebirth tab", sceneQuote: "", mediaType: "image", url: nil, loop: false, muted: true, updatedAt: nowISO())
         ]
     )
 }
