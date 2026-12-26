@@ -1,7 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  backfillReadingsFromBodyMetrics,
+  DEFAULT_BIOMETRIC_TARGETS,
   SEED_DATASET,
   type AppDataset,
+  type BiometricReading,
+  type BiometricTargets,
   type BodyMetricLog,
   type Exercise,
   type MediaAsset,
@@ -30,9 +34,12 @@ interface StoreContextValue {
   deleteTemplate: (id: string) => Promise<void>;
   // Media Vault
   updateMediaAsset: (slotKey: SceneSlotKey, patch: Partial<MediaAsset>) => Promise<void>;
-  // Body Metrics
+  // Body Metrics & Timestamped Biometrics
   addBodyMetric: (log: BodyMetricLog) => Promise<void>;
   deleteBodyMetric: (id: string) => Promise<void>;
+  addBiometricReadings: (readings: BiometricReading[]) => Promise<void>;
+  deleteBiometricReading: (id: string) => Promise<void>;
+  upsertBiometricTargets: (targets: BiometricTargets) => Promise<void>;
   // Sessions
   addSession: (session: WorkoutSession) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
@@ -57,6 +64,12 @@ function loadLocalDataset(): AppDataset {
       ...parsed,
       mediaAssets: SEED_DATASET.mediaAssets.map((slot) => mediaMap.get(slot.slotKey) ?? slot),
       scheduledWorkouts: parsed.scheduledWorkouts ?? SEED_DATASET.scheduledWorkouts,
+      biometricReadings:
+        parsed.biometricReadings ??
+        (parsed.bodyMetrics?.length
+          ? backfillReadingsFromBodyMetrics(parsed.bodyMetrics)
+          : SEED_DATASET.biometricReadings),
+      biometricTargets: parsed.biometricTargets ?? DEFAULT_BIOMETRIC_TARGETS,
     };
   } catch {
     return SEED_DATASET;
@@ -88,16 +101,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return;
     setLoading(true);
     try {
-      const [exRes, tplRes, teRes, sessRes, setRes, bmRes, mediaRes, schedRes] = await Promise.all([
-        supabase.from('exercises').select('*').order('name'),
-        supabase.from('workout_templates').select('*').order('created_at'),
-        supabase.from('template_exercises').select('*').order('order_index'),
-        supabase.from('workout_sessions').select('*').order('started_at', { ascending: false }),
-        supabase.from('workout_sets').select('*').order('set_number'),
-        supabase.from('body_metrics').select('*').order('logged_at', { ascending: true }),
-        supabase.from('media_assets').select('*'),
-        supabase.from('scheduled_workouts').select('*').order('scheduled_date', { ascending: true }),
-      ]);
+      const [exRes, tplRes, teRes, sessRes, setRes, bmRes, mediaRes, schedRes, brRes, btRes] =
+        await Promise.all([
+          supabase.from('exercises').select('*').order('name'),
+          supabase.from('workout_templates').select('*').order('created_at'),
+          supabase.from('template_exercises').select('*').order('order_index'),
+          supabase.from('workout_sessions').select('*').order('started_at', { ascending: false }),
+          supabase.from('workout_sets').select('*').order('set_number'),
+          supabase.from('body_metrics').select('*').order('logged_at', { ascending: true }),
+          supabase.from('media_assets').select('*'),
+          supabase.from('scheduled_workouts').select('*').order('scheduled_date', { ascending: true }),
+          supabase.from('biometric_readings').select('*').order('measured_at', { ascending: true }),
+          supabase.from('biometric_targets').select('*').eq('id', 'default').maybeSingle(),
+        ]);
 
       const exercises: Exercise[] = (exRes.data ?? []).map((r) => ({
         id: r.id,
@@ -209,11 +225,45 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             createdAt: r.created_at,
           }));
 
+      const biometricReadings: BiometricReading[] = brRes.error
+        ? backfillReadingsFromBodyMetrics(bodyMetrics)
+        : (brRes.data ?? []).map((r) => ({
+            id: r.id,
+            metricKey: r.metric_key,
+            value: Number(r.value),
+            unit: r.unit,
+            measuredAt: r.measured_at,
+            checkinId: r.checkin_id,
+            notes: r.notes,
+            createdAt: r.created_at,
+          }));
+
+      const bt = !btRes.error ? btRes.data : null;
+      const biometricTargets: BiometricTargets = bt
+        ? {
+            id: bt.id,
+            modelPreset: bt.model_preset ?? 'supersoldier',
+            sex: bt.sex ?? 'male',
+            targetWeightLbs: bt.target_weight_lbs != null ? Number(bt.target_weight_lbs) : null,
+            targetBodyFatPct: bt.target_body_fat_pct != null ? Number(bt.target_body_fat_pct) : null,
+            targetWaistIn: bt.target_waist_in != null ? Number(bt.target_waist_in) : null,
+            targetShouldersIn: bt.target_shoulders_in != null ? Number(bt.target_shoulders_in) : null,
+            targetChestIn: bt.target_chest_in != null ? Number(bt.target_chest_in) : null,
+            targetArmsIn: bt.target_arms_in != null ? Number(bt.target_arms_in) : null,
+            targetThighsIn: bt.target_thighs_in != null ? Number(bt.target_thighs_in) : null,
+            targetVTaperRatio: bt.target_v_taper_ratio != null ? Number(bt.target_v_taper_ratio) : 1.618,
+            maxWhtr: bt.max_whtr != null ? Number(bt.max_whtr) : 0.47,
+            updatedAt: bt.updated_at ?? new Date().toISOString(),
+          }
+        : DEFAULT_BIOMETRIC_TARGETS;
+
       setData((prev) => ({
         exercises,
         templates,
         sessions,
         bodyMetrics,
+        biometricReadings,
+        biometricTargets,
         mediaAssets,
         scheduledWorkouts: scheduledWorkouts ?? prev.scheduledWorkouts,
       }));
@@ -455,12 +505,85 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [flashStatus]
   );
 
+  const addBiometricReadings = useCallback(
+    async (readings: BiometricReading[]) => {
+      if (readings.length === 0) return;
+      setData((prev) => {
+        const incomingIds = new Set(readings.map((r) => r.id));
+        const merged = [
+          ...prev.biometricReadings.filter((r) => !incomingIds.has(r.id)),
+          ...readings,
+        ].sort((a, b) => new Date(a.measuredAt).getTime() - new Date(b.measuredAt).getTime());
+        return { ...prev, biometricReadings: merged };
+      });
+      if (supabase) {
+        await supabase.from('biometric_readings').upsert(
+          readings.map((r) => ({
+            id: r.id,
+            metric_key: r.metricKey,
+            value: r.value,
+            unit: r.unit,
+            measured_at: r.measuredAt,
+            checkin_id: r.checkinId ?? null,
+            notes: r.notes ?? null,
+          }))
+        );
+      }
+      flashStatus(
+        readings.length === 1
+          ? `Logged ${readings[0].metricKey.replace('_', ' ')} reading.`
+          : `Logged ${readings.length} biometric readings.`
+      );
+    },
+    [flashStatus]
+  );
+
+  const deleteBiometricReading = useCallback(async (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      biometricReadings: prev.biometricReadings.filter((r) => r.id !== id),
+    }));
+    if (supabase) {
+      await supabase.from('biometric_readings').delete().eq('id', id);
+    }
+  }, []);
+
+  const upsertBiometricTargets = useCallback(
+    async (targets: BiometricTargets) => {
+      const updated: BiometricTargets = { ...targets, updatedAt: new Date().toISOString() };
+      setData((prev) => ({ ...prev, biometricTargets: updated }));
+      if (supabase) {
+        await supabase.from('biometric_targets').upsert({
+          id: updated.id,
+          model_preset: updated.modelPreset,
+          sex: updated.sex,
+          target_weight_lbs: updated.targetWeightLbs ?? null,
+          target_body_fat_pct: updated.targetBodyFatPct ?? null,
+          target_waist_in: updated.targetWaistIn ?? null,
+          target_shoulders_in: updated.targetShouldersIn ?? null,
+          target_chest_in: updated.targetChestIn ?? null,
+          target_arms_in: updated.targetArmsIn ?? null,
+          target_thighs_in: updated.targetThighsIn ?? null,
+          target_v_taper_ratio: updated.targetVTaperRatio,
+          max_whtr: updated.maxWhtr,
+          updated_at: updated.updatedAt,
+        });
+      }
+      flashStatus('Updated biometric targets.');
+    },
+    [flashStatus]
+  );
+
   const addBodyMetric = useCallback(
     async (log: BodyMetricLog) => {
+      const mirroredReadings = backfillReadingsFromBodyMetrics([log]);
       setData((prev) => ({
         ...prev,
         bodyMetrics: [...prev.bodyMetrics, log].sort(
           (a, b) => new Date(a.loggedAt).getTime() - new Date(b.loggedAt).getTime()
+        ),
+        biometricReadings: [...prev.biometricReadings, ...mirroredReadings].sort(
+          (a, b) => new Date(a.measuredAt).getTime() - new Date(b.measuredAt).getTime()
         ),
       }));
       if (supabase) {
@@ -476,6 +599,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           photo_url: log.photoUrl ?? null,
           notes: log.notes ?? null,
         });
+        if (mirroredReadings.length > 0) {
+          await supabase.from('biometric_readings').upsert(
+            mirroredReadings.map((r) => ({
+              id: r.id,
+              metric_key: r.metricKey,
+              value: r.value,
+              unit: r.unit,
+              measured_at: r.measuredAt,
+              checkin_id: r.checkinId ?? null,
+              notes: r.notes ?? null,
+            }))
+          );
+        }
       }
       flashStatus('Logged Project: Rebirth measurement.');
     },
@@ -615,6 +751,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updateMediaAsset,
         addBodyMetric,
         deleteBodyMetric,
+        addBiometricReadings,
+        deleteBiometricReading,
+        upsertBiometricTargets,
         addSession,
         deleteSession,
         upsertScheduledWorkout,

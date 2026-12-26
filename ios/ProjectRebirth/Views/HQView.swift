@@ -3,7 +3,9 @@ import SwiftUI
 struct HQView: View {
     @EnvironmentObject var store: SSRStore
     var onStartTemplate: (WorkoutTemplate) -> Void
+    var onOpenTab: (Int) -> Void = { _ in }
     @State private var showSettings = false
+    @State private var quickLogMetric: BiometricKey? = nil
 
     private var rankInfo: RebirthRanks.Progress {
         RebirthRanks.progress(for: store.data.sessions)
@@ -11,6 +13,15 @@ struct HQView: View {
 
     private var prs: [PersonalRecord] {
         RebirthRanks.personalRecords(sessions: store.data.sessions, exercises: store.data.exercises)
+    }
+
+    private var biometricSummary: BiometricSummary {
+        BiometricsEngine.computeSummary(
+            readings: store.data.biometricReadings,
+            targets: store.data.biometricTargets,
+            sessions: store.data.sessions,
+            exercises: store.data.exercises
+        )
     }
 
     var body: some View {
@@ -32,6 +43,35 @@ struct HQView: View {
                             "\(rankInfo.pointsToNext) PTS TO \($0.title.uppercased())"
                         } ?? "MAX LEVEL ACHIEVED"
                     )
+
+                    // Top Mission Priorities (Biometric Diagnostics)
+                    if !biometricSummary.directives.isEmpty {
+                        HStack {
+                            Label("MISSION PRIORITIES", systemImage: "scope")
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .tracking(1.4)
+                                .foregroundStyle(SSRTheme.vitaRayBright)
+                            Spacer()
+                            Button {
+                                onOpenTab(3)
+                            } label: {
+                                Text("ALL →")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.brassBright)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.top, 4)
+
+                        VStack(spacing: 8) {
+                            ForEach(Array(biometricSummary.directives.prefix(2))) { dir in
+                                DirectiveRowCard(
+                                    directive: dir,
+                                    onTap: { handleDirectiveTap(dir) }
+                                )
+                            }
+                        }
+                    }
 
                     // Training Calendar (past & planned workouts)
                     HStack {
@@ -125,6 +165,22 @@ struct HQView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsSheet()
             }
+            .sheet(item: $quickLogMetric) { metric in
+                BiometricLogSheet(initialMetric: metric)
+            }
         }
     }
+
+    private func handleDirectiveTap(_ directive: BiometricDirective) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        switch directive.domain {
+        case .measurement:
+            quickLogMetric = directive.metricKeysUsed.first ?? .weight
+        case .training:
+            onOpenTab(1)
+        case .nutrition:
+            onOpenTab(3)
+        }
+    }
+
 }

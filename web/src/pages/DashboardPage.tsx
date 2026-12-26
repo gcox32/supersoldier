@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Activity,
   Award,
+  Compass,
   Dumbbell,
   Film,
   Flame,
@@ -9,6 +10,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  computeBiometricSummary,
   computePersonalRecords,
   getRankProgress,
 } from '@supersoldier/shared';
@@ -21,6 +23,12 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
   const rankInfo = getRankProgress(data.sessions);
   const exerciseNames = Object.fromEntries(data.exercises.map((e) => [e.id, e.name]));
   const prs = computePersonalRecords(data.sessions, exerciseNames);
+  const biometricSummary = computeBiometricSummary(
+    data.biometricReadings,
+    data.biometricTargets,
+    data.sessions,
+    data.exercises
+  );
   const heroAsset = data.mediaAssets.find((m) => m.slotKey === 'hero_banner');
   const prClipAsset = data.mediaAssets.find((m) => m.slotKey === 'pr_celebration');
   const latestWeight = data.bodyMetrics[data.bodyMetrics.length - 1];
@@ -120,16 +128,68 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
         />
         <StatCard
           icon={<Scale className="h-5 w-5 text-[#4ADE80]" />}
-          label="Current Bodyweight"
-          value={latestWeight ? `${latestWeight.weightLbs} lb` : '—'}
+          label="7-Day Median Weight"
+          value={
+            biometricSummary.rollingWeightLbs != null
+              ? `${biometricSummary.rollingWeightLbs} lb`
+              : latestWeight
+                ? `${latestWeight.weightLbs} lb`
+                : '—'
+          }
           sub={
-            weightDelta
-              ? `${Number(weightDelta) >= 0 ? '+' : ''}${weightDelta} lb since Day 1`
-              : 'Log baseline in Rebirth'
+            biometricSummary.estimatedBodyFatPct != null
+              ? `Est. BF ${biometricSummary.estimatedBodyFatPct}%${weightDelta ? ` · ${Number(weightDelta) >= 0 ? '+' : ''}${weightDelta} lb` : ''}`
+              : weightDelta
+                ? `${Number(weightDelta) >= 0 ? '+' : ''}${weightDelta} lb since Day 1`
+                : 'Log baseline in Project: Rebirth'
           }
           onClick={() => onNavigate('rebirth')}
         />
       </div>
+
+      {/* Mission Priorities (Biometric Diagnostics) */}
+      {biometricSummary.directives.length > 0 && (
+        <div className="ssr-card rounded-xl p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
+              <Compass className="h-5 w-5 text-[#38BDF8]" /> Mission Priorities
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('rebirth')}
+              className="font-mono text-xs text-[#38BDF8] hover:text-[#67E8F9] underline underline-offset-4 cursor-pointer"
+            >
+              Open Biometrics →
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {biometricSummary.directives.slice(0, 3).map((dir) => (
+              <div
+                key={dir.id}
+                className="rounded-lg border border-[#2E382E] bg-[#111511] p-3.5 space-y-1.5"
+              >
+                <span
+                  className={`inline-block rounded px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                    dir.priority === 'high'
+                      ? 'bg-[#471515] text-[#EF4444]'
+                      : dir.priority === 'medium'
+                        ? 'bg-[#3D3118] text-[#E2C07A]'
+                        : dir.priority === 'positive'
+                          ? 'bg-[#143320] text-[#4ADE80]'
+                          : 'bg-[#0E3A4D] text-[#67E8F9]'
+                  }`}
+                >
+                  {dir.domain}
+                </span>
+                <p className="font-[Oswald] text-base uppercase tracking-wide text-[#EDE4CE]">
+                  {dir.title}
+                </p>
+                <p className="text-xs text-[#B3AA95]">{dir.action}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Bottom 2-column grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

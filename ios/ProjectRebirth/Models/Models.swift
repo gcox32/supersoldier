@@ -284,16 +284,186 @@ struct ScheduledWorkout: Identifiable, Codable, Hashable {
     }
 }
 
+enum BiometricKey: String, Codable, CaseIterable, Identifiable, Hashable {
+    case weight, waist, shoulders, chest, arms, thighs, neck, body_fat_pct, calves, hips, height, wrist
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .weight: return "Bodyweight"
+        case .waist: return "Waist"
+        case .neck: return "Neck"
+        case .shoulders: return "Shoulders"
+        case .chest: return "Chest"
+        case .arms: return "Arms"
+        case .thighs: return "Thighs"
+        case .calves: return "Calves"
+        case .hips: return "Hips"
+        case .body_fat_pct: return "Body Fat %"
+        case .height: return "Height"
+        case .wrist: return "Wrist"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .weight: return "Weight"
+        case .body_fat_pct: return "Body Fat"
+        default: return label
+        }
+    }
+
+    var defaultUnit: String {
+        switch self {
+        case .weight: return "lb"
+        case .body_fat_pct: return "pct"
+        default: return "in"
+        }
+    }
+
+    var unitLabel: String {
+        switch self {
+        case .weight: return "lb"
+        case .body_fat_pct: return "%"
+        default: return "in"
+        }
+    }
+
+    var placeholder: String {
+        switch self {
+        case .weight: return "175.0"
+        case .waist: return "32.0"
+        case .neck: return "15.5"
+        case .shoulders: return "48.0"
+        case .chest: return "42.0"
+        case .arms: return "15.5"
+        case .thighs: return "23.5"
+        case .calves: return "15.5"
+        case .hips: return "38.0"
+        case .body_fat_pct: return "13.5"
+        case .height: return "71.0"
+        case .wrist: return "6.75"
+        }
+    }
+
+    var protocolHint: String {
+        switch self {
+        case .weight: return "Morning fasted, after restroom"
+        case .waist: return "Relaxed at navel, morning fasted"
+        case .neck: return "Just below larynx, looking straight ahead"
+        case .shoulders: return "Widest point around deltoids, arms relaxed"
+        case .chest: return "Nipple line, relaxed normal exhale"
+        case .arms: return "Flexed peak biceps circumference"
+        case .thighs: return "Mid-to-upper thigh, standing relaxed"
+        case .calves: return "Widest point standing evenly"
+        case .hips: return "Widest point around glutes"
+        case .body_fat_pct: return "Direct DEXA, caliper, or BIA reading"
+        case .height: return "Barefoot standing tall (e.g. 71 = 5'11\")"
+        case .wrist: return "Just above wrist bone (frame anchor)"
+        }
+    }
+
+    var staleAfterDays: Int {
+        switch self {
+        case .weight: return 7
+        case .waist: return 14
+        case .calves: return 45
+        case .height, .wrist: return 3650
+        default: return 30
+        }
+    }
+}
+
+struct BiometricReading: Identifiable, Codable, Hashable {
+    var id: String
+    var metricKey: BiometricKey
+    var value: Double
+    var unit: String
+    var measuredAt: String
+    var checkinId: String?
+    var notes: String?
+    var createdAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, value, unit, notes
+        case metricKey = "metric_key"
+        case measuredAt = "measured_at"
+        case checkinId = "checkin_id"
+        case createdAt = "created_at"
+    }
+
+    var parsedDate: Date {
+        ISO8601DateFormatter.flexible.date(from: measuredAt)
+            ?? ISO8601DateFormatter.standard.date(from: measuredAt)
+            ?? Date()
+    }
+
+    var canonicalValue: Double {
+        if unit == "kg" { return value * 2.20462262 }
+        if unit == "cm" { return value / 2.54 }
+        return value
+    }
+}
+
+struct BiometricTargets: Identifiable, Codable, Hashable {
+    var id: String
+    var modelPreset: String // "supersoldier" | "athletic" | "custom"
+    var sex: String // "male" | "female"
+    var targetWeightLbs: Double?
+    var targetBodyFatPct: Double?
+    var targetWaistIn: Double?
+    var targetShouldersIn: Double?
+    var targetChestIn: Double?
+    var targetArmsIn: Double?
+    var targetThighsIn: Double?
+    var targetVTaperRatio: Double
+    var maxWhtr: Double
+    var updatedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, sex
+        case modelPreset = "model_preset"
+        case targetWeightLbs = "target_weight_lbs"
+        case targetBodyFatPct = "target_body_fat_pct"
+        case targetWaistIn = "target_waist_in"
+        case targetShouldersIn = "target_shoulders_in"
+        case targetChestIn = "target_chest_in"
+        case targetArmsIn = "target_arms_in"
+        case targetThighsIn = "target_thighs_in"
+        case targetVTaperRatio = "target_v_taper_ratio"
+        case maxWhtr = "max_whtr"
+        case updatedAt = "updated_at"
+    }
+
+    static let `default` = BiometricTargets(
+        id: "default",
+        modelPreset: "supersoldier",
+        sex: "male",
+        targetWeightLbs: nil,
+        targetBodyFatPct: 12,
+        targetWaistIn: nil,
+        targetShouldersIn: nil,
+        targetChestIn: nil,
+        targetArmsIn: nil,
+        targetThighsIn: nil,
+        targetVTaperRatio: 1.618,
+        maxWhtr: 0.47,
+        updatedAt: nowISO()
+    )
+}
+
 struct AppDataset: Codable {
     var exercises: [Exercise]
     var templates: [WorkoutTemplate]
     var sessions: [WorkoutSession]
     var bodyMetrics: [BodyMetricLog]
+    var biometricReadings: [BiometricReading] = []
+    var biometricTargets: BiometricTargets = .default
     var mediaAssets: [MediaAsset]
     var scheduledWorkouts: [ScheduledWorkout] = []
 
     enum CodingKeys: String, CodingKey {
-        case exercises, templates, sessions, bodyMetrics, mediaAssets, scheduledWorkouts
+        case exercises, templates, sessions, bodyMetrics, biometricReadings, biometricTargets, mediaAssets, scheduledWorkouts
     }
 
     init(
@@ -301,6 +471,8 @@ struct AppDataset: Codable {
         templates: [WorkoutTemplate],
         sessions: [WorkoutSession],
         bodyMetrics: [BodyMetricLog],
+        biometricReadings: [BiometricReading]? = nil,
+        biometricTargets: BiometricTargets = .default,
         mediaAssets: [MediaAsset],
         scheduledWorkouts: [ScheduledWorkout] = []
     ) {
@@ -308,6 +480,8 @@ struct AppDataset: Codable {
         self.templates = templates
         self.sessions = sessions
         self.bodyMetrics = bodyMetrics
+        self.biometricReadings = biometricReadings ?? BiometricsEngine.backfillReadings(from: bodyMetrics)
+        self.biometricTargets = biometricTargets
         self.mediaAssets = mediaAssets
         self.scheduledWorkouts = scheduledWorkouts
     }
@@ -320,6 +494,12 @@ struct AppDataset: Codable {
         bodyMetrics = try c.decode([BodyMetricLog].self, forKey: .bodyMetrics)
         mediaAssets = try c.decode([MediaAsset].self, forKey: .mediaAssets)
         scheduledWorkouts = (try? c.decode([ScheduledWorkout].self, forKey: .scheduledWorkouts)) ?? []
+        if let decodedReadings = try? c.decode([BiometricReading].self, forKey: .biometricReadings), !decodedReadings.isEmpty {
+            biometricReadings = decodedReadings
+        } else {
+            biometricReadings = BiometricsEngine.backfillReadings(from: bodyMetrics)
+        }
+        biometricTargets = (try? c.decode(BiometricTargets.self, forKey: .biometricTargets)) ?? .default
     }
 }
 

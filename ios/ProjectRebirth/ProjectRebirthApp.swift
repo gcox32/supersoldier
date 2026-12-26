@@ -9,10 +9,15 @@ struct ProjectRebirthApp: App {
     var body: some Scene {
         WindowGroup {
             TabView(selection: $selectedTab) {
-                HQView { tpl in
-                    pendingTemplate = tpl
-                    selectedTab = 1
-                }
+                HQView(
+                    onStartTemplate: { tpl in
+                        pendingTemplate = tpl
+                        selectedTab = 1
+                    },
+                    onOpenTab: { tab in
+                        selectedTab = tab
+                    }
+                )
                 .tabItem {
                     Label("Home", systemImage: "house.fill")
                 }

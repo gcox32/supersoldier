@@ -283,6 +283,27 @@ enum SeedData {
             BodyMetricLog(id: "bm-2", loggedAt: daysAgo(10), weightLbs: 164.1, chestIn: 39.0, armsIn: 14.3, waistIn: 31.8, shouldersIn: 46.0, notes: "Week 2 check-in."),
             BodyMetricLog(id: "bm-3", loggedAt: daysAgo(1), weightLbs: 165.8, chestIn: 39.6, armsIn: 14.6, waistIn: 31.5, shouldersIn: 46.7, notes: "Strength and weight trending up.")
         ],
+        biometricReadings: [
+            BiometricReading(id: "br-height-1", metricKey: .height, value: 71.0, unit: "in", measuredAt: daysAgo(21), notes: "Standing barefoot"),
+            BiometricReading(id: "br-neck-1", metricKey: .neck, value: 15.2, unit: "in", measuredAt: daysAgo(10)),
+            BiometricReading(id: "br-thighs-1", metricKey: .thighs, value: 22.4, unit: "in", measuredAt: daysAgo(10)),
+            BiometricReading(id: "bm-1-weight", metricKey: .weight, value: 162.4, unit: "lb", measuredAt: daysAgo(21), checkinId: "bm-1"),
+            BiometricReading(id: "bm-1-waist", metricKey: .waist, value: 32.0, unit: "in", measuredAt: daysAgo(21), checkinId: "bm-1"),
+            BiometricReading(id: "bm-1-shoulders", metricKey: .shoulders, value: 45.5, unit: "in", measuredAt: daysAgo(21), checkinId: "bm-1"),
+            BiometricReading(id: "bm-1-chest", metricKey: .chest, value: 38.5, unit: "in", measuredAt: daysAgo(21), checkinId: "bm-1"),
+            BiometricReading(id: "bm-1-arms", metricKey: .arms, value: 14.1, unit: "in", measuredAt: daysAgo(21), checkinId: "bm-1"),
+            BiometricReading(id: "bm-2-weight", metricKey: .weight, value: 164.1, unit: "lb", measuredAt: daysAgo(10), checkinId: "bm-2"),
+            BiometricReading(id: "bm-2-waist", metricKey: .waist, value: 31.8, unit: "in", measuredAt: daysAgo(10), checkinId: "bm-2"),
+            BiometricReading(id: "bm-2-shoulders", metricKey: .shoulders, value: 46.0, unit: "in", measuredAt: daysAgo(10), checkinId: "bm-2"),
+            BiometricReading(id: "bm-2-chest", metricKey: .chest, value: 39.0, unit: "in", measuredAt: daysAgo(10), checkinId: "bm-2"),
+            BiometricReading(id: "bm-2-arms", metricKey: .arms, value: 14.3, unit: "in", measuredAt: daysAgo(10), checkinId: "bm-2"),
+            BiometricReading(id: "bm-3-weight", metricKey: .weight, value: 165.8, unit: "lb", measuredAt: daysAgo(1), checkinId: "bm-3"),
+            BiometricReading(id: "bm-3-waist", metricKey: .waist, value: 31.5, unit: "in", measuredAt: daysAgo(1), checkinId: "bm-3"),
+            BiometricReading(id: "bm-3-shoulders", metricKey: .shoulders, value: 46.7, unit: "in", measuredAt: daysAgo(1), checkinId: "bm-3"),
+            BiometricReading(id: "bm-3-chest", metricKey: .chest, value: 39.6, unit: "in", measuredAt: daysAgo(1), checkinId: "bm-3"),
+            BiometricReading(id: "bm-3-arms", metricKey: .arms, value: 14.6, unit: "in", measuredAt: daysAgo(1), checkinId: "bm-3")
+        ],
+        biometricTargets: .default,
         mediaAssets: [
             MediaAsset(id: "media-hero", slotKey: "hero_banner", title: "Home Banner", caption: "Header still on Home & Dashboard", sceneQuote: "", mediaType: "image", url: nil, loop: true, muted: true, updatedAt: nowISO()),
             MediaAsset(id: "media-start", slotKey: "workout_start", title: "Workout Start Clip", caption: "Plays fullscreen when launching a workout", sceneQuote: "Time to work.", mediaType: "video", url: nil, loop: false, muted: false, updatedAt: nowISO()),

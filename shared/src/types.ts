@@ -143,11 +143,72 @@ export interface ScheduledWorkout {
   createdAt: string;
 }
 
+export type BiometricKey =
+  | 'weight'
+  | 'waist'
+  | 'neck'
+  | 'shoulders'
+  | 'chest'
+  | 'arms'
+  | 'thighs'
+  | 'calves'
+  | 'hips'
+  | 'body_fat_pct'
+  | 'height'
+  | 'wrist';
+
+export type BiometricUnit = 'lb' | 'in' | 'pct' | 'kg' | 'cm';
+export type BiometricSex = 'male' | 'female';
+export type BiometricTargetPreset = 'supersoldier' | 'athletic' | 'custom';
+export type NutritionGoalMode = 'cut' | 'maintain' | 'lean_bulk' | 'bulk';
+
+export interface BiometricReading {
+  id: string;
+  metricKey: BiometricKey;
+  value: number;
+  unit: BiometricUnit;
+  measuredAt: string; // ISO timestamp
+  checkinId?: string | null;
+  notes?: string | null;
+  createdAt?: string;
+}
+
+export interface BiometricTargets {
+  id: string;
+  modelPreset: BiometricTargetPreset;
+  sex: BiometricSex;
+  targetWeightLbs?: number | null;
+  targetBodyFatPct?: number | null;
+  targetWaistIn?: number | null;
+  targetShouldersIn?: number | null;
+  targetChestIn?: number | null;
+  targetArmsIn?: number | null;
+  targetThighsIn?: number | null;
+  targetVTaperRatio: number; // default 1.618 (band 1.60 - 1.64)
+  maxWhtr: number; // default 0.47
+  updatedAt: string;
+}
+
+export interface BiometricDirective {
+  id: string;
+  domain: 'nutrition' | 'training' | 'measurement';
+  priority: 'high' | 'medium' | 'positive' | 'info';
+  title: string;
+  action: string;
+  rationale: string;
+  targetMuscleGroups?: MuscleGroup[];
+  suggestedGoalMode?: NutritionGoalMode;
+  metricKeysUsed: BiometricKey[];
+  confidence: 'high' | 'medium' | 'low';
+}
+
 export interface AppDataset {
   exercises: Exercise[];
   templates: WorkoutTemplate[];
   sessions: WorkoutSession[];
   bodyMetrics: BodyMetricLog[];
+  biometricReadings: BiometricReading[];
+  biometricTargets: BiometricTargets;
   mediaAssets: MediaAsset[];
   scheduledWorkouts: ScheduledWorkout[];
 }

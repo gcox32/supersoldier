@@ -76,7 +76,7 @@ Users can pick a preset target model (default: **Super-Soldier / Classic V-Taper
 | Ratio / Metric | Formula | Default Athletic Target | Signal Meaning |
 | --- | --- | --- | --- |
 | **Waist-to-Height (WHtR)** | `waist / height` | `0.43 – 0.46` | Primary leanness gauge. `> 0.48` signals excess body fat; `< 0.42` signals very lean. |
-| **Shoulder-to-Waist (V-Taper)** | `shoulders / waist` | `1.58 – 1.62` | Classic heroic silhouette. Low ratio flags waist reduction and/or delt & lat width priority. |
+| **Shoulder-to-Waist (V-Taper)** | `shoulders / waist` | `1.6 – 1.64` | Classic heroic silhouette. Low ratio flags waist reduction and/or delt & lat width priority. Margin on either side of the "Golden Ratio", φ (phi), of 1.618 |
 | **Chest-to-Waist** | `chest / waist` | `1.35 – 1.42` | Upper-torso fullness relative to midsection. |
 | **Arms-to-Waist** | `arms / waist` | `0.48 – 0.52` | Arm development relative to waist (or frame-scaled via `wrist * 2.5` if wrist is logged). |
 | **Thighs-to-Waist** | `thighs / waist` | `0.72 – 0.78` | Lower-body balance so legs keep pace with upper body. |

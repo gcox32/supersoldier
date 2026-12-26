@@ -1,4 +1,5 @@
 import type { AppDataset } from './types';
+import { DEFAULT_BIOMETRIC_TARGETS } from './biometrics';
 
 const NOW = new Date().toISOString();
 const DAYS_AGO = (n: number) => new Date(Date.now() - n * 86400_000).toISOString();
@@ -483,6 +484,30 @@ export const SEED_DATASET: AppDataset = {
       notes: 'Strength and weight trending up.',
     },
   ],
+  biometricReadings: [
+    { id: 'br-height-1', metricKey: 'height', value: 71.0, unit: 'in', measuredAt: DAYS_AGO(21), notes: 'Standing barefoot' },
+    { id: 'br-neck-1', metricKey: 'neck', value: 15.2, unit: 'in', measuredAt: DAYS_AGO(10) },
+    { id: 'br-thighs-1', metricKey: 'thighs', value: 22.4, unit: 'in', measuredAt: DAYS_AGO(10) },
+    { id: 'bm-1-weight', metricKey: 'weight', value: 162.4, unit: 'lb', measuredAt: DAYS_AGO(21), checkinId: 'bm-1' },
+    { id: 'bm-1-waist', metricKey: 'waist', value: 32.0, unit: 'in', measuredAt: DAYS_AGO(21), checkinId: 'bm-1' },
+    { id: 'bm-1-shoulders', metricKey: 'shoulders', value: 45.5, unit: 'in', measuredAt: DAYS_AGO(21), checkinId: 'bm-1' },
+    { id: 'bm-1-chest', metricKey: 'chest', value: 38.5, unit: 'in', measuredAt: DAYS_AGO(21), checkinId: 'bm-1' },
+    { id: 'bm-1-arms', metricKey: 'arms', value: 14.1, unit: 'in', measuredAt: DAYS_AGO(21), checkinId: 'bm-1' },
+    { id: 'bm-2-weight', metricKey: 'weight', value: 164.1, unit: 'lb', measuredAt: DAYS_AGO(10), checkinId: 'bm-2' },
+    { id: 'bm-2-waist', metricKey: 'waist', value: 31.8, unit: 'in', measuredAt: DAYS_AGO(10), checkinId: 'bm-2' },
+    { id: 'bm-2-shoulders', metricKey: 'shoulders', value: 46.0, unit: 'in', measuredAt: DAYS_AGO(10), checkinId: 'bm-2' },
+    { id: 'bm-2-chest', metricKey: 'chest', value: 39.0, unit: 'in', measuredAt: DAYS_AGO(10), checkinId: 'bm-2' },
+    { id: 'bm-2-arms', metricKey: 'arms', value: 14.3, unit: 'in', measuredAt: DAYS_AGO(10), checkinId: 'bm-2' },
+    { id: 'bm-3-weight', metricKey: 'weight', value: 165.8, unit: 'lb', measuredAt: DAYS_AGO(1), checkinId: 'bm-3' },
+    { id: 'bm-3-waist', metricKey: 'waist', value: 31.5, unit: 'in', measuredAt: DAYS_AGO(1), checkinId: 'bm-3' },
+    { id: 'bm-3-shoulders', metricKey: 'shoulders', value: 46.7, unit: 'in', measuredAt: DAYS_AGO(1), checkinId: 'bm-3' },
+    { id: 'bm-3-chest', metricKey: 'chest', value: 39.6, unit: 'in', measuredAt: DAYS_AGO(1), checkinId: 'bm-3' },
+    { id: 'bm-3-arms', metricKey: 'arms', value: 14.6, unit: 'in', measuredAt: DAYS_AGO(1), checkinId: 'bm-3' },
+  ],
+  biometricTargets: {
+    ...DEFAULT_BIOMETRIC_TARGETS,
+    updatedAt: NOW,
+  },
   mediaAssets: [
     {
       id: 'media-hero',

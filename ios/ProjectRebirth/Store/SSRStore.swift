@@ -356,6 +356,39 @@ final class SSRStore: ObservableObject {
         }
     }
 
+    func addBiometricReadings(_ readings: [BiometricReading]) async {
+        guard !readings.isEmpty else { return }
+        let incomingIds = Set(readings.map(\.id))
+        data.biometricReadings.removeAll { incomingIds.contains($0.id) }
+        data.biometricReadings.append(contentsOf: readings)
+        data.biometricReadings.sort { $0.parsedDate < $1.parsedDate }
+        saveLocalCache()
+
+        if canSync {
+            try? await upsertRows(table: "biometric_readings", body: readings)
+        }
+    }
+
+    func deleteBiometricReading(id: String) async {
+        data.biometricReadings.removeAll { $0.id == id }
+        saveLocalCache()
+
+        if canSync {
+            try? await deleteRow(table: "biometric_readings", id: id)
+        }
+    }
+
+    func upsertBiometricTargets(_ targets: BiometricTargets) async {
+        var updated = targets
+        updated.updatedAt = nowISO()
+        data.biometricTargets = updated
+        saveLocalCache()
+
+        if canSync {
+            try? await upsertRow(table: "biometric_targets", body: updated)
+        }
+    }
+
     func addBodyMetric(_ log: BodyMetricLog, photoData: Data? = nil) async {
         var entry = log
         if let photoData {
@@ -373,10 +406,18 @@ final class SSRStore: ObservableObject {
 
         data.bodyMetrics.append(entry)
         data.bodyMetrics.sort { $0.parsedDate < $1.parsedDate }
+        let mirrored = BiometricsEngine.backfillReadings(from: [entry])
+        let mirroredIds = Set(mirrored.map(\.id))
+        data.biometricReadings.removeAll { mirroredIds.contains($0.id) }
+        data.biometricReadings.append(contentsOf: mirrored)
+        data.biometricReadings.sort { $0.parsedDate < $1.parsedDate }
         saveLocalCache()
 
         if canSync {
             try? await upsertRow(table: "body_metrics", body: entry)
+            if !mirrored.isEmpty {
+                try? await upsertRows(table: "biometric_readings", body: mirrored)
+            }
         }
     }
 
@@ -427,9 +468,10 @@ final class SSRStore: ObservableObject {
             async let bmTask: [BodyMetricLog] = fetchTable("body_metrics?select=*&order=logged_at.asc")
             async let mediaTask: [MediaAsset] = fetchTable("media_assets?select=*")
             async let schedTask: [ScheduledWorkout]? = try? fetchTable("scheduled_workouts?select=*&order=scheduled_date.asc")
-
-            let (exercises, tplRows, teRows, sessRows, setRows, bodyMetrics, dbMedia, dbScheduled) = try await (
-                exTask, tplTask, teTask, sessTask, setsTask, bmTask, mediaTask, schedTask
+            async let brTask: [BiometricReading]? = try? fetchTable("biometric_readings?select=*&order=measured_at.asc")
+            async let btTask: [BiometricTargets]? = try? fetchTable("biometric_targets?select=*&id=eq.default")
+            let (exercises, tplRows, teRows, sessRows, setRows, bodyMetrics, dbMedia, dbScheduled, dbReadings, dbTargets) = try await (
+                exTask, tplTask, teTask, sessTask, setsTask, bmTask, mediaTask, schedTask, brTask, btTask
             )
 
             let teByTemplate = Dictionary(grouping: teRows, by: { $0.templateId })
@@ -463,11 +505,15 @@ final class SSRStore: ObservableObject {
                 mediaBySlot[slot.slotKey] ?? slot
             }
 
+            let resolvedReadings = dbReadings ?? BiometricsEngine.backfillReadings(from: bodyMetrics)
+            let resolvedTargets = dbTargets?.first ?? self.data.biometricTargets
             self.data = AppDataset(
                 exercises: exercises.isEmpty ? SeedData.dataset.exercises : exercises,
                 templates: templates.isEmpty ? SeedData.dataset.templates : templates,
                 sessions: sessions,
                 bodyMetrics: bodyMetrics,
+                biometricReadings: resolvedReadings,
+                biometricTargets: resolvedTargets,
                 mediaAssets: mergedMedia,
                 scheduledWorkouts: dbScheduled ?? self.data.scheduledWorkouts
             )

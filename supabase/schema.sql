@@ -103,6 +103,37 @@ create table if not exists public.scheduled_workouts (
   created_at timestamptz not null default now()
 );
 
+-- 7. Timestamped Biometric Readings & Targets
+create table if not exists public.biometric_readings (
+  id text primary key,
+  metric_key text not null,
+  value numeric not null,
+  unit text not null,
+  measured_at timestamptz not null default now(),
+  checkin_id text,
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_biometric_readings_key_time
+  on public.biometric_readings (metric_key, measured_at desc);
+
+create table if not exists public.biometric_targets (
+  id text primary key,
+  model_preset text not null default 'supersoldier',
+  sex text not null default 'male',
+  target_weight_lbs numeric,
+  target_body_fat_pct numeric,
+  target_waist_in numeric,
+  target_shoulders_in numeric,
+  target_chest_in numeric,
+  target_arms_in numeric,
+  target_thighs_in numeric,
+  target_v_taper_ratio numeric not null default 1.618,
+  max_whtr numeric not null default 0.47,
+  updated_at timestamptz not null default now()
+);
+
 -- ============================================================================
 -- Storage Bucket for Movie Clips, Stills, Exercise Demos & Progress Photos
 -- ============================================================================
@@ -123,6 +154,8 @@ alter table public.workout_sets enable row level security;
 alter table public.body_metrics enable row level security;
 alter table public.media_assets enable row level security;
 alter table public.scheduled_workouts enable row level security;
+alter table public.biometric_readings enable row level security;
+alter table public.biometric_targets enable row level security;
 
 create policy "authenticated_all_exercises" on public.exercises for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 create policy "authenticated_all_templates" on public.workout_templates for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
@@ -132,6 +165,8 @@ create policy "authenticated_all_sets" on public.workout_sets for all to authent
 create policy "authenticated_all_body_metrics" on public.body_metrics for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 create policy "authenticated_all_media_assets" on public.media_assets for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 create policy "authenticated_all_scheduled_workouts" on public.scheduled_workouts for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_biometric_readings" on public.biometric_readings for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_biometric_targets" on public.biometric_targets for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 
 -- Media bucket stays readable for direct <img>/<video>/AVPlayer URLs,
 -- while uploads, updates, and deletes require an authenticated session.
