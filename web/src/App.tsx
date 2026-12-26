@@ -82,7 +82,7 @@ function Shell() {
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id)}
-                  className={`relative flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm font-medium transition cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.25rem+1px)] ${
+                  className={`relative flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm font-medium transition cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-1.25 ${
                     active
                       ? 'bg-[#0E3A4D]/70 text-[#67E8F9] border-[#38BDF8]/40'
                       : 'border-transparent text-[#B3AA95] hover:bg-[#1C221C] hover:text-[#EDE4CE]'

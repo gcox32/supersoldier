@@ -564,7 +564,7 @@ export function TemplatesPage() {
                   return (
                     <div
                       key={te.id}
-                      className="relative grid grid-cols-1 items-center gap-3 rounded-lg border border-[#2E382E] bg-[#121612] p-3 transition hover:border-[#3F4D3F] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.625rem+1px)] sm:grid-cols-12"
+                      className="relative grid grid-cols-1 items-center gap-3 rounded-lg border border-[#2E382E] bg-[#121612] p-3 transition hover:border-[#3F4D3F] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-2.75 sm:grid-cols-12"
                     >
                       <div className="flex items-center gap-2 sm:col-span-5">
                         <div className="flex flex-col">
