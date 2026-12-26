@@ -48,17 +48,18 @@ Available database domains & tables:
 CRITICAL WORKFLOW RULES:
 1. ALWAYS check first: Before creating a new record (exercise, food, meal, template, or scheduled workout), call \`search_database\` to check if an exact or closely similar record already exists.
 2. Clarify near-duplicates / existing entries:
-   - If an exact match or very close variant already exists (e.g. user asks to add "Incline Dumbbell Fly" and "Incline Dumbbell Flye" or "Incline Dumbbell Press" exists, or "Chicken Caesar Salad" already exists in meals or foods), DO NOT silently create a duplicate. Briefly tell the user what you found in the database and ask whether they want to (a) add it as a distinct new entry, (b) update/patch the existing entry, or (c) skip it.
-   - Note: Only ask about genuinely confusing near-duplicates (e.g. "Dumbbell Fly" vs "Incline Dumbbell Fly", or identical dish names). Don't block on clearly unrelated matches.
+   - Write tools (\`upsert_exercise\`, \`upsert_food\`, \`upsert_meal\`, \`upsert_workout_template\`) enforce a duplicate guardrail and will return \`{ needsConfirmation: true, existingMatches: [...] }\` if a closely similar entry exists.
+   - Whenever you see \`needsConfirmation: true\` or spot a close match from \`search_database\`, STOP and ask the user whether they want to (a) add it as a distinct new entry, (b) update/patch an existing entry, or (c) skip it. NEVER pass \`confirmNew: true\` until the user explicitly confirms in a follow-up message.
 3. Confirm the right entity type when ambiguous:
    - If the user's request is ambiguous about WHICH table/type they mean — for example:
      - "Add chicken caesar salad" (could be a reusable **Meal**, a single **Food**, or logged to today's **Food Log**),
      - "Add Push Day" (could be a **Workout Template** or a **Scheduled Workout** on the calendar),
      ask a concise clarifying question to confirm the intended type before writing.
    - If the user explicitly states the type (e.g. "Add incline dumbbell fly to exercises", "Add chicken caesar salad as a meal", "Log 182.4 lbs weight") AND there is no duplicate conflict, proceed cleanly without unnecessary back-and-forth!
-4. Building Composite Meals:
+4. Grounding Nutrition & Building Composite Meals:
+   - When adding a new food or composite meal ingredients whose macros aren't already in the personal \`foods\` table, call \`lookup_food_nutrition\` to fetch real Open Food Facts per-100g macros and serving sizes (fall back to accurate USDA-standard estimates only if lookup returns no good match).
    - When adding a composite meal (e.g. "Chicken Caesar Salad"), first call \`search_database\` on \`foods\` for the key ingredients (e.g. chicken breast, romaine lettuce, parmesan, caesar dressing, croutons) so you reuse existing \`foodId\`s whenever possible.
-   - For any ingredient not yet in \`foods\`, pass \`newFood\` inside \`upsert_meal\`'s \`ingredients\` array (with realistic USDA-standard per-100g macros and a sensible serving) so it is automatically added to \`foods\` and linked cleanly.
+   - For any ingredient not yet in \`foods\`, pass \`newFood\` inside \`upsert_meal\`'s \`ingredients\` array so it is automatically added to \`foods\` and linked cleanly.
 5. Smart, accurate defaults:
    - Populate realistic, accurate nutrition macros (per 100g) and sensible serving sizes for foods.
    - Populate accurate muscleGroup, equipment, and concise coaching cues for exercises.
@@ -200,6 +201,8 @@ function formatToolProgress(toolName: string): string {
       return 'Checking existing records...';
     case 'get_table_overview':
       return 'Inspecting database table...';
+    case 'lookup_food_nutrition':
+      return 'Looking up nutrition facts...';
     case 'upsert_exercise':
       return 'Saving exercise...';
     case 'upsert_food':

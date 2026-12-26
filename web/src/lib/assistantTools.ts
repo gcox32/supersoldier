@@ -22,6 +22,7 @@ import {
   type ScheduledWorkout,
   type WorkoutTemplate,
 } from '@supersoldier/shared';
+import { searchOpenFoodFacts } from './externalFoods';
 
 export interface StoreMutations {
   upsertExercise: (exercise: Exercise) => Promise<void>;
@@ -190,15 +191,38 @@ export const GEMINI_TOOL_DECLARATIONS = [
         },
       },
       {
+        name: 'lookup_food_nutrition',
+        description:
+          'Look up real per-100g nutrition facts and serving sizes from Open Food Facts by food name or UPC/EAN barcode. Use this before creating a new food or meal ingredient when exact macros are not already in the personal database.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            query: {
+              type: 'STRING',
+              description: 'Food name, brand + product, or 8–14 digit barcode (e.g. "caesar dressing", "romaine lettuce", "parmesan cheese").',
+            },
+            limit: {
+              type: 'INTEGER',
+              description: 'Maximum results to return (default 5).',
+            },
+          },
+          required: ['query'],
+        },
+      },
+      {
         name: 'upsert_exercise',
         description:
-          'Create a new exercise (POST) or update an existing exercise (PATCH/PUT when id is provided) in the `exercises` table.',
+          'Create a new exercise (POST) or update an existing exercise (PATCH/PUT when id is provided) in the `exercises` table. Automatically blocks creation and returns `needsConfirmation: true` if a closely similar exercise already exists unless `confirmNew: true` is passed after user confirmation.',
         parameters: {
           type: 'OBJECT',
           properties: {
             id: {
               type: 'STRING',
               description: 'Existing exercise ID to update. Omit to create a new exercise.',
+            },
+            confirmNew: {
+              type: 'BOOLEAN',
+              description: 'Set true ONLY after the user explicitly confirms creating a distinct new entry despite similar existing matches.',
             },
             name: {
               type: 'STRING',
@@ -234,13 +258,17 @@ export const GEMINI_TOOL_DECLARATIONS = [
       {
         name: 'upsert_food',
         description:
-          'Create a new single food item (POST) or update an existing food (PATCH/PUT when id is provided) in the `foods` and `food_servings` tables.',
+          'Create a new single food item (POST) or update an existing food (PATCH/PUT when id is provided) in the `foods` and `food_servings` tables. Automatically blocks creation and returns `needsConfirmation: true` if a closely similar food or meal already exists unless `confirmNew: true` is passed after user confirmation.',
         parameters: {
           type: 'OBJECT',
           properties: {
             id: {
               type: 'STRING',
               description: 'Existing food ID to update. Omit to create a new food.',
+            },
+            confirmNew: {
+              type: 'BOOLEAN',
+              description: 'Set true ONLY after the user explicitly confirms creating a distinct new entry despite similar existing matches.',
             },
             name: {
               type: 'STRING',
@@ -291,13 +319,17 @@ export const GEMINI_TOOL_DECLARATIONS = [
       {
         name: 'upsert_meal',
         description:
-          'Create a new reusable composite meal/recipe (POST) or update an existing meal (PATCH/PUT when id is provided) in `meals` and `meal_ingredients`. Each ingredient can reference an existing `foodId` OR provide `newFood` to automatically create the ingredient food in `foods` first.',
+          'Create a new reusable composite meal/recipe (POST) or update an existing meal (PATCH/PUT when id is provided) in `meals` and `meal_ingredients`. Each ingredient can reference an existing `foodId` OR provide `newFood` to automatically create the ingredient food in `foods` first. Automatically blocks creation and returns `needsConfirmation: true` if a closely similar meal or food already exists unless `confirmNew: true` is passed after user confirmation.',
         parameters: {
           type: 'OBJECT',
           properties: {
             id: {
               type: 'STRING',
               description: 'Existing meal ID to update. Omit to create a new meal.',
+            },
+            confirmNew: {
+              type: 'BOOLEAN',
+              description: 'Set true ONLY after the user explicitly confirms creating a distinct new entry despite similar existing matches.',
             },
             name: {
               type: 'STRING',
@@ -395,11 +427,15 @@ export const GEMINI_TOOL_DECLARATIONS = [
       {
         name: 'upsert_workout_template',
         description:
-          'Create a new workout blueprint/template (POST) or update an existing one (PATCH/PUT when id is provided) in `workout_templates` and `template_exercises`.',
+          'Create a new workout blueprint/template (POST) or update an existing one (PATCH/PUT when id is provided) in `workout_templates` and `template_exercises`. Automatically blocks creation and returns `needsConfirmation: true` if a closely similar template already exists unless `confirmNew: true` is passed after user confirmation.',
         parameters: {
           type: 'OBJECT',
           properties: {
             id: { type: 'STRING', description: 'Existing template ID to update. Omit to create new.' },
+            confirmNew: {
+              type: 'BOOLEAN',
+              description: 'Set true ONLY after the user explicitly confirms creating a distinct new entry despite similar existing matches.',
+            },
             name: { type: 'STRING', description: 'Template name (e.g. "Upper Hypertrophy").' },
             codename: { type: 'STRING', description: 'Optional SSR codename (e.g. "OPERATION LEHIGH // UPPER").' },
             description: { type: 'STRING', description: 'Brief workout description.' },
@@ -573,6 +609,61 @@ function computeMealMacros(meal: CompositeMeal, foods: FoodItem[]) {
       fiberG: Number((fiberG / yieldCount).toFixed(1)),
     },
   };
+}
+
+const DUPLICATE_GUARD_THRESHOLD = 0.65;
+
+interface DuplicateCandidate {
+  table: string;
+  id: string;
+  name: string;
+  score: number;
+  summary?: string;
+}
+
+function makeConflictResult(
+  toolName: string,
+  incomingName: string,
+  matches: DuplicateCandidate[]
+): ToolExecutionResult {
+  const topNames = matches
+    .slice(0, 3)
+    .map((m) => `"${m.name}" (${m.table})`)
+    .join(', ');
+  return {
+    response: {
+      ok: false,
+      needsConfirmation: true,
+      incomingName,
+      reason:
+        'Found existing similar record(s). Ask the user whether to (1) add as a distinct new entry (then retry with confirmNew: true), (2) update an existing entry (pass its id), or (3) cancel. Do NOT retry with confirmNew: true without user confirmation.',
+      existingMatches: matches.slice(0, 5),
+    },
+    activity: {
+      id: makeId('act'),
+      toolName,
+      kind: 'read',
+      label: `Paused to clarify "${incomingName}"`,
+      detail: `Similar: ${topNames}`,
+      status: 'ok',
+    },
+  };
+}
+
+function findSimilarMatches(
+  name: string,
+  candidates: Array<{ table: string; id: string; name: string; aliases?: string[]; summary?: string }>
+): DuplicateCandidate[] {
+  return candidates
+    .map((c) => ({
+      table: c.table,
+      id: c.id,
+      name: c.name,
+      score: similarityScore(name, c.name, c.aliases ?? []),
+      summary: c.summary,
+    }))
+    .filter((c) => c.score >= DUPLICATE_GUARD_THRESHOLD)
+    .sort((a, b) => b.score - a.score);
 }
 
 export async function executeAssistantTool(
@@ -840,11 +931,71 @@ export async function executeAssistantTool(
         };
       }
 
+      case 'lookup_food_nutrition': {
+        const query = String(args.query ?? '').trim();
+        const limit = Math.min(10, Math.max(1, Number(args.limit ?? 5)));
+        if (!query) {
+          throw new Error('query is required for lookup_food_nutrition.');
+        }
+
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Open Food Facts lookup timed out after 6s')), 6000)
+        );
+        const matches = await Promise.race([
+          searchOpenFoodFacts(query, workingData.foods, limit),
+          timeoutPromise,
+        ]);
+
+        const results = matches.map((f) => ({
+          name: f.name,
+          brand: f.brand ?? null,
+          barcode: f.barcode ?? null,
+          kcalPer100g: f.kcalPer100g,
+          proteinPer100g: f.proteinPer100g,
+          carbsPer100g: f.carbsPer100g,
+          fatPer100g: f.fatPer100g,
+          fiberPer100g: f.fiberPer100g ?? 0,
+          servings: f.servings.map((s) => ({
+            label: s.label,
+            gramWeight: s.gramWeight,
+            isDefault: Boolean(s.isDefault),
+          })),
+        }));
+
+        return {
+          response: { query, count: results.length, source: 'open_food_facts', results },
+          activity: {
+            id: makeId('act'),
+            toolName,
+            kind: 'read',
+            label: `Looked up nutrition: "${query}"`,
+            detail: `${results.length} Open Food Facts hit${results.length === 1 ? '' : 's'}`,
+            status: 'ok',
+          },
+        };
+      }
+
       case 'upsert_exercise': {
         const existingId = typeof args.id === 'string' && args.id.trim() ? args.id.trim() : null;
         const existing = existingId
           ? workingData.exercises.find((e) => e.id === existingId)
           : null;
+        const incomingName = String(args.name ?? existing?.name ?? 'Untitled Exercise').trim();
+
+        if (!existing && !Boolean(args.confirmNew)) {
+          const similar = findSimilarMatches(
+            incomingName,
+            workingData.exercises.map((e) => ({
+              table: 'exercises',
+              id: e.id,
+              name: e.name,
+              summary: `${e.muscleGroup} · ${e.equipment}`,
+            }))
+          );
+          if (similar.length > 0) {
+            return makeConflictResult(toolName, incomingName, similar);
+          }
+        }
 
         const muscleGroup = MUSCLE_GROUPS.includes(args.muscleGroup as MuscleGroup)
           ? (args.muscleGroup as MuscleGroup)
@@ -900,6 +1051,28 @@ export async function executeAssistantTool(
         const existing = existingId
           ? workingData.foods.find((f) => f.id === existingId)
           : null;
+        const incomingName = String(args.name ?? existing?.name ?? 'Untitled Food').trim();
+
+        if (!existing && !Boolean(args.confirmNew)) {
+          const similar = findSimilarMatches(incomingName, [
+            ...workingData.foods.map((f) => ({
+              table: 'foods',
+              id: f.id,
+              name: f.name,
+              aliases: f.aliases,
+              summary: `${Math.round(f.kcalPer100g)} kcal/100g · ${f.proteinPer100g}g P`,
+            })),
+            ...workingData.meals.map((m) => ({
+              table: 'meals',
+              id: m.id,
+              name: m.name,
+              summary: `Composite meal (${m.ingredients.length} ingredients)`,
+            })),
+          ]);
+          if (similar.length > 0) {
+            return makeConflictResult(toolName, incomingName, similar);
+          }
+        }
 
         const foodId = existing?.id ?? makeId('food');
         const category = FOOD_CATEGORIES.includes(args.category as FoodCategory)
@@ -979,6 +1152,28 @@ export async function executeAssistantTool(
         const existing = existingId
           ? workingData.meals.find((m) => m.id === existingId)
           : null;
+        const incomingName = String(args.name ?? existing?.name ?? 'Untitled Meal').trim();
+
+        if (!existing && !Boolean(args.confirmNew)) {
+          const similar = findSimilarMatches(incomingName, [
+            ...workingData.meals.map((m) => ({
+              table: 'meals',
+              id: m.id,
+              name: m.name,
+              summary: `Composite meal (${m.ingredients.length} ingredients)`,
+            })),
+            ...workingData.foods.map((f) => ({
+              table: 'foods',
+              id: f.id,
+              name: f.name,
+              aliases: f.aliases,
+              summary: `Single food (${Math.round(f.kcalPer100g)} kcal/100g)`,
+            })),
+          ]);
+          if (similar.length > 0) {
+            return makeConflictResult(toolName, incomingName, similar);
+          }
+        }
 
         const mealId = existing?.id ?? makeId('meal');
         const rawIngredients = Array.isArray(args.ingredients)
@@ -1163,6 +1358,23 @@ export async function executeAssistantTool(
         const existing = existingId
           ? workingData.templates.find((t) => t.id === existingId)
           : null;
+        const incomingName = String(args.name ?? existing?.name ?? 'Untitled Workout').trim();
+
+        if (!existing && !Boolean(args.confirmNew)) {
+          const similar = findSimilarMatches(
+            incomingName,
+            workingData.templates.map((t) => ({
+              table: 'templates',
+              id: t.id,
+              name: t.name,
+              aliases: t.codename ? [t.codename] : [],
+              summary: `${t.exercises.length} exercises`,
+            }))
+          );
+          if (similar.length > 0) {
+            return makeConflictResult(toolName, incomingName, similar);
+          }
+        }
 
         const templateId = existing?.id ?? makeId('tpl');
         const rawExercises = Array.isArray(args.exercises)
