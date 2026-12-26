@@ -2,6 +2,14 @@ import type { AppDataset } from './types';
 
 const NOW = new Date().toISOString();
 const DAYS_AGO = (n: number) => new Date(Date.now() - n * 86400_000).toISOString();
+const LOCAL_DATE_OFFSET = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
 
 export const SEED_DATASET: AppDataset = {
   exercises: [
@@ -567,6 +575,24 @@ export const SEED_DATASET: AppDataset = {
       mediaType: 'image',
       url: null,
       updatedAt: NOW,
+    },
+  ],
+  scheduledWorkouts: [
+    {
+      id: 'sched-1',
+      scheduledDate: LOCAL_DATE_OFFSET(1),
+      templateId: 'tpl-legs',
+      title: 'Lower Body',
+      notes: 'Focus on squat depth.',
+      createdAt: NOW,
+    },
+    {
+      id: 'sched-2',
+      scheduledDate: LOCAL_DATE_OFFSET(3),
+      templateId: 'tpl-push',
+      title: 'Upper Push',
+      notes: null,
+      createdAt: NOW,
     },
   ],
 };

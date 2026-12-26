@@ -170,6 +170,12 @@ struct WorkoutSession: Identifiable, Codable, Hashable {
         case startedAt = "started_at"
         case endedAt = "ended_at"
     }
+
+    var parsedStartDate: Date {
+        ISO8601DateFormatter.flexible.date(from: startedAt)
+            ?? ISO8601DateFormatter.standard.date(from: startedAt)
+            ?? Date()
+    }
 }
 
 struct WorkoutSessionRow: Codable {
@@ -262,15 +268,77 @@ struct RankTier: Identifiable {
     let minScore: Int
 }
 
+struct ScheduledWorkout: Identifiable, Codable, Hashable {
+    var id: String
+    var scheduledDate: String // YYYY-MM-DD
+    var templateId: String?
+    var title: String
+    var notes: String?
+    var createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, notes
+        case scheduledDate = "scheduled_date"
+        case templateId = "template_id"
+        case createdAt = "created_at"
+    }
+}
+
 struct AppDataset: Codable {
     var exercises: [Exercise]
     var templates: [WorkoutTemplate]
     var sessions: [WorkoutSession]
     var bodyMetrics: [BodyMetricLog]
     var mediaAssets: [MediaAsset]
+    var scheduledWorkouts: [ScheduledWorkout] = []
+
+    enum CodingKeys: String, CodingKey {
+        case exercises, templates, sessions, bodyMetrics, mediaAssets, scheduledWorkouts
+    }
+
+    init(
+        exercises: [Exercise],
+        templates: [WorkoutTemplate],
+        sessions: [WorkoutSession],
+        bodyMetrics: [BodyMetricLog],
+        mediaAssets: [MediaAsset],
+        scheduledWorkouts: [ScheduledWorkout] = []
+    ) {
+        self.exercises = exercises
+        self.templates = templates
+        self.sessions = sessions
+        self.bodyMetrics = bodyMetrics
+        self.mediaAssets = mediaAssets
+        self.scheduledWorkouts = scheduledWorkouts
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        exercises = try c.decode([Exercise].self, forKey: .exercises)
+        templates = try c.decode([WorkoutTemplate].self, forKey: .templates)
+        sessions = try c.decode([WorkoutSession].self, forKey: .sessions)
+        bodyMetrics = try c.decode([BodyMetricLog].self, forKey: .bodyMetrics)
+        mediaAssets = try c.decode([MediaAsset].self, forKey: .mediaAssets)
+        scheduledWorkouts = (try? c.decode([ScheduledWorkout].self, forKey: .scheduledWorkouts)) ?? []
+    }
 }
 
 // MARK: - Helpers
+
+extension DateFormatter {
+    static let localDayKey: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar.current
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone.current
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+}
+
+func dayKey(for date: Date) -> String {
+    DateFormatter.localDayKey.string(from: date)
+}
 
 extension ISO8601DateFormatter {
     static let flexible: ISO8601DateFormatter = {

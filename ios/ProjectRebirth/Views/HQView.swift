@@ -33,6 +33,18 @@ struct HQView: View {
                         } ?? "MAX LEVEL ACHIEVED"
                     )
 
+                    // Training Calendar (past & planned workouts)
+                    HStack {
+                        Label("CALENDAR", systemImage: "calendar")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .tracking(1.4)
+                            .foregroundStyle(SSRTheme.vitaRayBright)
+                        Spacer()
+                    }
+                    .padding(.top, 4)
+
+                    WorkoutCalendarView(onStartTemplate: onStartTemplate)
+
                     // Workout Templates
                     HStack {
                         Label("WORKOUTS", systemImage: "figure.strengthtraining.traditional")

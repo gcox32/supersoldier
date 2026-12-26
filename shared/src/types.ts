@@ -134,10 +134,20 @@ export interface RankTier {
   badgeColor: string;
 }
 
+export interface ScheduledWorkout {
+  id: string;
+  scheduledDate: string; // YYYY-MM-DD (local date)
+  templateId?: string | null;
+  title: string;
+  notes?: string | null;
+  createdAt: string;
+}
+
 export interface AppDataset {
   exercises: Exercise[];
   templates: WorkoutTemplate[];
   sessions: WorkoutSession[];
   bodyMetrics: BodyMetricLog[];
   mediaAssets: MediaAsset[];
+  scheduledWorkouts: ScheduledWorkout[];
 }

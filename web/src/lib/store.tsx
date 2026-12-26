@@ -6,6 +6,7 @@ import {
   type Exercise,
   type MediaAsset,
   type SceneSlotKey,
+  type ScheduledWorkout,
   type WorkoutSession,
   type WorkoutTemplate,
 } from '@supersoldier/shared';
@@ -35,6 +36,9 @@ interface StoreContextValue {
   // Sessions
   addSession: (session: WorkoutSession) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
+  // Scheduled Workouts (Calendar)
+  upsertScheduledWorkout: (item: ScheduledWorkout) => Promise<void>;
+  deleteScheduledWorkout: (id: string) => Promise<void>;
   // Import/Export
   importDataset: (dataset: AppDataset) => void;
   resetLocalDemo: () => void;
@@ -52,6 +56,7 @@ function loadLocalDataset(): AppDataset {
     return {
       ...parsed,
       mediaAssets: SEED_DATASET.mediaAssets.map((slot) => mediaMap.get(slot.slotKey) ?? slot),
+      scheduledWorkouts: parsed.scheduledWorkouts ?? SEED_DATASET.scheduledWorkouts,
     };
   } catch {
     return SEED_DATASET;
@@ -83,7 +88,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return;
     setLoading(true);
     try {
-      const [exRes, tplRes, teRes, sessRes, setRes, bmRes, mediaRes] = await Promise.all([
+      const [exRes, tplRes, teRes, sessRes, setRes, bmRes, mediaRes, schedRes] = await Promise.all([
         supabase.from('exercises').select('*').order('name'),
         supabase.from('workout_templates').select('*').order('created_at'),
         supabase.from('template_exercises').select('*').order('order_index'),
@@ -91,6 +96,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         supabase.from('workout_sets').select('*').order('set_number'),
         supabase.from('body_metrics').select('*').order('logged_at', { ascending: true }),
         supabase.from('media_assets').select('*'),
+        supabase.from('scheduled_workouts').select('*').order('scheduled_date', { ascending: true }),
       ]);
 
       const exercises: Exercise[] = (exRes.data ?? []).map((r) => ({
@@ -192,13 +198,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const mediaMap = new Map(dbMedia.map((m) => [m.slotKey, m]));
       const mediaAssets = SEED_DATASET.mediaAssets.map((slot) => mediaMap.get(slot.slotKey) ?? slot);
 
-      setData({
+      const scheduledWorkouts: ScheduledWorkout[] | null = schedRes.error
+        ? null
+        : (schedRes.data ?? []).map((r) => ({
+            id: r.id,
+            scheduledDate: r.scheduled_date,
+            templateId: r.template_id,
+            title: r.title,
+            notes: r.notes,
+            createdAt: r.created_at,
+          }));
+
+      setData((prev) => ({
         exercises,
         templates,
         sessions,
         bodyMetrics,
         mediaAssets,
-      });
+        scheduledWorkouts: scheduledWorkouts ?? prev.scheduledWorkouts,
+      }));
     } catch (err) {
       console.error(err);
       flashStatus('Supabase fetch failed — check credentials & schema.');
@@ -525,6 +543,47 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const upsertScheduledWorkout = useCallback(
+    async (item: ScheduledWorkout) => {
+      setData((prev) => {
+        const exists = prev.scheduledWorkouts.some((w) => w.id === item.id);
+        const next = exists
+          ? prev.scheduledWorkouts.map((w) => (w.id === item.id ? item : w))
+          : [...prev.scheduledWorkouts, item];
+        return {
+          ...prev,
+          scheduledWorkouts: next.sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate)),
+        };
+      });
+      if (supabase) {
+        await supabase.from('scheduled_workouts').upsert({
+          id: item.id,
+          scheduled_date: item.scheduledDate,
+          template_id: item.templateId ?? null,
+          title: item.title,
+          notes: item.notes ?? null,
+          created_at: item.createdAt,
+        });
+      }
+      flashStatus(`Scheduled "${item.title}" for ${item.scheduledDate}`);
+    },
+    [flashStatus]
+  );
+
+  const deleteScheduledWorkout = useCallback(
+    async (id: string) => {
+      setData((prev) => ({
+        ...prev,
+        scheduledWorkouts: prev.scheduledWorkouts.filter((w) => w.id !== id),
+      }));
+      if (supabase) {
+        await supabase.from('scheduled_workouts').delete().eq('id', id);
+      }
+      flashStatus('Removed planned workout.');
+    },
+    [flashStatus]
+  );
+
   const importDataset = useCallback(
     (dataset: AppDataset) => {
       setData(dataset);
@@ -558,6 +617,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         deleteBodyMetric,
         addSession,
         deleteSession,
+        upsertScheduledWorkout,
+        deleteScheduledWorkout,
         importDataset,
         resetLocalDemo,
       }}

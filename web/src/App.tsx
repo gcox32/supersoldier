@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Activity,
+  CalendarDays,
   Cloud,
   CloudOff,
   Database,
@@ -20,9 +21,11 @@ import { TemplatesPage } from './pages/TemplatesPage';
 import { MediaVaultPage } from './pages/MediaVaultPage';
 import { RebirthPage } from './pages/RebirthPage';
 import { HistoryPage } from './pages/HistoryPage';
+import { CalendarPage } from './pages/CalendarPage';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'exercises', label: 'Exercises', icon: Dumbbell },
   { id: 'templates', label: 'Workouts', icon: ListChecks },
   { id: 'media', label: 'Media Vault', icon: Film },
@@ -139,6 +142,7 @@ function Shell() {
       <main className="flex-1 overflow-y-auto p-5 md:p-8">
         <div className="mx-auto max-w-6xl">
           {tab === 'dashboard' && <DashboardPage onNavigate={setTab} />}
+          {tab === 'calendar' && <CalendarPage />}
           {tab === 'exercises' && <ExercisesPage />}
           {tab === 'templates' && <TemplatesPage />}
           {tab === 'media' && <MediaVaultPage />}

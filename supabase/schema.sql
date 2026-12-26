@@ -93,6 +93,16 @@ create table if not exists public.media_assets (
   updated_at timestamptz not null default now()
 );
 
+-- 6. Scheduled / Planned Workouts (Calendar)
+create table if not exists public.scheduled_workouts (
+  id text primary key,
+  scheduled_date date not null,
+  template_id text references public.workout_templates(id) on delete set null,
+  title text not null,
+  notes text,
+  created_at timestamptz not null default now()
+);
+
 -- ============================================================================
 -- Storage Bucket for Movie Clips, Stills, Exercise Demos & Progress Photos
 -- ============================================================================
@@ -109,6 +119,7 @@ alter table public.workout_sessions enable row level security;
 alter table public.workout_sets enable row level security;
 alter table public.body_metrics enable row level security;
 alter table public.media_assets enable row level security;
+alter table public.scheduled_workouts enable row level security;
 
 create policy "personal_all_exercises" on public.exercises for all using (true) with check (true);
 create policy "personal_all_templates" on public.workout_templates for all using (true) with check (true);
@@ -117,6 +128,7 @@ create policy "personal_all_sessions" on public.workout_sessions for all using (
 create policy "personal_all_sets" on public.workout_sets for all using (true) with check (true);
 create policy "personal_all_body_metrics" on public.body_metrics for all using (true) with check (true);
 create policy "personal_all_media_assets" on public.media_assets for all using (true) with check (true);
+create policy "personal_all_scheduled_workouts" on public.scheduled_workouts for all using (true) with check (true);
 
 create policy "public_read_ssr_media"
   on storage.objects for select

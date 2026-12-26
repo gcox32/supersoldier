@@ -118,6 +118,29 @@ final class SSRStore: ObservableObject {
         }
     }
 
+    func scheduleWorkout(_ item: ScheduledWorkout) async {
+        if let idx = data.scheduledWorkouts.firstIndex(where: { $0.id == item.id }) {
+            data.scheduledWorkouts[idx] = item
+        } else {
+            data.scheduledWorkouts.append(item)
+        }
+        data.scheduledWorkouts.sort { $0.scheduledDate < $1.scheduledDate }
+        saveLocalCache()
+
+        if isSupabaseConfigured {
+            try? await upsertRow(table: "scheduled_workouts", body: item)
+        }
+    }
+
+    func deleteScheduledWorkout(id: String) async {
+        data.scheduledWorkouts.removeAll { $0.id == id }
+        saveLocalCache()
+
+        if isSupabaseConfigured {
+            try? await deleteRow(table: "scheduled_workouts", id: id)
+        }
+    }
+
     // MARK: - Supabase REST Sync (Zero Third-Party Dependencies)
 
     func refreshFromSupabase() async {
@@ -134,9 +157,10 @@ final class SSRStore: ObservableObject {
             async let setsTask: [WorkoutSet] = fetchTable("workout_sets?select=*&order=set_number.asc")
             async let bmTask: [BodyMetricLog] = fetchTable("body_metrics?select=*&order=logged_at.asc")
             async let mediaTask: [MediaAsset] = fetchTable("media_assets?select=*")
+            async let schedTask: [ScheduledWorkout]? = try? fetchTable("scheduled_workouts?select=*&order=scheduled_date.asc")
 
-            let (exercises, tplRows, teRows, sessRows, setRows, bodyMetrics, dbMedia) = try await (
-                exTask, tplTask, teTask, sessTask, setsTask, bmTask, mediaTask
+            let (exercises, tplRows, teRows, sessRows, setRows, bodyMetrics, dbMedia, dbScheduled) = try await (
+                exTask, tplTask, teTask, sessTask, setsTask, bmTask, mediaTask, schedTask
             )
 
             let teByTemplate = Dictionary(grouping: teRows, by: { $0.templateId })
@@ -175,7 +199,8 @@ final class SSRStore: ObservableObject {
                 templates: templates.isEmpty ? SeedData.dataset.templates : templates,
                 sessions: sessions,
                 bodyMetrics: bodyMetrics,
-                mediaAssets: mergedMedia
+                mediaAssets: mergedMedia,
+                scheduledWorkouts: dbScheduled ?? self.data.scheduledWorkouts
             )
             saveLocalCache()
         } catch {
@@ -216,6 +241,16 @@ final class SSRStore: ObservableObject {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("resolution=merge-duplicates", forHTTPHeaderField: "Prefer")
         req.httpBody = try JSONEncoder().encode(body)
+        _ = try await URLSession.shared.data(for: req)
+    }
+
+    private func deleteRow(table: String, id: String) async throws {
+        guard let encodedId = id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let url = URL(string: "\(baseRESTUrl())/\(table)?id=eq.\(encodedId)") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue(supabaseAnonKey, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(supabaseAnonKey)", forHTTPHeaderField: "Authorization")
         _ = try await URLSession.shared.data(for: req)
     }
 

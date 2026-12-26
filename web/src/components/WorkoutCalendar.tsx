@@ -1,0 +1,399 @@
+import React, { useMemo, useState } from 'react';
+import { CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import type { ScheduledWorkout, WorkoutSession } from '@supersoldier/shared';
+import { useStore } from '../lib/store';
+import { Dropdown, type DropdownOption } from './Dropdown';
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+function toLocalDayKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseDayKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1);
+}
+
+export function WorkoutCalendar() {
+  const { data, upsertScheduledWorkout, deleteScheduledWorkout } = useStore();
+  const todayKey = toLocalDayKey(new Date());
+
+  const [monthCursor, setMonthCursor] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [selectedDayKey, setSelectedDayKey] = useState<string>(todayKey);
+
+  // Plan form state
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
+    () => data.templates[0]?.id ?? '__custom__'
+  );
+  const [customTitle, setCustomTitle] = useState('');
+  const [notes, setNotes] = useState('');
+
+  const sessionsByDay = useMemo(() => {
+    const map = new Map<string, WorkoutSession[]>();
+    for (const s of data.sessions) {
+      const key = toLocalDayKey(new Date(s.startedAt));
+      const list = map.get(key) ?? [];
+      list.push(s);
+      map.set(key, list);
+    }
+    return map;
+  }, [data.sessions]);
+
+  const plannedByDay = useMemo(() => {
+    const map = new Map<string, ScheduledWorkout[]>();
+    for (const w of data.scheduledWorkouts) {
+      const list = map.get(w.scheduledDate) ?? [];
+      list.push(w);
+      map.set(w.scheduledDate, list);
+    }
+    return map;
+  }, [data.scheduledWorkouts]);
+
+  const monthCells = useMemo(() => {
+    const year = monthCursor.getFullYear();
+    const month = monthCursor.getMonth();
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: (Date | null)[] = Array(firstWeekday).fill(null);
+    for (let day = 1; day <= daysInMonth; day++) {
+      cells.push(new Date(year, month, day));
+    }
+    return cells;
+  }, [monthCursor]);
+
+  const templateOptions: DropdownOption<string>[] = useMemo(
+    () => [
+      ...data.templates.map((t) => ({
+        value: t.id,
+        label: t.name,
+        description: t.focus,
+      })),
+      { value: '__custom__', label: 'Custom Workout', description: 'Enter any title below' },
+    ],
+    [data.templates]
+  );
+
+  const selectedSessions = sessionsByDay.get(selectedDayKey) ?? [];
+  const selectedPlanned = plannedByDay.get(selectedDayKey) ?? [];
+  const selectedDateObj = parseDayKey(selectedDayKey);
+
+  const monthLabel = monthCursor.toLocaleDateString(undefined, {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const selectedDateLabel = selectedDateObj.toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  });
+
+  const isCurrentMonth =
+    monthCursor.getFullYear() === new Date().getFullYear() &&
+    monthCursor.getMonth() === new Date().getMonth();
+
+  function shiftMonth(delta: number) {
+    setMonthCursor((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
+  }
+
+  function jumpToToday() {
+    const now = new Date();
+    setMonthCursor(new Date(now.getFullYear(), now.getMonth(), 1));
+    setSelectedDayKey(toLocalDayKey(now));
+  }
+
+  async function handlePlanSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const isCustom = selectedTemplateId === '__custom__';
+    const tpl = isCustom ? undefined : data.templates.find((t) => t.id === selectedTemplateId);
+    const title = isCustom ? customTitle.trim() : (tpl?.name ?? '');
+    if (!title) return;
+
+    const item: ScheduledWorkout = {
+      id: `sched-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      scheduledDate: selectedDayKey,
+      templateId: tpl?.id ?? null,
+      title,
+      notes: notes.trim() || null,
+      createdAt: new Date().toISOString(),
+    };
+
+    await upsertScheduledWorkout(item);
+    setCustomTitle('');
+    setNotes('');
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {/* Month Grid */}
+      <div className="ssr-card rounded-xl p-5 lg:col-span-7">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => shiftMonth(-1)}
+              aria-label="Previous month"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2E382E] bg-[#111511] text-[#B3AA95] hover:border-[#3F4D3F] hover:text-[#EDE4CE] transition cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <h2 className="min-w-[160px] text-center font-[Oswald] text-lg font-bold uppercase tracking-wider text-[#EDE4CE]">
+              {monthLabel}
+            </h2>
+            <button
+              type="button"
+              onClick={() => shiftMonth(1)}
+              aria-label="Next month"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2E382E] bg-[#111511] text-[#B3AA95] hover:border-[#3F4D3F] hover:text-[#EDE4CE] transition cursor-pointer"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3 font-mono text-[11px] text-[#7A7566]">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#4ADE80]" /> Done
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#E2C07A]" /> Planned
+              </span>
+            </div>
+            {!isCurrentMonth && (
+              <button
+                type="button"
+                onClick={jumpToToday}
+                className="rounded-md border border-[#38BDF8]/40 bg-[#0E3A4D]/60 px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#67E8F9] hover:bg-[#0E3A4D] transition cursor-pointer"
+              >
+                Today
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Weekday Headers */}
+        <div className="mb-2 grid grid-cols-7 gap-1.5 text-center font-mono text-[11px] uppercase tracking-wider text-[#7A7566]">
+          {WEEKDAYS.map((day) => (
+            <div key={day} className="py-1">
+              {day}
+            </div>
+          ))}
+        </div>
+
+        {/* Calendar Cells */}
+        <div className="grid grid-cols-7 gap-1.5">
+          {monthCells.map((date, idx) => {
+            if (!date) {
+              return <div key={`blank-${idx}`} className="h-16 rounded-lg bg-transparent" />;
+            }
+            const key = toLocalDayKey(date);
+            const daySessions = sessionsByDay.get(key) ?? [];
+            const dayPlanned = plannedByDay.get(key) ?? [];
+            const isSelected = key === selectedDayKey;
+            const isToday = key === todayKey;
+
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setSelectedDayKey(key)}
+                className={`flex h-16 flex-col items-start justify-between rounded-lg border p-2 text-left transition cursor-pointer ${
+                  isSelected
+                    ? 'border-[#38BDF8] bg-[#0E3A4D]/60'
+                    : isToday
+                    ? 'border-[#C5A059]/60 bg-[#1B221B] hover:border-[#C5A059]'
+                    : 'border-[#2E382E] bg-[#111511] hover:border-[#3F4D3F] hover:bg-[#171D17]'
+                }`}
+              >
+                <span
+                  className={`font-mono text-xs font-bold ${
+                    isSelected
+                      ? 'text-[#67E8F9]'
+                      : isToday
+                      ? 'text-[#E2C07A]'
+                      : 'text-[#B3AA95]'
+                  }`}
+                >
+                  {date.getDate()}
+                </span>
+
+                <div className="flex w-full flex-col gap-0.5 overflow-hidden">
+                  {daySessions.length > 0 && (
+                    <span className="flex items-center gap-1 truncate font-mono text-[10px] text-[#4ADE80]">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#4ADE80]" />
+                      <span className="truncate">{daySessions[0].name}</span>
+                    </span>
+                  )}
+                  {dayPlanned.length > 0 && (
+                    <span className="flex items-center gap-1 truncate font-mono text-[10px] text-[#E2C07A]">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E2C07A]" />
+                      <span className="truncate">{dayPlanned[0].title}</span>
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Selected Day Agenda & Planner */}
+      <div className="space-y-5 lg:col-span-5">
+        <div className="ssr-card rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <span className="font-mono text-[10px] uppercase tracking-widest text-[#C5A059]">
+                SELECTED DAY
+              </span>
+              <h3 className="font-[Oswald] text-xl font-bold uppercase tracking-wider text-[#EDE4CE]">
+                {selectedDateLabel}
+              </h3>
+            </div>
+            {selectedDayKey === todayKey && (
+              <span className="rounded bg-[#0E3A4D] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#67E8F9] border border-[#38BDF8]/30">
+                TODAY
+              </span>
+            )}
+          </div>
+
+          {selectedSessions.length === 0 && selectedPlanned.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-[#2E382E] bg-[#111511]/60 p-4 text-center font-mono text-xs text-[#7A7566]">
+              No workouts logged or planned for this day.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {selectedSessions.map((session) => {
+                const completedSets = session.sets.filter((s) => s.completed);
+                const volume = Math.round(
+                  completedSets.reduce((sum, s) => sum + s.weightLbs * s.reps, 0)
+                );
+                const prCount = completedSets.filter((s) => s.isPr).length;
+                return (
+                  <div
+                    key={session.id}
+                    className="rounded-lg border border-[#4ADE80]/35 bg-[#111511] p-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4ADE80]" />
+                        <div>
+                          <p className="text-sm font-semibold text-[#EDE4CE]">{session.name}</p>
+                          <p className="font-mono text-[11px] text-[#7A7566]">
+                            {completedSets.length} sets · {volume.toLocaleString()} lb
+                          </p>
+                        </div>
+                      </div>
+                      {prCount > 0 && (
+                        <span className="rounded bg-[#471515] px-2 py-0.5 font-mono text-[10px] font-bold text-[#EF4444]">
+                          {prCount} PR
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {selectedPlanned.map((item) => {
+                const tpl = item.templateId
+                  ? data.templates.find((t) => t.id === item.templateId)
+                  : undefined;
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-lg border border-[#C5A059]/40 bg-[#111511] p-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2">
+                        <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[#E2C07A]" />
+                        <div>
+                          <p className="text-sm font-semibold text-[#EDE4CE]">{item.title}</p>
+                          {item.notes ? (
+                            <p className="mt-0.5 text-xs text-[#B3AA95]">{item.notes}</p>
+                          ) : tpl ? (
+                            <p className="font-mono text-[11px] text-[#7A7566]">
+                              {tpl.focus} · {tpl.exercises.length} exercises
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void deleteScheduledWorkout(item.id)}
+                        aria-label={`Remove ${item.title}`}
+                        className="rounded p-1 text-[#7A7566] hover:bg-[#471515]/50 hover:text-[#EF4444] transition cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Plan Workout Form */}
+        <form onSubmit={handlePlanSubmit} className="ssr-card rounded-xl p-5 space-y-4">
+          <h3 className="font-[Oswald] text-base font-bold uppercase tracking-wider text-[#EDE4CE]">
+            Plan Workout for {selectedDateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+          </h3>
+
+          <div className="space-y-1.5">
+            <label className="block font-mono text-[11px] uppercase tracking-wider text-[#7A7566]">
+              Workout Template
+            </label>
+            <Dropdown
+              options={templateOptions}
+              value={selectedTemplateId}
+              onChange={setSelectedTemplateId}
+              aria-label="Workout template to schedule"
+            />
+          </div>
+
+          {selectedTemplateId === '__custom__' && (
+            <div className="space-y-1.5">
+              <label className="block font-mono text-[11px] uppercase tracking-wider text-[#7A7566]">
+                Workout Title
+              </label>
+              <input
+                type="text"
+                value={customTitle}
+                onChange={(e) => setCustomTitle(e.target.value)}
+                placeholder="e.g., 5K Run, Mobility, Arms"
+                className="w-full rounded-lg border border-[#2E382E] bg-[#111511] px-3 py-2 text-sm text-[#EDE4CE] placeholder:text-[#7A7566] focus:border-[#38BDF8] focus:outline-none"
+                required
+              />
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <label className="block font-mono text-[11px] uppercase tracking-wider text-[#7A7566]">
+              Notes (Optional)
+            </label>
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Target weights, focus, etc."
+              className="w-full rounded-lg border border-[#2E382E] bg-[#111511] px-3 py-2 text-sm text-[#EDE4CE] placeholder:text-[#7A7566] focus:border-[#38BDF8] focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#38BDF8] py-2.5 font-[Oswald] text-sm font-bold uppercase tracking-widest text-[#0E110E] hover:bg-[#67E8F9] transition cursor-pointer"
+          >
+            <Plus className="h-4 w-4" /> Schedule Workout
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

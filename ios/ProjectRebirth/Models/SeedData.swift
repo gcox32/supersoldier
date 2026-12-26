@@ -5,6 +5,11 @@ enum SeedData {
         ISO8601DateFormatter.standard.string(from: Date().addingTimeInterval(Double(-days) * 86400))
     }
 
+    private static func dayKeyOffset(_ days: Int) -> String {
+        let date = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()
+        return dayKey(for: date)
+    }
+
     static let dataset: AppDataset = AppDataset(
         exercises: [
             Exercise(
@@ -287,6 +292,10 @@ enum SeedData {
             MediaAsset(id: "media-exercise-complete", slotKey: "exercise_complete", title: "Between-Exercise Clip", caption: "Plays fullscreen when you finish the last set of an exercise", sceneQuote: "Exercise complete.", mediaType: "video", url: nil, loop: true, muted: true, updatedAt: nowISO()),
             MediaAsset(id: "media-before", slotKey: "transformation_before", title: "Baseline Reference Still", caption: "Before reference on the Rebirth tab", sceneQuote: "", mediaType: "image", url: nil, loop: false, muted: true, updatedAt: nowISO()),
             MediaAsset(id: "media-after", slotKey: "transformation_after", title: "Goal Reference Still", caption: "Target physique reference on the Rebirth tab", sceneQuote: "", mediaType: "image", url: nil, loop: false, muted: true, updatedAt: nowISO())
+        ],
+        scheduledWorkouts: [
+            ScheduledWorkout(id: "sched-1", scheduledDate: dayKeyOffset(1), templateId: "tpl-legs", title: "Lower Body", notes: "Focus on squat depth.", createdAt: nowISO()),
+            ScheduledWorkout(id: "sched-2", scheduledDate: dayKeyOffset(3), templateId: "tpl-push", title: "Upper Push", notes: nil, createdAt: nowISO())
         ]
     )
 }

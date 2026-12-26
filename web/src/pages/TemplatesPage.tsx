@@ -1,20 +1,74 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  FileJson,
+  Plus,
+  Save,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import {
   MUSCLE_GROUP_LABELS,
+  type Exercise,
   type TemplateExercise,
   type WorkoutTemplate,
 } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
 import { Dropdown, type DropdownOption } from '../components/Dropdown';
+import {
+  parseWorkoutJsonPayload,
+  SAMPLE_WORKOUT_JSON,
+  type ParsedWorkoutDraft,
+} from '../lib/workoutJson';
+
+const DRAFT_SELECTION_KEY = '__unsaved_draft__';
 
 export function TemplatesPage() {
-  const { data, upsertTemplate, deleteTemplate } = useStore();
+  const { data, upsertTemplate, deleteTemplate, bulkAddExercises } = useStore();
   const [selectedId, setSelectedId] = useState<string | null>(data.templates[0]?.id ?? null);
   const [addExerciseId, setAddExerciseId] = useState<string>(data.exercises[0]?.id ?? '');
 
-  const selected = data.templates.find((t) => t.id === selectedId) ?? null;
-  const exerciseMap = Object.fromEntries(data.exercises.map((e) => [e.id, e]));
+  // Unsaved draft created from JSON (only persisted on explicit Save Workout click)
+  const [draft, setDraft] = useState<ParsedWorkoutDraft | null>(null);
+  const [savingDraft, setSavingDraft] = useState(false);
+
+  // JSON import modal state
+  const [showJsonModal, setShowJsonModal] = useState(false);
+  const [jsonInput, setJsonInput] = useState('');
+  const [fileError, setFileError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isViewingDraft = selectedId === DRAFT_SELECTION_KEY && draft !== null;
+  const activeTemplate: WorkoutTemplate | null = isViewingDraft
+    ? draft.template
+    : data.templates.find((t) => t.id === selectedId) ?? null;
+
+  const exerciseMap = useMemo(() => {
+    const entries: Array<[string, Exercise]> = data.exercises.map((e) => [e.id, e]);
+    if (draft) {
+      for (const ex of draft.newExercises) {
+        entries.push([ex.id, ex]);
+      }
+    }
+    return Object.fromEntries(entries) as Record<string, Exercise>;
+  }, [data.exercises, draft]);
+
+  const draftNewExerciseIds = useMemo(
+    () => new Set(draft?.newExercises.map((e) => e.id) ?? []),
+    [draft]
+  );
+
+  const referencedNewExercises = useMemo(() => {
+    if (!draft) return [];
+    const usedIds = new Set(draft.template.exercises.map((te) => te.exerciseId));
+    return draft.newExercises.filter((ex) => usedIds.has(ex.id));
+  }, [draft]);
+
   const exerciseOptions = useMemo<DropdownOption<string>[]>(
     () =>
       data.exercises.map((ex) => ({
@@ -24,6 +78,19 @@ export function TemplatesPage() {
       })),
     [data.exercises]
   );
+
+  const jsonPreview = useMemo(() => {
+    if (!jsonInput.trim()) return null;
+    return parseWorkoutJsonPayload(jsonInput, data.exercises);
+  }, [jsonInput, data.exercises]);
+
+  async function applyTemplateUpdate(updated: WorkoutTemplate) {
+    if (isViewingDraft) {
+      setDraft((prev) => (prev ? { ...prev, template: updated } : null));
+      return;
+    }
+    await upsertTemplate(updated);
+  }
 
   async function createNewBlueprint() {
     const id = `tpl-${Date.now()}`;
@@ -40,48 +107,106 @@ export function TemplatesPage() {
     setSelectedId(id);
   }
 
+  function handleStageFromJson() {
+    if (!jsonPreview || !jsonPreview.ok) return;
+    setDraft(jsonPreview.draft);
+    setSelectedId(DRAFT_SELECTION_KEY);
+    setShowJsonModal(false);
+    setJsonInput('');
+    setFileError(null);
+  }
+
+  async function handleSaveDraft() {
+    if (!draft || savingDraft) return;
+    if (!draft.template.name.trim()) {
+      alert('Workout name cannot be empty.');
+      return;
+    }
+    setSavingDraft(true);
+    try {
+      if (referencedNewExercises.length > 0) {
+        await bulkAddExercises(referencedNewExercises);
+      }
+      const normalizedTemplate: WorkoutTemplate = {
+        ...draft.template,
+        name: draft.template.name.trim(),
+        exercises: draft.template.exercises.map((te, idx) => ({
+          ...te,
+          templateId: draft.template.id,
+          orderIndex: idx,
+        })),
+      };
+      await upsertTemplate(normalizedTemplate);
+      setDraft(null);
+      setSelectedId(normalizedTemplate.id);
+    } finally {
+      setSavingDraft(false);
+    }
+  }
+
+  function handleDiscardDraft() {
+    if (!draft) return;
+    setDraft(null);
+    if (selectedId === DRAFT_SELECTION_KEY) {
+      setSelectedId(data.templates[0]?.id ?? null);
+    }
+  }
+
+  async function handleJsonFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setJsonInput(text);
+      setFileError(null);
+    } catch {
+      setFileError('Could not read the selected file.');
+    }
+  }
+
   async function addExerciseToTemplate() {
-    if (!selected || !addExerciseId) return;
+    if (!activeTemplate || !addExerciseId) return;
     const nextItem: TemplateExercise = {
       id: `te-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      templateId: selected.id,
+      templateId: activeTemplate.id,
       exerciseId: addExerciseId,
-      orderIndex: selected.exercises.length,
+      orderIndex: activeTemplate.exercises.length,
       targetSets: 3,
       targetReps: '8-12',
       restSeconds: 90,
     };
-    await upsertTemplate({
-      ...selected,
-      exercises: [...selected.exercises, nextItem],
+    await applyTemplateUpdate({
+      ...activeTemplate,
+      exercises: [...activeTemplate.exercises, nextItem],
     });
   }
 
   async function updateTemplateExercise(teId: string, patch: Partial<TemplateExercise>) {
-    if (!selected) return;
-    await upsertTemplate({
-      ...selected,
-      exercises: selected.exercises.map((te) => (te.id === teId ? { ...te, ...patch } : te)),
+    if (!activeTemplate) return;
+    await applyTemplateUpdate({
+      ...activeTemplate,
+      exercises: activeTemplate.exercises.map((te) => (te.id === teId ? { ...te, ...patch } : te)),
     });
   }
 
   async function moveExercise(index: number, delta: -1 | 1) {
-    if (!selected) return;
-    const next = [...selected.exercises];
+    if (!activeTemplate) return;
+    const next = [...activeTemplate.exercises];
     const target = index + delta;
     if (target < 0 || target >= next.length) return;
     [next[index], next[target]] = [next[target], next[index]];
-    await upsertTemplate({
-      ...selected,
+    await applyTemplateUpdate({
+      ...activeTemplate,
       exercises: next.map((te, i) => ({ ...te, orderIndex: i })),
     });
   }
 
   async function removeTemplateExercise(teId: string) {
-    if (!selected) return;
-    await upsertTemplate({
-      ...selected,
-      exercises: selected.exercises
+    if (!activeTemplate) return;
+    await applyTemplateUpdate({
+      ...activeTemplate,
+      exercises: activeTemplate.exercises
         .filter((te) => te.id !== teId)
         .map((te, i) => ({ ...te, orderIndex: i })),
     });
@@ -98,17 +223,72 @@ export function TemplatesPage() {
             BUILD ROUTINES ON DESKTOP — INSTANTLY READY ON MOBILE GYM FLOOR
           </p>
         </div>
-        <button
-          onClick={createNewBlueprint}
-          className="flex items-center gap-1.5 rounded-lg bg-[#38BDF8] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer"
-        >
-          <Plus className="h-4 w-4" /> New Workout
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setFileError(null);
+              setShowJsonModal(true);
+            }}
+            className="flex items-center gap-2 rounded-lg border border-[#C5A059]/50 bg-[#3D3118]/60 px-4 py-2 font-[Oswald] text-sm uppercase tracking-wider text-[#E2C07A] hover:bg-[#3D3118] transition cursor-pointer"
+          >
+            <FileJson className="h-4 w-4" /> Import JSON
+          </button>
+          <button
+            type="button"
+            onClick={createNewBlueprint}
+            className="flex items-center gap-1.5 rounded-lg bg-[#38BDF8] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer"
+          >
+            <Plus className="h-4 w-4" /> New Workout
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left list */}
         <div className="space-y-3 lg:col-span-4">
+          {draft && (
+            <div
+              onClick={() => setSelectedId(DRAFT_SELECTION_KEY)}
+              className={`ssr-card relative cursor-pointer rounded-xl p-4 transition not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.75rem+1px)] ${
+                isViewingDraft
+                  ? 'border-[#C5A059] bg-[#3D3118]/35'
+                  : 'border-[#C5A059]/60 bg-[#3D3118]/15 hover:border-[#E2C07A]'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-[#C5A059]/20 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-widest text-[#E2C07A]">
+                      Unsaved Draft
+                    </span>
+                    <p className="font-mono text-[10px] uppercase tracking-widest text-[#C5A059]">
+                      {draft.template.codename || 'JSON IMPORT'}
+                    </p>
+                  </div>
+                  <h3 className="mt-1 font-[Oswald] text-lg uppercase tracking-wide text-[#EDE4CE]">
+                    {draft.template.name || 'Untitled Workout'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDiscardDraft();
+                  }}
+                  title="Discard unsaved draft"
+                  className="rounded p-1 text-[#7A7566] hover:text-[#EF4444] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="mt-1 text-xs text-[#B3AA95]">{draft.template.focus}</p>
+              <p className="mt-2 font-mono text-[11px] text-[#E2C07A]">
+                {draft.template.exercises.length} exercises — click Save Workout to persist
+              </p>
+            </div>
+          )}
+
           {data.templates.map((tpl) => {
             const active = tpl.id === selectedId;
             return (
@@ -129,6 +309,7 @@ export function TemplatesPage() {
                     </h3>
                   </div>
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (confirm(`Delete workout "${tpl.name}"?`)) {
@@ -152,8 +333,44 @@ export function TemplatesPage() {
 
         {/* Right editor */}
         <div className="ssr-card rounded-xl p-5 lg:col-span-8">
-          {selected ? (
+          {activeTemplate ? (
             <div className="space-y-5">
+              {isViewingDraft && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#C5A059]/60 bg-[#3D3118]/35 px-4 py-3">
+                  <div>
+                    <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#E2C07A]">
+                      Unsaved Draft — Not Written Yet
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-[#B3AA95]">
+                      Review or tweak this JSON-created workout, then click Save Workout to write
+                      it.
+                      {referencedNewExercises.length > 0
+                        ? ` (${referencedNewExercises.length} new exercise${referencedNewExercises.length === 1 ? '' : 's'} will also be added to Exercises.)`
+                        : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDiscardDraft}
+                      disabled={savingDraft}
+                      className="rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-1.5 font-mono text-xs text-[#B3AA95] hover:border-[#EF4444]/50 hover:text-[#EF4444] disabled:opacity-50 cursor-pointer"
+                    >
+                      Discard
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveDraft()}
+                      disabled={savingDraft || !activeTemplate.name.trim()}
+                      className="flex items-center gap-1.5 rounded-lg bg-[#38BDF8] px-4 py-1.5 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] disabled:opacity-50 cursor-pointer"
+                    >
+                      <Save className="h-4 w-4" />
+                      {savingDraft ? 'Saving...' : 'Save Workout'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
@@ -161,8 +378,10 @@ export function TemplatesPage() {
                   </label>
                   <input
                     type="text"
-                    value={selected.name}
-                    onChange={(e) => void upsertTemplate({ ...selected, name: e.target.value })}
+                    value={activeTemplate.name}
+                    onChange={(e) =>
+                      void applyTemplateUpdate({ ...activeTemplate, name: e.target.value })
+                    }
                     className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
                   />
                 </div>
@@ -172,27 +391,42 @@ export function TemplatesPage() {
                   </label>
                   <input
                     type="text"
-                    value={selected.codename}
+                    value={activeTemplate.codename}
                     onChange={(e) =>
-                      void upsertTemplate({ ...selected, codename: e.target.value })
+                      void applyTemplateUpdate({ ...activeTemplate, codename: e.target.value })
                     }
                     className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 font-mono text-sm text-[#C5A059]"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
-                  Focus / Description
-                </label>
-                <input
-                  type="text"
-                  value={selected.description}
-                  onChange={(e) =>
-                    void upsertTemplate({ ...selected, description: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
+                    Focus
+                  </label>
+                  <input
+                    type="text"
+                    value={activeTemplate.focus}
+                    onChange={(e) =>
+                      void applyTemplateUpdate({ ...activeTemplate, focus: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
+                    Description
+                  </label>
+                  <input
+                    type="text"
+                    value={activeTemplate.description}
+                    onChange={(e) =>
+                      void applyTemplateUpdate({ ...activeTemplate, description: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
+                  />
+                </div>
               </div>
 
               {/* Add exercise selector */}
@@ -206,6 +440,7 @@ export function TemplatesPage() {
                   className="min-w-[220px] flex-1"
                 />
                 <button
+                  type="button"
                   onClick={addExerciseToTemplate}
                   className="flex items-center gap-1 rounded-lg bg-[#C5A059] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#E2C07A] cursor-pointer"
                 >
@@ -215,8 +450,9 @@ export function TemplatesPage() {
 
               {/* Exercises list */}
               <div className="space-y-2.5">
-                {selected.exercises.map((te, idx) => {
+                {activeTemplate.exercises.map((te, idx) => {
                   const ex = exerciseMap[te.exerciseId];
+                  const isNewExercise = isViewingDraft && draftNewExerciseIds.has(te.exerciseId);
                   return (
                     <div
                       key={te.id}
@@ -225,12 +461,14 @@ export function TemplatesPage() {
                       <div className="flex items-center gap-2 sm:col-span-5">
                         <div className="flex flex-col">
                           <button
+                            type="button"
                             onClick={() => void moveExercise(idx, -1)}
                             className="text-[#7A7566] hover:text-[#EDE4CE] cursor-pointer"
                           >
                             <ArrowUp className="h-3.5 w-3.5" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => void moveExercise(idx, 1)}
                             className="text-[#7A7566] hover:text-[#EDE4CE] cursor-pointer"
                           >
@@ -238,9 +476,16 @@ export function TemplatesPage() {
                           </button>
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-[#EDE4CE]">
-                            {idx + 1}. {ex?.name ?? te.exerciseId}
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate font-medium text-[#EDE4CE]">
+                              {idx + 1}. {ex?.name ?? te.exerciseId}
+                            </p>
+                            {isNewExercise && (
+                              <span className="shrink-0 rounded bg-[#3D3118] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#E2C07A]">
+                                New
+                              </span>
+                            )}
+                          </div>
                           <p className="font-mono text-[10px] uppercase text-[#7A7566]">
                             {ex?.muscleGroup ?? ''}
                           </p>
@@ -252,7 +497,7 @@ export function TemplatesPage() {
                         <input
                           type="number"
                           min={1}
-                          max={12}
+                          max={20}
                           value={te.targetSets}
                           onChange={(e) =>
                             void updateTemplateExercise(te.id, {
@@ -282,11 +527,11 @@ export function TemplatesPage() {
                         <input
                           type="number"
                           step={15}
-                          min={15}
+                          min={0}
                           value={te.restSeconds}
                           onChange={(e) =>
                             void updateTemplateExercise(te.id, {
-                              restSeconds: Number(e.target.value) || 60,
+                              restSeconds: Math.max(0, Number(e.target.value) || 0),
                             })
                           }
                           className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
@@ -295,6 +540,7 @@ export function TemplatesPage() {
 
                       <div className="flex justify-end sm:col-span-1">
                         <button
+                          type="button"
                           onClick={() => void removeTemplateExercise(te.id)}
                           className="rounded p-1.5 text-[#7A7566] hover:text-[#EF4444] cursor-pointer"
                         >
@@ -304,7 +550,7 @@ export function TemplatesPage() {
                     </div>
                   );
                 })}
-                {selected.exercises.length === 0 && (
+                {activeTemplate.exercises.length === 0 && (
                   <p className="py-8 text-center font-mono text-xs text-[#7A7566]">
                     Add exercises above to build this workout.
                   </p>
@@ -318,6 +564,141 @@ export function TemplatesPage() {
           )}
         </div>
       </div>
+
+      {/* Create Workout from JSON Modal */}
+      {showJsonModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="ssr-card w-full max-w-2xl rounded-xl p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-[Oswald] text-xl uppercase tracking-wider text-[#EDE4CE]">
+                  Create Workout from JSON
+                </h2>
+                <p className="mt-0.5 font-mono text-[11px] text-[#7A7566]">
+                  STAGE A WORKOUT FROM A JSON PAYLOAD — NOTHING IS SAVED UNTIL YOU CLICK SAVE
+                  WORKOUT
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowJsonModal(false)}
+                className="text-[#7A7566] hover:text-[#EDE4CE] cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <p className="font-mono text-xs text-[#B3AA95]">
+                Accepts <code className="text-[#67E8F9]">name</code>,{' '}
+                <code className="text-[#67E8F9]">codename</code>,{' '}
+                <code className="text-[#67E8F9]">focus</code>,{' '}
+                <code className="text-[#67E8F9]">description</code>, and{' '}
+                <code className="text-[#67E8F9]">exercises[]</code> (matched by{' '}
+                <code className="text-[#67E8F9]">exerciseId</code> or{' '}
+                <code className="text-[#67E8F9]">name</code>).
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJsonInput(SAMPLE_WORKOUT_JSON);
+                    setFileError(null);
+                  }}
+                  className="flex items-center gap-1 rounded border border-[#2E382E] bg-[#121612] px-2.5 py-1 font-mono text-[11px] text-[#E2C07A] hover:border-[#C5A059]/60 cursor-pointer"
+                >
+                  <Sparkles className="h-3 w-3" /> Load Sample
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-1 rounded border border-[#2E382E] bg-[#121612] px-2.5 py-1 font-mono text-[11px] text-[#B3AA95] hover:border-[#38BDF8]/50 hover:text-[#EDE4CE] cursor-pointer"
+                >
+                  <Upload className="h-3 w-3" /> Upload .json
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={(e) => void handleJsonFileChange(e)}
+                  className="hidden"
+                />
+              </div>
+            </div>
+
+            <textarea
+              rows={11}
+              value={jsonInput}
+              onChange={(e) => {
+                setJsonInput(e.target.value);
+                setFileError(null);
+              }}
+              placeholder={SAMPLE_WORKOUT_JSON}
+              spellCheck={false}
+              className="mt-3 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] p-3 font-mono text-xs text-[#EDE4CE] placeholder:text-[#4F594F] focus:border-[#38BDF8] focus:outline-none"
+            />
+
+            {fileError && (
+              <div className="mt-3 flex items-start gap-2 rounded-lg border border-[#C83232]/60 bg-[#471515]/40 p-3 font-mono text-xs text-[#FCA5A5]">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#EF4444]" />
+                <span>{fileError}</span>
+              </div>
+            )}
+
+            {jsonPreview && !jsonPreview.ok && (
+              <div className="mt-3 rounded-lg border border-[#C83232]/60 bg-[#471515]/40 p-3">
+                <div className="flex items-center gap-2 font-mono text-xs font-semibold text-[#FCA5A5]">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-[#EF4444]" />
+                  <span>Payload validation failed</span>
+                </div>
+                <ul className="mt-1.5 list-disc space-y-1 pl-6 font-mono text-[11px] text-[#FCA5A5]">
+                  {jsonPreview.errors.map((err, i) => (
+                    <li key={i}>{err}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {jsonPreview && jsonPreview.ok && (
+              <div className="mt-3 rounded-lg border border-[#38BDF8]/40 bg-[#0E3A4D]/25 p-3">
+                <div className="flex items-center gap-2 font-mono text-xs font-semibold text-[#67E8F9]">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-[#38BDF8]" />
+                  <span>
+                    Ready to stage: {jsonPreview.draft.template.name} (
+                    {jsonPreview.draft.template.exercises.length} exercise
+                    {jsonPreview.draft.template.exercises.length === 1 ? '' : 's'})
+                  </span>
+                </div>
+                {jsonPreview.draft.newExercises.length > 0 && (
+                  <p className="mt-1 font-mono text-[11px] text-[#E2C07A]">
+                    {jsonPreview.draft.newExercises.length} new exercise
+                    {jsonPreview.draft.newExercises.length === 1 ? '' : 's'} will be created on
+                    save: {jsonPreview.draft.newExercises.map((e) => e.name).join(', ')}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="mt-4 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowJsonModal(false)}
+                className="rounded-lg border border-[#2E382E] px-4 py-2 text-sm text-[#B3AA95] hover:text-[#EDE4CE] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleStageFromJson}
+                disabled={!jsonPreview || !jsonPreview.ok}
+                className="rounded-lg bg-[#38BDF8] px-5 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                Create Workout Draft
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
