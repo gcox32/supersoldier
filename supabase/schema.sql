@@ -1,5 +1,5 @@
 -- ============================================================================
--- PROJECT REBIRTH // SUPERSOLDIER — Supabase Postgres Schema & Storage Setup
+-- PROJECT: REBIRTH // SUPERSOLDIER — Supabase Postgres Schema & Storage Setup
 -- Run this in your Supabase Dashboard -> SQL Editor
 -- ============================================================================
 
@@ -110,8 +110,11 @@ insert into storage.buckets (id, name, public)
 values ('ssr-media', 'ssr-media', true)
 on conflict (id) do nothing;
 
--- Personal single-user open policies (for private personal Supabase project).
--- If you later enable Supabase Auth, tighten these to `auth.uid() is not null`.
+-- Single-user authenticated RLS policies.
+-- Disable public signups in Supabase Dashboard -> Authentication -> Sign In / Providers
+-- and create your single user in Authentication -> Users.
+-- Optional: replace `auth.uid() is not null` with `auth.uid() = 'YOUR-USER-UUID'::uuid`
+-- for database-level single-UUID enforcement.
 alter table public.exercises enable row level security;
 alter table public.workout_templates enable row level security;
 alter table public.template_exercises enable row level security;
@@ -121,27 +124,29 @@ alter table public.body_metrics enable row level security;
 alter table public.media_assets enable row level security;
 alter table public.scheduled_workouts enable row level security;
 
-create policy "personal_all_exercises" on public.exercises for all using (true) with check (true);
-create policy "personal_all_templates" on public.workout_templates for all using (true) with check (true);
-create policy "personal_all_template_exercises" on public.template_exercises for all using (true) with check (true);
-create policy "personal_all_sessions" on public.workout_sessions for all using (true) with check (true);
-create policy "personal_all_sets" on public.workout_sets for all using (true) with check (true);
-create policy "personal_all_body_metrics" on public.body_metrics for all using (true) with check (true);
-create policy "personal_all_media_assets" on public.media_assets for all using (true) with check (true);
-create policy "personal_all_scheduled_workouts" on public.scheduled_workouts for all using (true) with check (true);
+create policy "authenticated_all_exercises" on public.exercises for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_templates" on public.workout_templates for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_template_exercises" on public.template_exercises for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_sessions" on public.workout_sessions for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_sets" on public.workout_sets for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_body_metrics" on public.body_metrics for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_media_assets" on public.media_assets for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_scheduled_workouts" on public.scheduled_workouts for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 
+-- Media bucket stays readable for direct <img>/<video>/AVPlayer URLs,
+-- while uploads, updates, and deletes require an authenticated session.
 create policy "public_read_ssr_media"
   on storage.objects for select
   using (bucket_id = 'ssr-media');
 
-create policy "public_write_ssr_media"
-  on storage.objects for insert
-  with check (bucket_id = 'ssr-media');
+create policy "authenticated_write_ssr_media"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'ssr-media' and auth.uid() is not null);
 
-create policy "public_update_ssr_media"
-  on storage.objects for update
-  using (bucket_id = 'ssr-media');
+create policy "authenticated_update_ssr_media"
+  on storage.objects for update to authenticated
+  using (bucket_id = 'ssr-media' and auth.uid() is not null);
 
-create policy "public_delete_ssr_media"
-  on storage.objects for delete
-  using (bucket_id = 'ssr-media');
+create policy "authenticated_delete_ssr_media"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'ssr-media' and auth.uid() is not null);

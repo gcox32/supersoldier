@@ -1,5 +1,103 @@
 import Foundation
+import Security
 import SwiftUI
+
+private enum KeychainStore {
+    private static let service = "com.personal.ProjectRebirth.supabase"
+
+    static func save(_ value: String, account: String) {
+        guard let data = value.data(using: .utf8) else { return }
+        delete(account: account)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        SecItemAdd(query as CFDictionary, nil)
+    }
+
+    static func read(account: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess, let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func delete(account: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+}
+
+private struct SupabaseAuthResponse: Decodable {
+    let accessToken: String
+    let refreshToken: String
+    let expiresIn: Int?
+    let expiresAt: Double?
+    let user: SupabaseAuthUser?
+
+    enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case refreshToken = "refresh_token"
+        case expiresIn = "expires_in"
+        case expiresAt = "expires_at"
+        case user
+    }
+}
+
+private struct SupabaseAuthUser: Decodable {
+    let id: String
+    let email: String?
+}
+
+private struct SupabaseErrorResponse: Decodable {
+    let errorDescription: String?
+    let msg: String?
+    let message: String?
+
+    enum CodingKeys: String, CodingKey {
+        case errorDescription = "error_description"
+        case msg
+        case message
+    }
+
+    var displayMessage: String? {
+        errorDescription ?? msg ?? message
+    }
+}
+
+private enum SSRAuthError: LocalizedError {
+    case notConfigured
+    case notSignedIn
+    case sessionExpired
+    case serverMessage(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notConfigured:
+            return "Enter your Supabase Project URL and Anon Key first."
+        case .notSignedIn:
+            return "Sign in to your Project: Rebirth account to sync."
+        case .sessionExpired:
+            return "Session expired. Please sign in again in Media & Sync."
+        case .serverMessage(let msg):
+            return msg
+        }
+    }
+}
 
 @MainActor
 final class SSRStore: ObservableObject {
@@ -14,9 +112,29 @@ final class SSRStore: ObservableObject {
         didSet { UserDefaults.standard.set(supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "ssr_supabase_anon_key") }
     }
 
+    // Supabase Auth session state
+    @Published var authEmail: String {
+        didSet { UserDefaults.standard.set(authEmail.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "ssr_supabase_email") }
+    }
+    @Published var isSignedIn: Bool = false
+    @Published var isAuthenticating: Bool = false
+    @Published var authError: String?
+
+    private var accessToken: String?
+    private var refreshToken: String?
+    private var tokenExpiresAt: Date?
+
+    private let accessTokenKey = "access_token"
+    private let refreshTokenKey = "refresh_token"
+    private let expiresAtKey = "ssr_supabase_expires_at"
+
     var isSupabaseConfigured: Bool {
         !supabaseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         !supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var canSync: Bool {
+        isSupabaseConfigured && isSignedIn
     }
 
     private let cacheURL: URL = {
@@ -27,6 +145,16 @@ final class SSRStore: ObservableObject {
     init() {
         self.supabaseUrl = UserDefaults.standard.string(forKey: "ssr_supabase_url") ?? ""
         self.supabaseAnonKey = UserDefaults.standard.string(forKey: "ssr_supabase_anon_key") ?? ""
+        self.authEmail = UserDefaults.standard.string(forKey: "ssr_supabase_email") ?? ""
+
+        self.accessToken = KeychainStore.read(account: accessTokenKey)
+        self.refreshToken = KeychainStore.read(account: refreshTokenKey)
+        let savedExpiry = UserDefaults.standard.double(forKey: expiresAtKey)
+        if savedExpiry > 0 {
+            self.tokenExpiresAt = Date(timeIntervalSince1970: savedExpiry)
+        }
+        self.isSignedIn = (self.accessToken != nil || self.refreshToken != nil)
+
         if let raw = try? Data(contentsOf: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("project_rebirth_dataset.json")),
            var decoded = try? JSONDecoder().decode(AppDataset.self, from: raw) {
             let mediaBySlot = Dictionary(uniqueKeysWithValues: decoded.mediaAssets.map { ($0.slotKey, $0) })
@@ -47,6 +175,140 @@ final class SSRStore: ObservableObject {
         data.mediaAssets.first { $0.slotKey == slot.rawValue }
     }
 
+    // MARK: - Supabase Auth (Email + Password via GoTrue REST API)
+
+    func signIn(email: String, password: String) async {
+        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isSupabaseConfigured else {
+            authError = SSRAuthError.notConfigured.localizedDescription
+            return
+        }
+        guard !trimmedEmail.isEmpty, !password.isEmpty else {
+            authError = "Enter your email and password."
+            return
+        }
+
+        isAuthenticating = true
+        authError = nil
+        lastSyncError = nil
+        defer { isAuthenticating = false }
+
+        do {
+            let base = supabaseBaseUrl()
+            guard let url = URL(string: "\(base)/auth/v1/token?grant_type=password") else {
+                throw URLError(.badURL)
+            }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue(supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines), forHTTPHeaderField: "apikey")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: [
+                "email": trimmedEmail,
+                "password": password,
+            ])
+
+            let (raw, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse else {
+                throw URLError(.badServerResponse)
+            }
+
+            if !(200...299).contains(http.statusCode) {
+                let errBody = try? JSONDecoder().decode(SupabaseErrorResponse.self, from: raw)
+                throw SSRAuthError.serverMessage(errBody?.displayMessage ?? "Sign-in failed (HTTP \(http.statusCode)).")
+            }
+
+            let auth = try JSONDecoder().decode(SupabaseAuthResponse.self, from: raw)
+            persistSession(auth, fallbackEmail: trimmedEmail)
+            await refreshFromSupabase()
+        } catch {
+            authError = error.localizedDescription
+        }
+    }
+
+    func signOut() async {
+        if let token = accessToken, isSupabaseConfigured,
+           let url = URL(string: "\(supabaseBaseUrl())/auth/v1/logout") {
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue(supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines), forHTTPHeaderField: "apikey")
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            _ = try? await URLSession.shared.data(for: req)
+        }
+        clearSession()
+    }
+
+    private func persistSession(_ auth: SupabaseAuthResponse, fallbackEmail: String? = nil) {
+        self.accessToken = auth.accessToken
+        self.refreshToken = auth.refreshToken
+        let expiry: Date
+        if let expiresAt = auth.expiresAt {
+            expiry = Date(timeIntervalSince1970: expiresAt)
+        } else {
+            expiry = Date().addingTimeInterval(TimeInterval(auth.expiresIn ?? 3600))
+        }
+        self.tokenExpiresAt = expiry
+
+        KeychainStore.save(auth.accessToken, account: accessTokenKey)
+        KeychainStore.save(auth.refreshToken, account: refreshTokenKey)
+        UserDefaults.standard.set(expiry.timeIntervalSince1970, forKey: expiresAtKey)
+
+        if let email = auth.user?.email, !email.isEmpty {
+            self.authEmail = email
+        } else if let fallbackEmail, !fallbackEmail.isEmpty {
+            self.authEmail = fallbackEmail
+        }
+        self.isSignedIn = true
+        self.authError = nil
+    }
+
+    private func clearSession() {
+        self.accessToken = nil
+        self.refreshToken = nil
+        self.tokenExpiresAt = nil
+        self.isSignedIn = false
+        KeychainStore.delete(account: accessTokenKey)
+        KeychainStore.delete(account: refreshTokenKey)
+        UserDefaults.standard.removeObject(forKey: expiresAtKey)
+    }
+
+    private func validAccessToken(forceRefresh: Bool = false) async throws -> String {
+        guard isSupabaseConfigured else { throw SSRAuthError.notConfigured }
+
+        if !forceRefresh,
+           let token = accessToken,
+           let expiry = tokenExpiresAt,
+           expiry.timeIntervalSinceNow > 60 {
+            return token
+        }
+
+        guard let currentRefresh = refreshToken else {
+            clearSession()
+            throw SSRAuthError.notSignedIn
+        }
+
+        guard let url = URL(string: "\(supabaseBaseUrl())/auth/v1/token?grant_type=refresh_token") else {
+            throw URLError(.badURL)
+        }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue(supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines), forHTTPHeaderField: "apikey")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: [
+            "refresh_token": currentRefresh,
+        ])
+
+        let (raw, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            clearSession()
+            throw SSRAuthError.sessionExpired
+        }
+
+        let auth = try JSONDecoder().decode(SupabaseAuthResponse.self, from: raw)
+        persistSession(auth)
+        return auth.accessToken
+    }
+
     // MARK: - Local Media Attachment (for attaching clips/stills straight from iPhone Photos)
 
     func saveLocalMediaData(_ rawData: Data, fileExtension: String, forSlot slot: SceneSlotKey, isVideo: Bool) async {
@@ -57,7 +319,7 @@ final class SSRStore: ObservableObject {
         try? rawData.write(to: localFile, options: .atomic)
 
         var resolvedUrl = localFile.absoluteString
-        if isSupabaseConfigured, let remoteUrl = try? await uploadToStorage(data: rawData, path: "scenes/\(slot.rawValue)/\(Int(Date().timeIntervalSince1970)).\(fileExtension)", contentType: isVideo ? "video/mp4" : "image/jpeg") {
+        if canSync, let remoteUrl = try? await uploadToStorage(data: rawData, path: "scenes/\(slot.rawValue)/\(Int(Date().timeIntervalSince1970)).\(fileExtension)", contentType: isVideo ? "video/mp4" : "image/jpeg") {
             resolvedUrl = remoteUrl
         }
 
@@ -66,7 +328,7 @@ final class SSRStore: ObservableObject {
             data.mediaAssets[idx].mediaType = isVideo ? "video" : "image"
             data.mediaAssets[idx].updatedAt = nowISO()
             saveLocalCache()
-            if isSupabaseConfigured {
+            if canSync {
                 let updated = data.mediaAssets[idx]
                 try? await upsertRow(table: "media_assets", body: updated)
             }
@@ -79,7 +341,7 @@ final class SSRStore: ObservableObject {
         data.sessions.insert(session, at: 0)
         saveLocalCache()
 
-        guard isSupabaseConfigured else { return }
+        guard canSync else { return }
         let row = WorkoutSessionRow(
             id: session.id,
             templateId: session.templateId,
@@ -97,7 +359,7 @@ final class SSRStore: ObservableObject {
     func addBodyMetric(_ log: BodyMetricLog, photoData: Data? = nil) async {
         var entry = log
         if let photoData {
-            if isSupabaseConfigured, let url = try? await uploadToStorage(data: photoData, path: "progress_photos/\(entry.id).jpg", contentType: "image/jpeg") {
+            if canSync, let url = try? await uploadToStorage(data: photoData, path: "progress_photos/\(entry.id).jpg", contentType: "image/jpeg") {
                 entry.photoUrl = url
             } else {
                 let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -113,7 +375,7 @@ final class SSRStore: ObservableObject {
         data.bodyMetrics.sort { $0.parsedDate < $1.parsedDate }
         saveLocalCache()
 
-        if isSupabaseConfigured {
+        if canSync {
             try? await upsertRow(table: "body_metrics", body: entry)
         }
     }
@@ -127,7 +389,7 @@ final class SSRStore: ObservableObject {
         data.scheduledWorkouts.sort { $0.scheduledDate < $1.scheduledDate }
         saveLocalCache()
 
-        if isSupabaseConfigured {
+        if canSync {
             try? await upsertRow(table: "scheduled_workouts", body: item)
         }
     }
@@ -136,7 +398,7 @@ final class SSRStore: ObservableObject {
         data.scheduledWorkouts.removeAll { $0.id == id }
         saveLocalCache()
 
-        if isSupabaseConfigured {
+        if canSync {
             try? await deleteRow(table: "scheduled_workouts", id: id)
         }
     }
@@ -145,11 +407,18 @@ final class SSRStore: ObservableObject {
 
     func refreshFromSupabase() async {
         guard isSupabaseConfigured else { return }
+        guard isSignedIn else {
+            lastSyncError = SSRAuthError.notSignedIn.localizedDescription
+            return
+        }
         isSyncing = true
         lastSyncError = nil
         defer { isSyncing = false }
 
         do {
+            // Ensure we have a valid (or refreshed) access token before fanning out requests
+            _ = try await validAccessToken()
+
             async let exTask: [Exercise] = fetchTable("exercises?select=*&order=name.asc")
             async let tplTask: [WorkoutTemplateRow] = fetchTable("workout_templates?select=*&order=created_at.asc")
             async let teTask: [TemplateExercise] = fetchTable("template_exercises?select=*&order=order_index.asc")
@@ -208,21 +477,50 @@ final class SSRStore: ObservableObject {
         }
     }
 
+    private func supabaseBaseUrl() -> String {
+        supabaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: " /"))
+    }
+
     private func baseRESTUrl() -> String {
-        let trimmed = supabaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: " /"))
-        return "\(trimmed)/rest/v1"
+        "\(supabaseBaseUrl())/rest/v1"
+    }
+
+    private func performAuthorizedRequest(_ makeRequest: (String) -> URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let token = try await validAccessToken()
+        let req = makeRequest(token)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        if http.statusCode == 401 {
+            let refreshedToken = try await validAccessToken(forceRefresh: true)
+            let retryReq = makeRequest(refreshedToken)
+            let (retryData, retryResp) = try await URLSession.shared.data(for: retryReq)
+            guard let retryHttp = retryResp as? HTTPURLResponse else {
+                throw URLError(.badServerResponse)
+            }
+            if retryHttp.statusCode == 401 {
+                clearSession()
+                throw SSRAuthError.sessionExpired
+            }
+            return (retryData, retryHttp)
+        }
+        return (data, http)
     }
 
     private func fetchTable<T: Decodable>(_ pathAndQuery: String) async throws -> [T] {
         guard let url = URL(string: "\(baseRESTUrl())/\(pathAndQuery)") else {
             throw URLError(.badURL)
         }
-        var req = URLRequest(url: url)
-        req.setValue(supabaseAnonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(supabaseAnonKey)", forHTTPHeaderField: "Authorization")
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (raw, resp) = try await URLSession.shared.data(for: req)
-        guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+        let anonKey = supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let (raw, http) = try await performAuthorizedRequest { token in
+            var req = URLRequest(url: url)
+            req.setValue(anonKey, forHTTPHeaderField: "apikey")
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            return req
+        }
+        guard (200...299).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
         return try JSONDecoder().decode([T].self, from: raw)
@@ -234,40 +532,50 @@ final class SSRStore: ObservableObject {
 
     private func upsertRows<T: Encodable>(table: String, body: [T]) async throws {
         guard let url = URL(string: "\(baseRESTUrl())/\(table)") else { return }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue(supabaseAnonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(supabaseAnonKey)", forHTTPHeaderField: "Authorization")
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("resolution=merge-duplicates", forHTTPHeaderField: "Prefer")
-        req.httpBody = try JSONEncoder().encode(body)
-        _ = try await URLSession.shared.data(for: req)
+        let payload = try JSONEncoder().encode(body)
+        let anonKey = supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        _ = try await performAuthorizedRequest { token in
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue(anonKey, forHTTPHeaderField: "apikey")
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.setValue("resolution=merge-duplicates", forHTTPHeaderField: "Prefer")
+            req.httpBody = payload
+            return req
+        }
     }
 
     private func deleteRow(table: String, id: String) async throws {
         guard let encodedId = id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
               let url = URL(string: "\(baseRESTUrl())/\(table)?id=eq.\(encodedId)") else { return }
-        var req = URLRequest(url: url)
-        req.httpMethod = "DELETE"
-        req.setValue(supabaseAnonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(supabaseAnonKey)", forHTTPHeaderField: "Authorization")
-        _ = try await URLSession.shared.data(for: req)
+        let anonKey = supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        _ = try await performAuthorizedRequest { token in
+            var req = URLRequest(url: url)
+            req.httpMethod = "DELETE"
+            req.setValue(anonKey, forHTTPHeaderField: "apikey")
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            return req
+        }
     }
 
     private func uploadToStorage(data: Data, path: String, contentType: String) async throws -> String {
-        let base = supabaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: " /"))
+        let base = supabaseBaseUrl()
         guard let url = URL(string: "\(base)/storage/v1/object/ssr-media/\(path)") else {
             throw URLError(.badURL)
         }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue(supabaseAnonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(supabaseAnonKey)", forHTTPHeaderField: "Authorization")
-        req.setValue(contentType, forHTTPHeaderField: "Content-Type")
-        req.setValue("true", forHTTPHeaderField: "x-upsert")
-        req.httpBody = data
-        let (_, resp) = try await URLSession.shared.data(for: req)
-        guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+        let anonKey = supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let (_, http) = try await performAuthorizedRequest { token in
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue(anonKey, forHTTPHeaderField: "apikey")
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue(contentType, forHTTPHeaderField: "Content-Type")
+            req.setValue("true", forHTTPHeaderField: "x-upsert")
+            req.httpBody = data
+            return req
+        }
+        guard (200...299).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
         return "\(base)/storage/v1/object/public/ssr-media/\(path)"

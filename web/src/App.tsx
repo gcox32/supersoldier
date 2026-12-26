@@ -11,9 +11,12 @@ import {
   History,
   LayoutDashboard,
   ListChecks,
+  LogOut,
   RefreshCw,
 } from 'lucide-react';
 import { SSRShieldCrest } from './components/SSRLogo';
+import { LoginScreen } from './components/LoginScreen';
+import { AuthProvider, useAuth } from './lib/auth';
 import { StoreProvider, useStore } from './lib/store';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExercisesPage } from './pages/ExercisesPage';
@@ -36,6 +39,7 @@ const NAV_ITEMS = [
 function Shell() {
   const [tab, setTab] = useState<string>('dashboard');
   const { data, syncMode, statusMessage, refresh, seedSupabase, resetLocalDemo } = useStore();
+  const { user, signOut } = useAuth();
 
   function exportJson() {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -135,6 +139,21 @@ function Shell() {
           >
             <Download className="h-3.5 w-3.5" /> Export Backup JSON
           </button>
+
+          {user && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2">
+              <span className="truncate font-mono text-[10px] text-[#B3AA95]" title={user.email ?? ''}>
+                {user.email}
+              </span>
+              <button
+                onClick={() => void signOut()}
+                title="Sign out"
+                className="flex shrink-0 items-center gap-1 rounded border border-[#2E382E] px-2 py-1 font-mono text-[10px] text-[#B3AA95] transition hover:border-[#C83232]/60 hover:text-[#FCA5A5] cursor-pointer"
+              >
+                <LogOut className="h-3 w-3" /> Sign Out
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -161,10 +180,35 @@ function Shell() {
   );
 }
 
-export default function App() {
+function AuthGate() {
+  const { authRequired, loading, user } = useAuth();
+
+  if (authRequired && loading) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4">
+        <SSRShieldCrest className="h-12 w-12 animate-pulse" />
+        <p className="font-mono text-xs uppercase tracking-widest text-[#B3AA95]">
+          Verifying clearance...
+        </p>
+      </div>
+    );
+  }
+
+  if (authRequired && !user) {
+    return <LoginScreen />;
+  }
+
   return (
     <StoreProvider>
       <Shell />
     </StoreProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AuthGate />
+    </AuthProvider>
   );
 }

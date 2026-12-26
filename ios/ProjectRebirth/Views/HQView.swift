@@ -99,14 +99,19 @@ struct HQView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(store.isSupabaseConfigured ? SSRTheme.success : SSRTheme.brass)
-                            .frame(width: 7, height: 7)
-                        Text(store.isSupabaseConfigured ? "LIVE" : "LOCAL")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(SSRTheme.textSecondary)
+                    Button {
+                        showSettings = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(store.canSync ? SSRTheme.success : SSRTheme.brass)
+                                .frame(width: 7, height: 7)
+                            Text(store.canSync ? "LIVE" : (store.isSupabaseConfigured ? "SIGN IN" : "LOCAL"))
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundStyle(SSRTheme.textSecondary)
+                        }
                     }
+                    .buttonStyle(.plain)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

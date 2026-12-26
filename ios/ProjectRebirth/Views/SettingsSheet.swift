@@ -9,6 +9,8 @@ struct SettingsSheet: View {
     @State private var activeSlot: SceneSlotKey? = nil
     @State private var pickerItem: PhotosPickerItem? = nil
     @State private var previewAsset: MediaAsset? = nil
+    @State private var emailInput: String = ""
+    @State private var passwordInput: String = ""
 
     var body: some View {
         NavigationStack {
@@ -22,6 +24,61 @@ struct SettingsSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
 
+                    if store.isSignedIn {
+                        HStack {
+                            Label(
+                                store.authEmail.isEmpty ? "Signed In" : store.authEmail,
+                                systemImage: "checkmark.shield.fill"
+                            )
+                            .font(.subheadline)
+                            .foregroundStyle(SSRTheme.success)
+                            Spacer()
+                            Button("Sign Out", role: .destructive) {
+                                Task { await store.signOut() }
+                            }
+                            .font(.caption.weight(.semibold))
+                        }
+                    } else {
+                        TextField("Account Email", text: $emailInput)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.emailAddress)
+                            .textContentType(.emailAddress)
+                        SecureField("Account Password", text: $passwordInput)
+                            .textContentType(.password)
+
+                        Button {
+                            let password = passwordInput
+                            Task {
+                                await store.signIn(email: emailInput, password: password)
+                                if store.isSignedIn {
+                                    passwordInput = ""
+                                }
+                            }
+                        } label: {
+                            HStack {
+                                Label(
+                                    store.isAuthenticating ? "Signing In..." : "Sign In to Sync",
+                                    systemImage: "lock.open.fill"
+                                )
+                                Spacer()
+                                if store.isAuthenticating { ProgressView() }
+                            }
+                        }
+                        .disabled(
+                            !store.isSupabaseConfigured ||
+                            emailInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                            passwordInput.isEmpty ||
+                            store.isAuthenticating
+                        )
+                    }
+
+                    if let authErr = store.authError {
+                        Text(authErr)
+                            .font(.caption)
+                            .foregroundStyle(SSRTheme.crimsonBright)
+                    }
+
                     Button {
                         Task { await store.refreshFromSupabase() }
                     } label: {
@@ -31,7 +88,7 @@ struct SettingsSheet: View {
                             if store.isSyncing { ProgressView() }
                         }
                     }
-                    .disabled(!store.isSupabaseConfigured || store.isSyncing)
+                    .disabled(!store.canSync || store.isSyncing)
 
                     if let err = store.lastSyncError {
                         Text(err)
@@ -41,7 +98,7 @@ struct SettingsSheet: View {
                 } header: {
                     Text("Supabase Sync (Desktop ↔ iPhone)")
                 } footer: {
-                    Text("Paste your Supabase Project URL and Anon Key to sync workouts, exercises, PRs, and clips with the desktop app.")
+                    Text("Paste your Supabase Project URL and Anon Key, then sign in with your Project: Rebirth account to sync workouts, exercises, PRs, and clips.")
                 }
 
                 Section {
@@ -103,6 +160,11 @@ struct SettingsSheet: View {
                     Text("Media Clips & Stills (iPhone Photos)")
                 } footer: {
                     Text("Pick any photo or video clip directly from your iPhone Photos Library—no desktop required.")
+                }
+            }
+            .onAppear {
+                if emailInput.isEmpty && !store.authEmail.isEmpty {
+                    emailInput = store.authEmail
                 }
             }
             .onChange(of: pickerItem) { _, item in

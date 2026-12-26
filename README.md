@@ -24,15 +24,19 @@ In Xcode, select the **ProjectRebirth** target → **Signing & Capabilities** �
 
 ---
 
-## Connecting Supabase (Desktop ↔ iPhone Sync + Movie Clip Storage)
+## Connecting Supabase (Desktop ↔ iPhone Sync + Single-User Auth)
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. Open the **SQL Editor** in Supabase and run [`supabase/schema.sql`](./supabase/schema.sql). This creates all tables and the public `ssr-media` storage bucket.
-3. Add your **Project URL** and **Anon Key** from *Project Settings → API*:
+2. Open the **SQL Editor** in Supabase and run [`supabase/schema.sql`](./supabase/schema.sql) (or, if upgrading an existing database, run [`supabase/migrations/001_enable_single_user_auth.sql`](./supabase/migrations/001_enable_single_user_auth.sql)). This creates all tables, authenticated-only RLS policies, and the `ssr-media` storage bucket.
+3. Configure single-user authentication in the Supabase Dashboard:
+   - Go to **Authentication → Sign In / Providers** and turn **off** *Allow new users to sign up*.
+   - Go to **Authentication → Users → Add user → Create new user** and create your single email & password account (mark **Auto Confirm User**).
+4. Add your **Project URL** and **Anon Key** from *Project Settings → API*:
    - **Desktop (`web/.env.local`)**:
      ```env
      VITE_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
      VITE_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_KEY
+     VITE_ALLOWED_EMAIL=you@example.com
      ```
-   - **iPhone**: Tap the film icon in the top-right of the **HQ** tab and paste your Supabase URL & Anon Key directly in **SSR Vault & Sync**.
-4. In the Desktop app (`npm run web`), click **Seed DB** in the bottom-left sidebar to populate the starter exercises, Camp Lehigh blueprints, and Media Vault slots.
+   - **iPhone**: Tap the film icon in the top-right of the **Home** tab, paste your Supabase URL & Anon Key, and sign in with your account email & password.
+5. Sign in to the Desktop app (`npm run web`) and click **Seed DB** in the bottom-left sidebar to populate the starter exercises, Camp Lehigh blueprints, and Media Vault slots.
