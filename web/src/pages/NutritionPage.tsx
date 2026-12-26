@@ -29,6 +29,7 @@ import {
   computeMealMacros,
   getServingOptionsForFood,
   isDateTrainingDay,
+  resolveTargetsForDate,
   searchFoodsAndMeals,
   shiftDateKey,
   sumDailyMacros,
@@ -136,16 +137,26 @@ export function NutritionPage() {
     [selectedDate, data.scheduledWorkouts, data.sessions]
   );
 
-  const computedTargets = useMemo(
-    () =>
-      calculateNutritionTargets({
-        profile: data.nutritionProfile,
-        biometricSummary,
-        sex: data.biometricTargets.sex,
-        isTrainingDay: trainingDay,
-      }),
-    [data.nutritionProfile, biometricSummary, data.biometricTargets.sex, trainingDay]
-  );
+  const { targets: computedTargets, isSnapshot: isHistoricalSnapshot } = useMemo(() => {
+    const live = calculateNutritionTargets({
+      profile: data.nutritionProfile,
+      biometricSummary,
+      sex: data.biometricTargets.sex,
+      isTrainingDay: trainingDay,
+    });
+    return resolveTargetsForDate({
+      dateKey: selectedDate,
+      snapshots: data.dailyNutritionTargets,
+      liveTargets: live,
+    });
+  }, [
+    data.nutritionProfile,
+    data.dailyNutritionTargets,
+    biometricSummary,
+    data.biometricTargets.sex,
+    trainingDay,
+    selectedDate,
+  ]);
 
   const dayEntries = useMemo(
     () => data.foodLog.filter((e) => e.loggedDate === selectedDate),
@@ -599,6 +610,11 @@ export function NutritionPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {isHistoricalSnapshot && (
+                <span className="rounded border border-[#C5A059]/40 bg-[#3D3118]/30 px-2.5 py-1 font-mono text-[10px] uppercase text-[#E2C07A]">
+                  Historical Snapshot ({computedTargets.weightLbsUsed} lb)
+                </span>
+              )}
               {trainingDay && (
                 <span className="flex items-center gap-1 rounded border border-[#38BDF8]/40 bg-[#0E3A4D]/50 px-2.5 py-1 font-mono text-[10px] uppercase text-[#67E8F9]">
                   <Zap className="h-3 w-3" /> Training Day

@@ -51,13 +51,22 @@ struct NutritionView: View {
         )
     }
 
-    private var computedTargets: ComputedNutritionTargets {
-        NutritionEngine.calculateTargets(
+    private var resolvedTargetsInfo: (targets: ComputedNutritionTargets, isSnapshot: Bool) {
+        let live = NutritionEngine.calculateTargets(
             profile: store.data.nutritionProfile,
             biometricSummary: biometricSummary,
             sex: store.data.biometricTargets.sex,
             isTrainingDay: trainingDay
         )
+        return NutritionEngine.resolveTargets(
+            for: dateKey,
+            snapshots: store.data.dailyNutritionTargets,
+            liveTargets: live
+        )
+    }
+
+    private var computedTargets: ComputedNutritionTargets {
+        resolvedTargetsInfo.targets
     }
 
     private var dayEntries: [FoodLogEntry] {
@@ -185,7 +194,11 @@ struct NutritionView: View {
                 Text(isToday ? "TODAY · \(dateKey)" : dateKey)
                     .font(.system(size: 12, weight: .bold, design: .monospaced))
                     .foregroundStyle(SSRTheme.textPrimary)
-                if trainingDay {
+                if resolvedTargetsInfo.isSnapshot {
+                    Text("SNAPSHOT (\(String(format: "%.1f", computedTargets.weightLbsUsed)) LB)")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.brassBright)
+                } else if trainingDay {
                     Text("TRAINING DAY\(computedTargets.trainingDayDeltaKcal > 0 ? " +\(computedTargets.trainingDayDeltaKcal) KCAL" : "")")
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
                         .foregroundStyle(SSRTheme.vitaRayBright)

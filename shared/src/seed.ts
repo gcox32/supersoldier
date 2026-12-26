@@ -517,6 +517,7 @@ export const SEED_DATASET: AppDataset = {
   foods: SEED_FOODS,
   meals: SEED_MEALS,
   foodLog: [],
+  dailyNutritionTargets: [],
   mediaAssets: [
     {
       id: 'media-hero',

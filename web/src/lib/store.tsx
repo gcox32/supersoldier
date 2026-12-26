@@ -1,8 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   backfillReadingsFromBodyMetrics,
+  calculateNutritionTargets,
+  computeBiometricSummary,
   DEFAULT_BIOMETRIC_TARGETS,
   DEFAULT_NUTRITION_PROFILE,
+  isDateTrainingDay,
   SEED_DATASET,
   SEED_FOODS,
   SEED_MEALS,
@@ -11,6 +14,7 @@ import {
   type BiometricTargets,
   type BodyMetricLog,
   type CompositeMeal,
+  type DailyNutritionTarget,
   type Exercise,
   type FoodItem,
   type FoodLogEntry,
@@ -90,6 +94,7 @@ function loadLocalDataset(): AppDataset {
       foods: parsed.foods && parsed.foods.length > 0 ? parsed.foods : SEED_FOODS,
       meals: parsed.meals ?? SEED_MEALS,
       foodLog: parsed.foodLog ?? [],
+      dailyNutritionTargets: parsed.dailyNutritionTargets ?? [],
     };
   } catch {
     return SEED_DATASET;
@@ -138,6 +143,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         mealRes,
         miRes,
         logRes,
+        dtRes,
       ] = await Promise.all([
         supabase.from('exercises').select('*').order('name'),
         supabase.from('workout_templates').select('*').order('created_at'),
@@ -155,6 +161,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         supabase.from('meals').select('*').order('name'),
         supabase.from('meal_ingredients').select('*'),
         supabase.from('food_log_entries').select('*').order('logged_at', { ascending: true }),
+        supabase.from('daily_nutrition_targets').select('*').order('target_date', { ascending: false }),
       ]);
 
       const exercises: Exercise[] = (exRes.data ?? []).map((r) => ({
@@ -413,6 +420,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             notes: r.notes,
           }));
 
+      const dbDailyTargets: DailyNutritionTarget[] | null = dtRes.error
+        ? null
+        : (dtRes.data ?? []).map((r) => ({
+            targetDate: r.target_date,
+            weightLbsUsed: Number(r.weight_lbs_used),
+            bmr: Number(r.bmr),
+            tdee: Number(r.tdee),
+            targetKcal: Number(r.target_kcal),
+            targetProteinG: Number(r.target_protein_g),
+            targetCarbsG: Number(r.target_carbs_g),
+            targetFatG: Number(r.target_fat_g),
+            goalMode: r.goal_mode ?? 'lean_bulk',
+            isTrainingDay: Boolean(r.is_training_day),
+            updatedAt: r.updated_at ?? new Date().toISOString(),
+          }));
+
       setData((prev) => ({
         exercises,
         templates,
@@ -424,6 +447,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         foods: dbFoods && dbFoods.length > 0 ? dbFoods : prev.foods.length > 0 ? prev.foods : SEED_FOODS,
         meals: dbMeals && dbMeals.length > 0 ? dbMeals : prev.meals.length > 0 ? prev.meals : SEED_MEALS,
         foodLog: dbFoodLog ?? prev.foodLog,
+        dailyNutritionTargets: dbDailyTargets ?? prev.dailyNutritionTargets,
         mediaAssets,
         scheduledWorkouts: scheduledWorkouts ?? prev.scheduledWorkouts,
       }));
@@ -1103,10 +1127,46 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const nowIso = new Date().toISOString();
       const usedFoodIds = new Set(entries.map((e) => e.foodId).filter(Boolean) as string[]);
       const usedMealIds = new Set(entries.map((e) => e.mealId).filter(Boolean) as string[]);
+      const loggedDates = Array.from(new Set(entries.map((e) => e.loggedDate)));
+
+      // Snapshot daily nutrition target for each logged date so historical targets stay accurate
+      const bio = computeBiometricSummary(
+        data.biometricReadings,
+        data.biometricTargets,
+        data.sessions,
+        data.exercises
+      );
+      const snapshots: DailyNutritionTarget[] = loggedDates.map((dateKey) => {
+        const isTrain = isDateTrainingDay(dateKey, data.scheduledWorkouts, data.sessions);
+        const t = calculateNutritionTargets({
+          profile: data.nutritionProfile,
+          biometricSummary: bio,
+          sex: data.biometricTargets.sex,
+          isTrainingDay: isTrain,
+        });
+        return {
+          targetDate: dateKey,
+          weightLbsUsed: t.weightLbsUsed,
+          bmr: t.bmr,
+          tdee: t.tdee,
+          targetKcal: t.targetKcal,
+          targetProteinG: t.targetProteinG,
+          targetCarbsG: t.targetCarbsG,
+          targetFatG: t.targetFatG,
+          goalMode: data.nutritionProfile.goalMode,
+          isTrainingDay: isTrain,
+          updatedAt: nowIso,
+        };
+      });
+      const snapDates = new Set(snapshots.map((s) => s.targetDate));
 
       setData((prev) => ({
         ...prev,
         foodLog: [...prev.foodLog, ...entries],
+        dailyNutritionTargets: [
+          ...prev.dailyNutritionTargets.filter((s) => !snapDates.has(s.targetDate)),
+          ...snapshots,
+        ],
         foods: prev.foods.map((f) =>
           usedFoodIds.has(f.id) ? { ...f, useCount: f.useCount + 1, lastUsedAt: nowIso } : f
         ),
@@ -1137,6 +1197,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             notes: e.notes ?? null,
           }))
         );
+        await supabase.from('daily_nutrition_targets').upsert(
+          snapshots.map((s) => ({
+            target_date: s.targetDate,
+            weight_lbs_used: s.weightLbsUsed,
+            bmr: s.bmr,
+            tdee: s.tdee,
+            target_kcal: s.targetKcal,
+            target_protein_g: s.targetProteinG,
+            target_carbs_g: s.targetCarbsG,
+            target_fat_g: s.targetFatG,
+            goal_mode: s.goalMode,
+            is_training_day: s.isTrainingDay,
+            updated_at: s.updatedAt,
+          }))
+        );
       }
       flashStatus(
         entries.length === 1
@@ -1144,7 +1219,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           : `Logged ${entries.length} food items.`
       );
     },
-    [flashStatus]
+    [
+      data.biometricReadings,
+      data.biometricTargets,
+      data.sessions,
+      data.exercises,
+      data.scheduledWorkouts,
+      data.nutritionProfile,
+      flashStatus,
+    ]
   );
 
   const deleteFoodLogEntry = useCallback(async (id: string) => {

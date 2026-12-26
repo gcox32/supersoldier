@@ -358,3 +358,31 @@ struct FoodLogEntry: Identifiable, Codable, Hashable {
         case isEstimated = "is_estimated"
     }
 }
+
+struct DailyNutritionTarget: Identifiable, Codable, Hashable {
+    var id: String { targetDate }
+    var targetDate: String
+    var weightLbsUsed: Double
+    var bmr: Int
+    var tdee: Int
+    var targetKcal: Int
+    var targetProteinG: Int
+    var targetCarbsG: Int
+    var targetFatG: Int
+    var goalMode: String
+    var isTrainingDay: Bool
+    var updatedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case bmr, tdee
+        case targetDate = "target_date"
+        case weightLbsUsed = "weight_lbs_used"
+        case targetKcal = "target_kcal"
+        case targetProteinG = "target_protein_g"
+        case targetCarbsG = "target_carbs_g"
+        case targetFatG = "target_fat_g"
+        case goalMode = "goal_mode"
+        case isTrainingDay = "is_training_day"
+        case updatedAt = "updated_at"
+    }
+}

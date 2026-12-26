@@ -524,10 +524,39 @@ final class SSRStore: ObservableObject {
             data.meals[i].useCount += 1
             data.meals[i].lastUsedAt = ts
         }
+
+        // Snapshot daily target for each logged date
+        let bio = BiometricsEngine.computeSummary(
+            readings: data.biometricReadings,
+            targets: data.biometricTargets,
+            sessions: data.sessions,
+            exercises: data.exercises
+        )
+        let loggedDates = Set(entries.map(\.loggedDate))
+        let snapshots: [DailyNutritionTarget] = loggedDates.map { dk in
+            let isTrain = NutritionEngine.isTrainingDay(dateKey: dk, scheduled: data.scheduledWorkouts, sessions: data.sessions)
+            let t = NutritionEngine.calculateTargets(
+                profile: data.nutritionProfile,
+                biometricSummary: bio,
+                sex: data.biometricTargets.sex,
+                isTrainingDay: isTrain
+            )
+            return DailyNutritionTarget(
+                targetDate: dk, weightLbsUsed: t.weightLbsUsed, bmr: t.bmr, tdee: t.tdee,
+                targetKcal: t.targetKcal, targetProteinG: t.targetProteinG,
+                targetCarbsG: t.targetCarbsG, targetFatG: t.targetFatG,
+                goalMode: data.nutritionProfile.goalMode, isTrainingDay: isTrain, updatedAt: ts
+            )
+        }
+        data.dailyNutritionTargets.removeAll { loggedDates.contains($0.targetDate) }
+        data.dailyNutritionTargets.append(contentsOf: snapshots)
         saveLocalCache()
 
         if canSync {
             try? await upsertRows(table: "food_log_entries", body: entries)
+            if !snapshots.isEmpty {
+                try? await upsertRows(table: "daily_nutrition_targets", body: snapshots)
+            }
         }
     }
 
@@ -684,12 +713,13 @@ final class SSRStore: ObservableObject {
             async let mealTask: [CompositeMealRow]? = try? fetchTable("meals?select=*&order=name.asc")
             async let miTask: [MealIngredient]? = try? fetchTable("meal_ingredients?select=*")
             async let logTask: [FoodLogEntry]? = try? fetchTable("food_log_entries?select=*&order=logged_at.asc")
+            async let dtTask: [DailyNutritionTarget]? = try? fetchTable("daily_nutrition_targets?select=*&order=target_date.desc")
 
             let (exercises, tplRows, teRows, sessRows, setRows, bodyMetrics, dbMedia, dbScheduled, dbReadings, dbTargets) = try await (
                 exTask, tplTask, teTask, sessTask, setsTask, bmTask, mediaTask, schedTask, brTask, btTask
             )
-            let (dbProfiles, dbFoodRows, dbServings, dbMealRows, dbMealIngs, dbFoodLog) = await (
-                npTask, foodTask, fsTask, mealTask, miTask, logTask
+            let (dbProfiles, dbFoodRows, dbServings, dbMealRows, dbMealIngs, dbFoodLog, dbDailyTargets) = await (
+                npTask, foodTask, fsTask, mealTask, miTask, logTask, dtTask
             )
 
             let teByTemplate = Dictionary(grouping: teRows, by: { $0.templateId })
@@ -773,6 +803,7 @@ final class SSRStore: ObservableObject {
                 foods: resolvedFoods,
                 meals: resolvedMeals,
                 foodLog: dbFoodLog ?? self.data.foodLog,
+                dailyNutritionTargets: dbDailyTargets ?? self.data.dailyNutritionTargets,
                 mediaAssets: mergedMedia,
                 scheduledWorkouts: dbScheduled ?? self.data.scheduledWorkouts
             )

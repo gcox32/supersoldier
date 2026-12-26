@@ -2,6 +2,7 @@ import type {
   ActivityLevel,
   BiometricSex,
   CompositeMeal,
+  DailyNutritionTarget,
   FoodCategory,
   FoodItem,
   FoodLogEntry,
@@ -290,6 +291,44 @@ export function calculateNutritionTargets(params: {
     carbsPct: Math.round(((targetCarbsG * 4) / totalMacroKcal) * 100),
     fatPct: Math.round(((targetFatG * 9) / totalMacroKcal) * 100),
     usedFallbackBiometrics,
+  };
+}
+
+export function resolveTargetsForDate(params: {
+  dateKey: string;
+  snapshots: DailyNutritionTarget[];
+  liveTargets: ComputedNutritionTargets;
+  todayKey?: string;
+}): { targets: ComputedNutritionTargets; isSnapshot: boolean } {
+  const { dateKey, snapshots, liveTargets, todayKey = toLocalDateKey() } = params;
+  // Always use live targets for today and future dates so profile/weight updates take effect immediately
+  if (dateKey >= todayKey) {
+    return { targets: liveTargets, isSnapshot: false };
+  }
+  const snap = snapshots.find((s) => s.targetDate === dateKey);
+  if (!snap) {
+    return { targets: liveTargets, isSnapshot: false };
+  }
+  const totalKcal = Math.max(
+    1,
+    snap.targetProteinG * 4 + snap.targetCarbsG * 4 + snap.targetFatG * 9
+  );
+  return {
+    isSnapshot: true,
+    targets: {
+      ...liveTargets,
+      weightLbsUsed: snap.weightLbsUsed,
+      bmr: snap.bmr,
+      tdee: snap.tdee,
+      isTrainingDay: snap.isTrainingDay,
+      targetKcal: snap.targetKcal,
+      targetProteinG: snap.targetProteinG,
+      targetCarbsG: snap.targetCarbsG,
+      targetFatG: snap.targetFatG,
+      proteinPct: Math.round(((snap.targetProteinG * 4) / totalKcal) * 100),
+      carbsPct: Math.round(((snap.targetCarbsG * 4) / totalKcal) * 100),
+      fatPct: Math.round(((snap.targetFatG * 9) / totalKcal) * 100),
+    },
   };
 }
 

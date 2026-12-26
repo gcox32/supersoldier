@@ -463,11 +463,12 @@ struct AppDataset: Codable {
     var foods: [FoodItem] = NutritionSeed.foods
     var meals: [CompositeMeal] = NutritionSeed.meals
     var foodLog: [FoodLogEntry] = []
+    var dailyNutritionTargets: [DailyNutritionTarget] = []
     var mediaAssets: [MediaAsset]
     var scheduledWorkouts: [ScheduledWorkout] = []
 
     enum CodingKeys: String, CodingKey {
-        case exercises, templates, sessions, bodyMetrics, biometricReadings, biometricTargets, nutritionProfile, foods, meals, foodLog, mediaAssets, scheduledWorkouts
+        case exercises, templates, sessions, bodyMetrics, biometricReadings, biometricTargets, nutritionProfile, foods, meals, foodLog, dailyNutritionTargets, mediaAssets, scheduledWorkouts
     }
 
     init(
@@ -481,6 +482,7 @@ struct AppDataset: Codable {
         foods: [FoodItem] = NutritionSeed.foods,
         meals: [CompositeMeal] = NutritionSeed.meals,
         foodLog: [FoodLogEntry] = [],
+        dailyNutritionTargets: [DailyNutritionTarget] = [],
         mediaAssets: [MediaAsset],
         scheduledWorkouts: [ScheduledWorkout] = []
     ) {
@@ -494,6 +496,7 @@ struct AppDataset: Codable {
         self.foods = foods
         self.meals = meals
         self.foodLog = foodLog
+        self.dailyNutritionTargets = dailyNutritionTargets
         self.mediaAssets = mediaAssets
         self.scheduledWorkouts = scheduledWorkouts
     }
@@ -520,6 +523,7 @@ struct AppDataset: Codable {
         }
         meals = (try? c.decode([CompositeMeal].self, forKey: .meals)) ?? NutritionSeed.meals
         foodLog = (try? c.decode([FoodLogEntry].self, forKey: .foodLog)) ?? []
+        dailyNutritionTargets = (try? c.decode([DailyNutritionTarget].self, forKey: .dailyNutritionTargets)) ?? []
     }
 }
 

@@ -187,6 +187,42 @@ enum NutritionEngine {
         )
     }
 
+    static func resolveTargets(
+        for dateKey: String,
+        snapshots: [DailyNutritionTarget],
+        liveTargets: ComputedNutritionTargets,
+        todayKey: String = dayKey(for: Date())
+    ) -> (targets: ComputedNutritionTargets, isSnapshot: Bool) {
+        if dateKey >= todayKey { return (liveTargets, false) }
+        guard let snap = snapshots.first(where: { $0.targetDate == dateKey }) else {
+            return (liveTargets, false)
+        }
+        let totalKcal = max(1, snap.targetProteinG * 4 + snap.targetCarbsG * 4 + snap.targetFatG * 9)
+        let resolved = ComputedNutritionTargets(
+            formulaUsed: liveTargets.formulaUsed,
+            weightLbsUsed: snap.weightLbsUsed,
+            heightInUsed: liveTargets.heightInUsed,
+            ageYears: liveTargets.ageYears,
+            sex: liveTargets.sex,
+            bodyFatPctUsed: liveTargets.bodyFatPctUsed,
+            leanBodyMassLbs: liveTargets.leanBodyMassLbs,
+            bmr: snap.bmr,
+            activityMultiplier: liveTargets.activityMultiplier,
+            tdee: snap.tdee,
+            goalDeltaKcal: liveTargets.goalDeltaKcal,
+            trainingDayDeltaKcal: liveTargets.trainingDayDeltaKcal,
+            isTrainingDay: snap.isTrainingDay,
+            targetKcal: snap.targetKcal,
+            targetProteinG: snap.targetProteinG,
+            targetCarbsG: snap.targetCarbsG,
+            targetFatG: snap.targetFatG,
+            proteinPct: Int((Double(snap.targetProteinG * 4) / Double(totalKcal) * 100).rounded()),
+            carbsPct: Int((Double(snap.targetCarbsG * 4) / Double(totalKcal) * 100).rounded()),
+            fatPct: Int((Double(snap.targetFatG * 9) / Double(totalKcal) * 100).rounded())
+        )
+        return (resolved, true)
+    }
+
     static func isTrainingDay(dateKey: String, scheduled: [ScheduledWorkout], sessions: [WorkoutSession]) -> Bool {
         if scheduled.contains(where: { $0.scheduledDate == dateKey }) { return true }
         return sessions.contains { dayKey(for: $0.parsedStartDate) == dateKey }

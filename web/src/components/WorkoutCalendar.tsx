@@ -13,6 +13,7 @@ import {
   computeBiometricSummary,
   getNutritionAdherence,
   isDateTrainingDay,
+  resolveTargetsForDate,
   sumDailyMacros,
   type ScheduledWorkout,
   type WorkoutSession,
@@ -96,16 +97,27 @@ export function WorkoutCalendar() {
     [data.foodLog, selectedDayKey]
   );
 
-  const selectedDayTarget = useMemo(
-    () =>
-      calculateNutritionTargets({
-        profile: data.nutritionProfile,
-        biometricSummary,
-        sex: data.biometricTargets.sex,
-        isTrainingDay: isDateTrainingDay(selectedDayKey, data.scheduledWorkouts, data.sessions),
-      }),
-    [data.nutritionProfile, biometricSummary, data.biometricTargets.sex, selectedDayKey, data.scheduledWorkouts, data.sessions]
-  );
+  const selectedDayTarget = useMemo(() => {
+    const live = calculateNutritionTargets({
+      profile: data.nutritionProfile,
+      biometricSummary,
+      sex: data.biometricTargets.sex,
+      isTrainingDay: isDateTrainingDay(selectedDayKey, data.scheduledWorkouts, data.sessions),
+    });
+    return resolveTargetsForDate({
+      dateKey: selectedDayKey,
+      snapshots: data.dailyNutritionTargets,
+      liveTargets: live,
+    }).targets;
+  }, [
+    data.nutritionProfile,
+    data.dailyNutritionTargets,
+    biometricSummary,
+    data.biometricTargets.sex,
+    selectedDayKey,
+    data.scheduledWorkouts,
+    data.sessions,
+  ]);
 
   const monthCells = useMemo(() => {
     const year = monthCursor.getFullYear();

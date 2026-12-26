@@ -36,7 +36,7 @@ struct WorkoutCalendarView: View {
             sessions: store.data.sessions,
             exercises: store.data.exercises
         )
-        let t = NutritionEngine.calculateTargets(
+        let live = NutritionEngine.calculateTargets(
             profile: store.data.nutritionProfile,
             biometricSummary: bio,
             sex: store.data.biometricTargets.sex,
@@ -46,7 +46,12 @@ struct WorkoutCalendarView: View {
                 sessions: store.data.sessions
             )
         )
-        return (totals, t.targetKcal)
+        let resolved = NutritionEngine.resolveTargets(
+            for: selectedKey,
+            snapshots: store.data.dailyNutritionTargets,
+            liveTargets: live
+        ).targets
+        return (totals, resolved.targetKcal)
     }
 
     private var selectedKey: String {

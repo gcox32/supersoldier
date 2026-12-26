@@ -365,6 +365,7 @@ export interface AppDataset {
   foods: FoodItem[];
   meals: CompositeMeal[];
   foodLog: FoodLogEntry[];
+  dailyNutritionTargets: DailyNutritionTarget[];
   mediaAssets: MediaAsset[];
   scheduledWorkouts: ScheduledWorkout[];
 }
