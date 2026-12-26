@@ -32,7 +32,6 @@ import {
 } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
 import { uploadMediaFile } from '../lib/supabase';
-import { MediaFrame } from '../components/MediaFrame';
 import { Dropdown, type DropdownOption } from '../components/Dropdown';
 
 function toLocalDateTimeInput(date: Date = new Date()): string {
@@ -918,7 +917,7 @@ export function RebirthPage() {
             {[...chartHistory].reverse().map((r) => (
               <div
                 key={r.id}
-                className="relative flex items-center justify-between gap-3 rounded-lg border border-transparent bg-[#121612] px-3 py-2 hover:border-[#2E382E] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.25rem+1px)]"
+                className="relative flex items-center justify-between gap-3 rounded-lg border border-transparent bg-[#121612] px-3 py-2 hover:border-[#2E382E] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-1.25"
               >
                 <div>
                   <p className="font-mono text-sm font-semibold text-[#EDE4CE]">
@@ -1022,22 +1021,6 @@ export function RebirthPage() {
               </div>
             );
           })}
-        </div>
-      </div>
-
-      {/* Before / After Reference Frames */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <div className="ssr-card rounded-xl p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-xs uppercase text-[#7A7566]">BASELINE</span>
-          </div>
-          <MediaFrame asset={beforeAsset} aspectClass="aspect-[16/10]" />
-        </div>
-        <div className="ssr-card rounded-xl p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-xs uppercase text-[#67E8F9]">GOAL PHYSIQUE</span>
-          </div>
-          <MediaFrame asset={afterAsset} aspectClass="aspect-[16/10]" />
         </div>
       </div>
 
