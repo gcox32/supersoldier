@@ -136,6 +136,58 @@ enum SeedData {
                 movieRefQuote: "Lockout power for throwing the shield.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-hanging-leg-raise",
+                name: "Hanging Leg Raise",
+                muscleGroup: "core",
+                secondaryMuscles: nil,
+                equipment: "bodyweight",
+                cues: "Curl pelvis toward ribs rather than just swinging legs. Pause at top.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Core armor forged at Camp Lehigh.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-sprint-intervals",
+                name: "Sprint Intervals",
+                muscleGroup: "full_body",
+                secondaryMuscles: ["quads", "hamstrings", "calves"],
+                equipment: "bodyweight",
+                cues: "All-out 20-30s sprint efforts followed by 60-90s walk/jog recovery. Tall posture, aggressive arm drive.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Chasing down HYDRA operatives through 1943 Brooklyn.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-tempo-run",
+                name: "Tempo / Zone 2 Run",
+                muscleGroup: "full_body",
+                secondaryMuscles: ["quads", "hamstrings", "calves"],
+                equipment: "bodyweight",
+                cues: "Steady aerobic pace (conversational or threshold). Relaxed shoulders, quick cadence.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "“On your left.”",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-kb-swing",
+                name: "Kettlebell Swing",
+                muscleGroup: "full_body",
+                secondaryMuscles: ["glutes", "hamstrings", "core"],
+                equipment: "kettlebell",
+                cues: "Crisp hip hinge, snap glutes hard at top, let bell float to chest height with arms relaxed.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Explosive conditioning engine.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
             )
         ],
         templates: [
@@ -177,6 +229,20 @@ enum SeedData {
                 exercises: [
                     TemplateExercise(id: "te-10", templateId: "tpl-legs", exerciseId: "ex-barbell-squat", orderIndex: 0, targetSets: 4, targetReps: "5-8", restSeconds: 180),
                     TemplateExercise(id: "te-11", templateId: "tpl-legs", exerciseId: "ex-rdl", orderIndex: 1, targetSets: 3, targetReps: "8-10", restSeconds: 120)
+                ]
+            ),
+            WorkoutTemplate(
+                id: "tpl-conditioning",
+                name: "Brooklyn Conditioning",
+                codename: "OP-BROOKLYN // CONDITIONING",
+                description: "Super Soldier engine work: sprint intervals, aerobic base, and explosive conditioning.",
+                focus: "Speed · Engine · Core",
+                createdAt: daysAgo(28),
+                exercises: [
+                    TemplateExercise(id: "te-13", templateId: "tpl-conditioning", exerciseId: "ex-sprint-intervals", orderIndex: 0, targetSets: 6, targetReps: "30s", restSeconds: 90),
+                    TemplateExercise(id: "te-14", templateId: "tpl-conditioning", exerciseId: "ex-tempo-run", orderIndex: 1, targetSets: 1, targetReps: "20 min", restSeconds: 120),
+                    TemplateExercise(id: "te-15", templateId: "tpl-conditioning", exerciseId: "ex-kb-swing", orderIndex: 2, targetSets: 4, targetReps: "15-20", restSeconds: 75),
+                    TemplateExercise(id: "te-16", templateId: "tpl-conditioning", exerciseId: "ex-hanging-leg-raise", orderIndex: 3, targetSets: 3, targetReps: "12-15", restSeconds: 60)
                 ]
             )
         ],
