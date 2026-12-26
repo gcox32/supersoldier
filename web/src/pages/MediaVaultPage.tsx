@@ -97,7 +97,7 @@ export function MediaVaultPage() {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
               <label className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-[#38BDF8]/50 bg-[#0E3A4D]/25 px-3 py-2.5 text-center font-mono text-xs text-[#67E8F9] hover:bg-[#0E3A4D]/45 transition sm:col-span-5 cursor-pointer">
-                <Upload className="h-4 w-4" />
+                <Upload className="-ml-1 h-4 w-4" />
                 {uploadingSlot === asset.slotKey ? 'Uploading...' : 'Drop / Choose Clip'}
                 <input
                   type="file"

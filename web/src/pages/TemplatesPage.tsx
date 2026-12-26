@@ -274,9 +274,9 @@ export function TemplatesPage() {
           <button
             type="button"
             onClick={createNewBlueprint}
-            className="flex items-center gap-1.5 rounded-lg bg-[#38BDF8] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer"
+            className="flex items-center gap-1 rounded-lg bg-[#38BDF8] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer"
           >
-            <Plus className="h-4 w-4" /> New Workout
+            <Plus className="-ml-1 h-4 w-4" /> New Workout
           </button>
         </div>
       </div>
@@ -552,7 +552,7 @@ export function TemplatesPage() {
                   onClick={addExerciseToTemplate}
                   className="flex items-center gap-1 rounded-lg bg-[#C5A059] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#E2C07A] cursor-pointer"
                 >
-                  <Plus className="h-4 w-4" /> Add Exercise
+                  <Plus className="-ml-1 h-4 w-4" /> Add Exercise
                 </button>
               </div>
 

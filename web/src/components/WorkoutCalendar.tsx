@@ -481,9 +481,9 @@ export function WorkoutCalendar() {
 
           <button
             type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#38BDF8] py-2.5 font-[Oswald] text-sm font-bold uppercase tracking-widest text-[#0E110E] hover:bg-[#67E8F9] transition cursor-pointer"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#38BDF8] py-2.5 font-[Oswald] text-sm font-bold uppercase tracking-widest text-[#0E110E] hover:bg-[#67E8F9] transition cursor-pointer"
           >
-            <Plus className="h-4 w-4" /> Schedule Workout
+            <Plus className="-ml-1 h-4 w-4" /> Schedule Workout
           </button>
         </form>
       </div>

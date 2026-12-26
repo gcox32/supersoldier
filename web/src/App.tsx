@@ -120,13 +120,13 @@ function Shell() {
                   onClick={() => void refresh()}
                   className="flex flex-1 items-center justify-center gap-1 rounded border border-[#2E382E] py-1 font-mono text-[10px] text-[#B3AA95] hover:text-[#EDE4CE] cursor-pointer"
                 >
-                  <RefreshCw className="h-3 w-3" /> Sync
+                  <RefreshCw className="-ml-0.5 h-3 w-3" /> Sync
                 </button>
                 <button
                   onClick={() => void seedSupabase()}
                   className="flex flex-1 items-center justify-center gap-1 rounded border border-[#38BDF8]/40 py-1 font-mono text-[10px] text-[#67E8F9] hover:bg-[#0E3A4D]/50 cursor-pointer"
                 >
-                  <Database className="h-3 w-3" /> Seed DB
+                  <Database className="-ml-0.5 h-3 w-3" /> Seed DB
                 </button>
               </div>
             ) : (
@@ -143,7 +143,7 @@ function Shell() {
             onClick={exportJson}
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#2E382E] py-2 font-mono text-xs text-[#B3AA95] hover:border-[#C5A059]/50 hover:text-[#E2C07A] cursor-pointer"
           >
-            <Download className="h-3.5 w-3.5" /> Export Backup JSON
+            <Download className="-ml-0.5 h-3.5 w-3.5" /> Export Backup JSON
           </button>
 
           {user && (

@@ -224,9 +224,9 @@ export function ExercisesPage() {
         />
         <button
           type="submit"
-          className="flex items-center justify-center gap-1.5 rounded-lg bg-[#38BDF8] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] transition md:col-span-2 cursor-pointer"
+          className="flex items-center justify-center gap-1 rounded-lg bg-[#38BDF8] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] transition md:col-span-2 cursor-pointer"
         >
-          <Plus className="h-4 w-4" /> Add
+          <Plus className="-ml-1.5 h-4 w-4" /> Add
         </button>
       </form>
 

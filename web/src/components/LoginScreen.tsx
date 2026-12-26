@@ -107,7 +107,7 @@ export function LoginScreen() {
               disabled={submitting}
               className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-[#38BDF8]/50 bg-[#0E3A4D] px-4 py-2.5 font-[Oswald] text-sm font-semibold uppercase tracking-widest text-[#67E8F9] transition hover:bg-[#134B63] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
             >
-              <Lock className="h-4 w-4" />
+              <Lock className="-ml-1 h-4 w-4" />
               {submitting ? 'Authenticating...' : 'Sign In'}
             </button>
           </form>

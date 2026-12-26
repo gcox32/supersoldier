@@ -663,9 +663,9 @@ export function RebirthPage() {
 
               <button
                 type="submit"
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#38BDF8] py-2.5 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer"
+                className="flex w-full items-center justify-center gap-1 rounded-lg bg-[#38BDF8] py-2.5 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer"
               >
-                <Plus className="h-4 w-4" /> Record {BIOMETRIC_META[quickMetric].shortLabel} Reading
+                <Plus className="-ml-1 h-4 w-4" /> Record {BIOMETRIC_META[quickMetric].shortLabel} Reading
               </button>
             </form>
           ) : (
@@ -790,7 +790,7 @@ export function RebirthPage() {
               </div>
 
               <label className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-[#C5A059]/40 bg-[#3D3118]/20 py-2.5 font-mono text-xs text-[#E2C07A] hover:bg-[#3D3118]/40 cursor-pointer">
-                <Upload className="h-4 w-4" />
+                <Upload className="-ml-1 h-4 w-4" />
                 {uploading
                   ? 'Uploading Photo...'
                   : photoUrl
@@ -809,9 +809,9 @@ export function RebirthPage() {
 
               <button
                 type="submit"
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#38BDF8] py-2.5 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer"
+                className="flex w-full items-center justify-center gap-1 rounded-lg bg-[#38BDF8] py-2.5 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#67E8F9] cursor-pointer"
               >
-                <Plus className="h-4 w-4" /> Record Full Check-In
+                <Plus className="-ml-1 h-4 w-4" /> Record Full Check-In
               </button>
             </form>
           )}

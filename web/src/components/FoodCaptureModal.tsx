@@ -273,11 +273,11 @@ export function FoodCaptureModal({
               >
                 {resolving ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Matching DB & Resolving...
+                    <Loader2 className="-ml-1 h-4 w-4 animate-spin" /> Matching DB & Resolving...
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-4 w-4" /> Match DB & Resolve Foods
+                    <Sparkles className="-ml-1 h-4 w-4" /> Match DB & Resolve Foods
                   </>
                 )}
               </button>
@@ -333,11 +333,11 @@ export function FoodCaptureModal({
               >
                 {resolving ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Checking Visual DB & Analyzing...
+                    <Loader2 className="-ml-1 h-4 w-4 animate-spin" /> Checking Visual DB & Analyzing...
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-4 w-4" /> Analyze Meal Photo
+                    <Sparkles className="-ml-1 h-4 w-4" /> Analyze Meal Photo
                   </>
                 )}
               </button>
