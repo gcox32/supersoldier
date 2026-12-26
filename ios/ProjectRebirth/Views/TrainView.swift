@@ -42,6 +42,12 @@ struct TrainView: View {
     @EnvironmentObject var store: SSRStore
     @Binding var pendingTemplate: WorkoutTemplate?
 
+    enum SubTab: String, CaseIterable {
+        case workouts = "Workouts"
+        case exercises = "Exercises"
+    }
+
+    @State private var subTab: SubTab = .workouts
     @State private var sessionId = ""
     @State private var templateId: String? = nil
     @State private var sessionName: String? = nil
@@ -94,7 +100,24 @@ struct TrainView: View {
                 SSRTheme.bgPrimary.ignoresSafeArea()
 
                 if sessionName == nil {
-                    launcherView
+                    VStack(spacing: 0) {
+                        Picker("Section", selection: $subTab) {
+                            ForEach(SubTab.allCases, id: \.self) { tab in
+                                Text(tab.rawValue).tag(tab)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 6)
+
+                        switch subTab {
+                        case .workouts:
+                            launcherView
+                        case .exercises:
+                            ArmoryView()
+                        }
+                    }
                 } else {
                     activeSessionView
                 }

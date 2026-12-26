@@ -20,31 +20,25 @@ struct ProjectRebirthApp: App {
                     },
                     onOpenProgressionTiers: {
                         scrollToRebirthTiers = true
-                        selectedTab = 4
+                        selectedTab = 3
                     }
                 )
                 .tabItem {
-                    Label("Home", systemImage: "house.fill")
+                    Label("Home", image: "TabHome")
                 }
                 .tag(0)
 
                 TrainView(pendingTemplate: $pendingTemplate)
                     .tabItem {
-                        Label("Train", systemImage: "bolt.fill")
+                        Label("Train", image: "TabTrain")
                     }
                     .tag(1)
 
                 NutritionView()
                     .tabItem {
-                        Label("Nutrition", systemImage: "fork.knife")
+                        Label("Nutrition", image: "TabNutrition")
                     }
                     .tag(2)
-
-                ArmoryView()
-                    .tabItem {
-                        Label("Exercises", systemImage: "dumbbell.fill")
-                    }
-                    .tag(3)
 
                 RebirthView(
                     onOpenTab: { tab in
@@ -52,10 +46,10 @@ struct ProjectRebirthApp: App {
                     },
                     scrollToTiers: $scrollToRebirthTiers
                 )
-                    .tabItem {
-                        Label("Rebirth", systemImage: "figure.strengthtraining.traditional")
-                    }
-                    .tag(4)
+                .tabItem {
+                    Label("Body", image: "TabRebirth")
+                }
+                .tag(3)
             }
             .tint(SSRTheme.vitaRayBright)
             .preferredColorScheme(.dark)

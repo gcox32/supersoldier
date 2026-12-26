@@ -304,7 +304,7 @@ struct RebirthView: View {
             .refreshable {
                 await store.refreshFromSupabase()
             }
-            .navigationTitle("Project: Rebirth")
+            .navigationTitle("Body")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {

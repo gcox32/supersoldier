@@ -242,13 +242,14 @@ struct NutritionView: View {
         }
         .ssrCard()
 
-        // 4-Card Macro HUD
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            MacroHudCard(title: "CALORIES", consumed: Double(dayTotals.kcal), target: Double(computedTargets.targetKcal), unit: "kcal", color: SSRTheme.vitaRayBright)
-            MacroHudCard(title: "PROTEIN", consumed: dayTotals.proteinG, target: Double(computedTargets.targetProteinG), unit: "g", color: SSRTheme.vitaRay)
-            MacroHudCard(title: "CARBS", consumed: dayTotals.carbsG, target: Double(computedTargets.targetCarbsG), unit: "g", color: SSRTheme.brassBright)
-            MacroHudCard(title: "FAT", consumed: dayTotals.fatG, target: Double(computedTargets.targetFatG), unit: "g", color: SSRTheme.success)
-        }
+        // Interactive Macro Donut HUD
+        MacroDonutView(
+            totals: dayTotals,
+            targets: computedTargets,
+            entries: dayEntries,
+            interactive: true
+        )
+        .ssrCard()
 
         // Autocomplete Quick-Add Card
         VStack(alignment: .leading, spacing: 10) {
@@ -810,50 +811,60 @@ private struct NutritionTargetsEditorCard: View {
             .ssrCard()
 
             // Profile Controls
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 Text("GOAL & MACRO SETTINGS")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .tracking(1.2)
                     .foregroundStyle(SSRTheme.vitaRayBright)
 
-                HStack {
-                    Text("Goal Phase").font(.subheadline).foregroundStyle(SSRTheme.textSecondary)
-                    Spacer()
-                    Picker("Goal", selection: $goalMode) {
-                        ForEach(NutritionGoalMode.allCases) { m in Text(m.label).tag(m) }
+                VStack(spacing: 12) {
+                    menuSelector(title: "GOAL PHASE", value: goalMode.label) {
+                        ForEach(NutritionGoalMode.allCases) { m in
+                            Button {
+                                goalMode = m
+                                weeklyRate = String(m.defaultWeeklyRateLbs)
+                                proteinPerLb = String(m.defaultProteinGPerLb)
+                            } label: {
+                                Label(m.label, systemImage: goalMode == m ? "checkmark" : "")
+                            }
+                        }
                     }
-                    .onChange(of: goalMode) { _, m in
-                        weeklyRate = String(m.defaultWeeklyRateLbs)
-                        proteinPerLb = String(m.defaultProteinGPerLb)
-                    }
-                }
 
-                HStack {
-                    Text("Activity Level").font(.subheadline).foregroundStyle(SSRTheme.textSecondary)
-                    Spacer()
-                    Picker("Activity", selection: $activityLevel) {
-                        ForEach(ActivityLevel.allCases) { a in Text(a.label).tag(a) }
+                    menuSelector(title: "ACTIVITY LEVEL", value: activityLevel.label) {
+                        ForEach(ActivityLevel.allCases) { a in
+                            Button {
+                                activityLevel = a
+                            } label: {
+                                Label(a.label, systemImage: activityLevel == a ? "checkmark" : "")
+                            }
+                        }
                     }
-                }
 
-                HStack {
-                    Text("Macro Preset").font(.subheadline).foregroundStyle(SSRTheme.textSecondary)
-                    Spacer()
-                    Picker("Preset", selection: $macroPreset) {
-                        ForEach(MacroPreset.allCases) { p in Text(p.label).tag(p) }
-                    }
-                    .onChange(of: macroPreset) { _, p in
-                        if p != .custom {
-                            proteinPerLb = String(p.proteinGPerLb)
-                            fatPerLb = String(p.fatGPerLb)
+                    menuSelector(title: "MACRO PRESET", value: macroPreset.label) {
+                        ForEach(MacroPreset.allCases) { p in
+                            Button {
+                                macroPreset = p
+                                if p != .custom {
+                                    proteinPerLb = String(p.proteinGPerLb)
+                                    fatPerLb = String(p.fatGPerLb)
+                                }
+                            } label: {
+                                Label(p.label, systemImage: macroPreset == p ? "checkmark" : "")
+                            }
                         }
                     }
                 }
 
-                HStack(spacing: 10) {
-                    labeledField("Rate lb/wk", text: $weeklyRate)
-                    labeledField("Prot g/lb", text: $proteinPerLb)
-                    labeledField("Fat g/lb", text: $fatPerLb)
-                    labeledField("Lift +kcal", text: $trainingDelta)
+                Divider().overlay(SSRTheme.border)
+
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                    spacing: 10
+                ) {
+                    labeledField("RATE (LB/WK)", text: $weeklyRate)
+                    labeledField("PROTEIN (G/LB)", text: $proteinPerLb)
+                    labeledField("FAT (G/LB)", text: $fatPerLb)
+                    labeledField("TRAINING DAY (+KCAL)", text: $trainingDelta)
                 }
 
                 Button {
@@ -920,15 +931,61 @@ private struct NutritionTargetsEditorCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
+    private func menuSelector<Content: View>(
+        title: String,
+        value: String,
+        @ViewBuilder menuContent: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .tracking(0.8)
+                .foregroundStyle(SSRTheme.textMuted)
+            Menu {
+                menuContent()
+            } label: {
+                HStack {
+                    Text(value)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(SSRTheme.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(SSRTheme.textMuted)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(SSRTheme.bgPrimary)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(SSRTheme.border, lineWidth: 1)
+                )
+            }
+        }
+    }
+
     private func labeledField(_ label: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.system(size: 9, design: .monospaced)).foregroundStyle(SSRTheme.textMuted)
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label)
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .tracking(0.6)
+                .foregroundStyle(SSRTheme.textMuted)
+                .lineLimit(1)
             TextField("", text: text)
                 .keyboardType(.decimalPad)
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .padding(7)
+                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                .foregroundStyle(SSRTheme.textPrimary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
                 .background(SSRTheme.bgPrimary)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(SSRTheme.border, lineWidth: 1)
+                )
         }
     }
 }

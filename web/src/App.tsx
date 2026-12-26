@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Activity,
   CalendarDays,
   Cloud,
   CloudOff,
@@ -9,13 +8,16 @@ import {
   Dumbbell,
   Film,
   History,
-  LayoutDashboard,
-  ListChecks,
   LogOut,
   RefreshCw,
-  Utensils,
 } from 'lucide-react';
 import { SSRShieldCrest } from './components/SSRLogo';
+import {
+  NavHomeIcon,
+  NavNutritionIcon,
+  NavRebirthIcon,
+  NavTrainIcon,
+} from './components/SSRNavIcons';
 import { LoginScreen } from './components/LoginScreen';
 import { AuthProvider, useAuth } from './lib/auth';
 import { StoreProvider, useStore } from './lib/store';
@@ -29,13 +31,13 @@ import { CalendarPage } from './pages/CalendarPage';
 import { NutritionPage } from './pages/NutritionPage';
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'dashboard', label: 'Dashboard', icon: NavHomeIcon },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { id: 'nutrition', label: 'Nutrition', icon: Utensils },
+  { id: 'nutrition', label: 'Nutrition', icon: NavNutritionIcon },
   { id: 'exercises', label: 'Exercises', icon: Dumbbell },
-  { id: 'templates', label: 'Workouts', icon: ListChecks },
+  { id: 'templates', label: 'Workouts', icon: NavTrainIcon },
   { id: 'media', label: 'Media Vault', icon: Film },
-  { id: 'rebirth', label: 'Project: Rebirth', icon: Activity },
+  { id: 'rebirth', label: 'Body', icon: NavRebirthIcon },
   { id: 'history', label: 'History & PRs', icon: History },
 ] as const;
 

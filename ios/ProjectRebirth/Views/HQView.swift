@@ -68,17 +68,16 @@ struct HQView: View {
                         onOpenTab(2)
                     } label: {
                         let fuel = todayFueling
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 10) {
                             Label("TODAY'S FUELING", systemImage: "fork.knife")
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .tracking(1.2)
                                 .foregroundStyle(SSRTheme.brassBright)
-                            HStack(spacing: 8) {
-                                fuelingMini("KCAL", "\(fuel.totals.kcal)/\(fuel.targets.targetKcal)", SSRTheme.textPrimary)
-                                fuelingMini("P", "\(Int(fuel.totals.proteinG))/\(fuel.targets.targetProteinG)g", SSRTheme.vitaRayBright)
-                                fuelingMini("C", "\(Int(fuel.totals.carbsG))/\(fuel.targets.targetCarbsG)g", SSRTheme.brassBright)
-                                fuelingMini("F", "\(Int(fuel.totals.fatG))/\(fuel.targets.targetFatG)g", SSRTheme.success)
-                            }
+                            MacroDonutView(
+                                totals: fuel.totals,
+                                targets: fuel.targets,
+                                interactive: false
+                            )
                         }
                         .ssrInteractiveCard()
                     }
@@ -93,7 +92,7 @@ struct HQView: View {
                                 .foregroundStyle(SSRTheme.vitaRayBright)
                             Spacer()
                             Button {
-                                onOpenTab(4)
+                                onOpenTab(3)
                             } label: {
                                 Text("ALL →")
                                     .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -178,28 +177,14 @@ struct HQView: View {
             .navigationTitle("Project: Rebirth")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(store.canSync ? SSRTheme.success : SSRTheme.brass)
-                                .frame(width: 7, height: 7)
-                            Text(store.canSync ? "LIVE" : (store.isSupabaseConfigured ? "SIGN IN" : "LOCAL"))
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundStyle(SSRTheme.textSecondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showSettings = true
                     } label: {
-                        Image(systemName: "film.stack.fill")
-                            .foregroundStyle(SSRTheme.vitaRayBright)
+                        Image(systemName: "gearshape")
+                            .foregroundStyle(SSRTheme.textPrimary)
                     }
+                    .accessibilityLabel("Settings")
                 }
             }
             .sheet(isPresented: $showSettings) {
@@ -221,19 +206,5 @@ struct HQView: View {
         case .nutrition:
             onOpenTab(2)
         }
-    }
-
-    private func fuelingMini(_ label: String, _ value: String, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .foregroundStyle(SSRTheme.textMuted)
-            Text(value)
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
