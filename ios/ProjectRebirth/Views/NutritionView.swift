@@ -22,6 +22,7 @@ struct NutritionView: View {
     @State private var showQuickMacroSheet = false
     @State private var showNewFoodSheet = false
     @State private var showNewMealSheet = false
+    @State private var captureMode: FoodCaptureSheet.Mode? = nil
 
     // Food DB Filter
     @State private var librarySearch = ""
@@ -155,6 +156,12 @@ struct NutritionView: View {
             .sheet(isPresented: $showNewMealSheet) {
                 NewMealSheet()
             }
+            .sheet(item: Binding(
+                get: { captureMode.map { CaptureModeBox(mode: $0) } },
+                set: { captureMode = $0?.mode }
+            )) { box in
+                FoodCaptureSheet(initialMode: box.mode, dateKey: dateKey, defaultSlot: mealSlot)
+            }
         }
     }
 
@@ -228,11 +235,23 @@ struct NutritionView: View {
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(SSRTheme.vitaRayBright)
                 Spacer()
-                Button("Quick Macros") {
-                    showQuickMacroSheet = true
+                Button {
+                    captureMode = .dictate
+                } label: {
+                    Label("Dictate", systemImage: "mic.fill")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.vitaRayBright)
                 }
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .foregroundStyle(SSRTheme.brassBright)
+                .buttonStyle(.plain)
+
+                Button {
+                    captureMode = .photo
+                } label: {
+                    Label("Photo", systemImage: "camera.fill")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.brassBright)
+                }
+                .buttonStyle(.plain)
             }
 
             HStack {
@@ -600,6 +619,11 @@ struct NutritionView: View {
         searchQuery = ""
         portionQty = "1"
     }
+}
+
+private struct CaptureModeBox: Identifiable {
+    let mode: FoodCaptureSheet.Mode
+    var id: String { mode.rawValue }
 }
 
 private struct MacroHudCard: View {

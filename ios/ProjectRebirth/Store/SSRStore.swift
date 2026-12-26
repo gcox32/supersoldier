@@ -539,6 +539,89 @@ final class SSRStore: ObservableObject {
         }
     }
 
+    // MARK: - Food Capture (Edge Functions with Local DB-First Fallback)
+
+    func resolveFoodText(transcript: String) async -> FoodCaptureResponse {
+        if canSync,
+           let url = URL(string: "\(supabaseBaseUrl())/functions/v1/resolve-food-text"),
+           let body = try? JSONSerialization.data(withJSONObject: ["transcript": transcript]) {
+            let anonKey = supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let (raw, http) = try? await performAuthorizedRequest({ token in
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.setValue(anonKey, forHTTPHeaderField: "apikey")
+                req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.httpBody = body
+                return req
+            }), (200...299).contains(http.statusCode),
+               let decoded = try? JSONDecoder().decode(FoodCaptureResponse.self, from: raw) {
+                return decoded
+            }
+        }
+        return FoodCaptureEngine.parseAndMatchLocally(transcript: transcript, foods: data.foods, meals: data.meals)
+    }
+
+    func resolveFoodPhoto(imageData: Data, hint: String) async -> FoodCaptureResponse {
+        let ts = Int(Date().timeIntervalSince1970)
+        var photoUrl: String? = nil
+        if canSync {
+            photoUrl = try? await uploadToStorage(data: imageData, path: "food_photos/meal_\(ts).jpg", contentType: "image/jpeg")
+        }
+
+        if canSync,
+           let url = URL(string: "\(supabaseBaseUrl())/functions/v1/resolve-food-photo"),
+           let body = try? JSONSerialization.data(withJSONObject: [
+               "imageBase64": imageData.base64EncodedString(),
+               "mimeType": "image/jpeg",
+               "hint": hint,
+               "photoUrl": photoUrl as Any,
+           ]) {
+            let anonKey = supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let (raw, http) = try? await performAuthorizedRequest({ token in
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.setValue(anonKey, forHTTPHeaderField: "apikey")
+                req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.httpBody = body
+                return req
+            }), (200...299).contains(http.statusCode),
+               var decoded = try? JSONDecoder().decode(FoodCaptureResponse.self, from: raw) {
+                decoded.photoUrl = decoded.photoUrl ?? photoUrl
+                return decoded
+            }
+        }
+
+        if !hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            var local = FoodCaptureEngine.parseAndMatchLocally(transcript: hint, foods: data.foods, meals: data.meals)
+            local.source = "photo"
+            local.photoUrl = photoUrl
+            return local
+        }
+
+        return FoodCaptureResponse(
+            source: "photo",
+            transcriptOrHint: hint,
+            candidates: [
+                ResolvedFoodCandidate(
+                    id: "cand-photo-local-\(ts)",
+                    rawPhrase: "Photo captured (deploy resolve-food-photo for auto vision)",
+                    matchType: "unmatched",
+                    confidence: 0,
+                    foodId: nil, mealId: nil,
+                    displayName: "Photo Meal",
+                    quantity: 1, unitLabel: "serving", gramWeight: 250,
+                    kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0,
+                    saveToLibrary: true, photoUrl: photoUrl
+                )
+            ],
+            usedLlm: false,
+            visualMatchScore: nil,
+            photoUrl: photoUrl
+        )
+    }
+
     func copyFoodLog(from sourceDate: String, to targetDate: String) async -> Int {
         let source = data.foodLog.filter { $0.loggedDate == sourceDate }
         guard !source.isEmpty else { return 0 }

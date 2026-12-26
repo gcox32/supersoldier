@@ -282,6 +282,38 @@ export interface DailyNutritionTarget {
   updatedAt: string;
 }
 
+export type FoodCaptureSource = 'dictate' | 'photo';
+export type FoodMatchType = 'db_food' | 'db_meal' | 'visual_match' | 'llm_estimate' | 'unmatched';
+
+export interface ResolvedFoodCandidate {
+  id: string;
+  rawPhrase: string;
+  matchType: FoodMatchType;
+  confidence: number;
+  foodId?: string | null;
+  mealId?: string | null;
+  displayName: string;
+  quantity: number;
+  unitLabel: string;
+  gramWeight: number;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  fiberG: number;
+  saveToLibrary: boolean;
+  photoUrl?: string | null;
+}
+
+export interface FoodCaptureResponse {
+  source: FoodCaptureSource;
+  transcriptOrHint: string;
+  candidates: ResolvedFoodCandidate[];
+  usedLlm: boolean;
+  visualMatchScore?: number | null;
+  photoUrl?: string | null;
+}
+
 export interface BiometricReading {
   id: string;
   metricKey: BiometricKey;

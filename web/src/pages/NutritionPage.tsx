@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   Calculator,
+  Camera,
   ChevronLeft,
   ChevronRight,
   Copy,
   Database,
   Flame,
+  Mic,
   Plus,
   Search,
   Sparkles,
@@ -45,6 +47,7 @@ import {
 } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
 import { Dropdown, type DropdownOption } from '../components/Dropdown';
+import { FoodCaptureModal } from '../components/FoodCaptureModal';
 
 type SubTab = 'log' | 'library' | 'targets';
 
@@ -158,8 +161,9 @@ export function NutritionPage() {
   const [mealSlot, setMealSlot] = useState<MealSlot>('lunch');
   const [explodeMeal, setExplodeMeal] = useState(false);
 
-  // Quick Macro Escape Hatch
+  // Quick Macro Escape Hatch & Capture Modal
   const [showQuickMacro, setShowQuickMacro] = useState(false);
+  const [captureModalMode, setCaptureModalMode] = useState<'dictate' | 'photo' | null>(null);
   const [qmLabel, setQmLabel] = useState('');
   const [qmProtein, setQmProtein] = useState('');
   const [qmCarbs, setQmCarbs] = useState('');
@@ -644,13 +648,29 @@ export function NutritionPage() {
               <h2 className="flex items-center gap-2 font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
                 <Search className="h-4 w-4 text-[#38BDF8]" /> Log Food or Saved Meal
               </h2>
-              <button
-                type="button"
-                onClick={() => setShowQuickMacro((v) => !v)}
-                className="font-mono text-[11px] uppercase text-[#C5A059] hover:text-[#E2C07A] underline underline-offset-4 cursor-pointer"
-              >
-                {showQuickMacro ? 'Back to Food Search' : 'Quick Macro Entry'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCaptureModalMode('dictate')}
+                  className="flex items-center gap-1.5 rounded-lg border border-[#38BDF8]/40 bg-[#0E3A4D]/50 px-2.5 py-1 font-mono text-[11px] uppercase text-[#67E8F9] hover:bg-[#0E3A4D] cursor-pointer"
+                >
+                  <Mic className="h-3.5 w-3.5" /> Dictate
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCaptureModalMode('photo')}
+                  className="flex items-center gap-1.5 rounded-lg border border-[#C5A059]/40 bg-[#3D3118]/40 px-2.5 py-1 font-mono text-[11px] uppercase text-[#E2C07A] hover:bg-[#3D3118]/70 cursor-pointer"
+                >
+                  <Camera className="h-3.5 w-3.5" /> Photo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickMacro((v) => !v)}
+                  className="font-mono text-[11px] uppercase text-[#B3AA95] hover:text-[#EDE4CE] underline underline-offset-4 cursor-pointer"
+                >
+                  {showQuickMacro ? 'Food Search' : 'Quick Macros'}
+                </button>
+              </div>
             </div>
 
             {!showQuickMacro ? (
@@ -1565,6 +1585,15 @@ export function NutritionPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {captureModalMode && (
+        <FoodCaptureModal
+          initialMode={captureModalMode}
+          selectedDate={selectedDate}
+          defaultSlot={mealSlot}
+          onClose={() => setCaptureModalMode(null)}
+        />
       )}
     </div>
   );
