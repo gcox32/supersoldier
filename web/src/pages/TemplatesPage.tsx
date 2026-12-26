@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import {
   MUSCLE_GROUP_LABELS,
+  computeBiometricSummary,
+  computeTrainingPrescriptions,
   type Exercise,
   type TemplateExercise,
   type WorkoutTemplate,
@@ -83,6 +85,41 @@ export function TemplatesPage() {
     if (!jsonInput.trim()) return null;
     return parseWorkoutJsonPayload(jsonInput, data.exercises);
   }, [jsonInput, data.exercises]);
+
+  const trainingPrescriptions = useMemo(() => {
+    const summary = computeBiometricSummary(
+      data.biometricReadings,
+      data.biometricTargets,
+      data.sessions,
+      data.exercises
+    );
+    return computeTrainingPrescriptions(summary, data.templates, data.exercises);
+  }, [data.biometricReadings, data.biometricTargets, data.sessions, data.exercises, data.templates]);
+
+  const priorityTemplateIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of trainingPrescriptions) {
+      for (const id of p.matchingTemplateIds) set.add(id);
+    }
+    return set;
+  }, [trainingPrescriptions]);
+
+  async function addSpecificExerciseToActive(exerciseId: string) {
+    if (!activeTemplate) return;
+    const newTe: TemplateExercise = {
+      id: `te-${Date.now()}`,
+      templateId: activeTemplate.id,
+      exerciseId,
+      orderIndex: activeTemplate.exercises.length,
+      targetSets: 3,
+      targetReps: '8-12',
+      restSeconds: 90,
+    };
+    await applyTemplateUpdate({
+      ...activeTemplate,
+      exercises: [...activeTemplate.exercises, newTe],
+    });
+  }
 
   async function applyTemplateUpdate(updated: WorkoutTemplate) {
     if (isViewingDraft) {
@@ -244,6 +281,69 @@ export function TemplatesPage() {
         </div>
       </div>
 
+      {/* Biometric-to-Exercise Training Prescriptions */}
+      {trainingPrescriptions.length > 0 && (
+        <div className="ssr-card rounded-xl border border-[#38BDF8]/35 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-widest text-[#67E8F9]">
+              <Sparkles className="h-3.5 w-3.5" /> Biometric Training Direction
+            </span>
+            <span className="font-mono text-[10px] text-[#7A7566]">
+              TIED TO LATEST MEASUREMENTS &amp; 14D VOLUME
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {trainingPrescriptions.map((rx) => {
+              const activeExIds = new Set(activeTemplate?.exercises.map((e) => e.exerciseId) ?? []);
+              return (
+                <div
+                  key={rx.directiveId}
+                  className="rounded-lg border border-[#2E382E] bg-[#0E110E] p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-[Oswald] text-base uppercase tracking-wide text-[#EDE4CE]">
+                      {rx.title}
+                    </h3>
+                    <span className="rounded bg-[#0E3A4D] px-2 py-0.5 font-mono text-[10px] text-[#67E8F9]">
+                      {rx.currentWeeklySets} SETS/WK
+                    </span>
+                  </div>
+                  <p className="text-xs font-medium text-[#E2C07A]">{rx.exerciseActionLine}</p>
+                  <p className="font-mono text-[10px] text-[#7A7566]">{rx.rationale}</p>
+                  {rx.recommendedExercises.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {rx.recommendedExercises.map((ex) => {
+                        const alreadyIn = activeExIds.has(ex.id);
+                        return (
+                          <button
+                            key={ex.id}
+                            type="button"
+                            disabled={!activeTemplate || alreadyIn}
+                            onClick={() => void addSpecificExerciseToActive(ex.id)}
+                            title={
+                              alreadyIn
+                                ? `Already in ${activeTemplate?.name}`
+                                : `Add ${ex.name} to ${activeTemplate?.name ?? 'workout'}`
+                            }
+                            className={`rounded border px-2 py-0.5 font-mono text-[10px] transition ${
+                              alreadyIn
+                                ? 'border-[#4ADE80]/40 bg-[#143320]/40 text-[#4ADE80] cursor-default'
+                                : 'border-[#38BDF8]/40 bg-[#0E3A4D]/40 text-[#67E8F9] hover:bg-[#0E3A4D] cursor-pointer'
+                            }`}
+                          >
+                            {alreadyIn ? `✓ ${ex.name}` : `+ ${ex.name}`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left list */}
         <div className="space-y-3 lg:col-span-4">
@@ -291,6 +391,7 @@ export function TemplatesPage() {
 
           {data.templates.map((tpl) => {
             const active = tpl.id === selectedId;
+            const isPriority = priorityTemplateIds.has(tpl.id);
             return (
               <div
                 key={tpl.id}
@@ -301,9 +402,16 @@ export function TemplatesPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-mono text-[10px] uppercase tracking-widest text-[#C5A059]">
-                      {tpl.codename || 'OPERATION'}
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="font-mono text-[10px] uppercase tracking-widest text-[#C5A059]">
+                        {tpl.codename || 'OPERATION'}
+                      </p>
+                      {isPriority && (
+                        <span className="rounded bg-[#0E3A4D] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#67E8F9]">
+                          PRIORITY
+                        </span>
+                      )}
+                    </div>
                     <h3 className="font-[Oswald] text-lg uppercase tracking-wide text-[#EDE4CE]">
                       {tpl.name}
                     </h3>

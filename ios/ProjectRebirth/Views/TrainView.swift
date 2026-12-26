@@ -63,6 +63,24 @@ struct TrainView: View {
         Dictionary(uniqueKeysWithValues: store.data.exercises.map { ($0.id, $0) })
     }
 
+    private var trainingPrescriptions: [TrainingPrescription] {
+        let summary = BiometricsEngine.computeSummary(
+            readings: store.data.biometricReadings,
+            targets: store.data.biometricTargets,
+            sessions: store.data.sessions,
+            exercises: store.data.exercises
+        )
+        return BiometricsEngine.trainingPrescriptions(
+            summary: summary,
+            templates: store.data.templates,
+            exercises: store.data.exercises
+        )
+    }
+
+    private var priorityTemplateIds: Set<String> {
+        Set(trainingPrescriptions.flatMap(\.matchingTemplateIds))
+    }
+
     private var completionFraction: Double {
         let total = blocks.reduce(0) { $0 + $1.sets.count }
         guard total > 0 else { return 0 }
@@ -162,22 +180,67 @@ struct TrainView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
 
+                if !trainingPrescriptions.isEmpty {
+                    Label("BIOMETRIC TRAINING FOCUS", systemImage: "scope")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .tracking(1.4)
+                        .foregroundStyle(SSRTheme.vitaRayBright)
+                        .padding(.top, 4)
+
+                    VStack(spacing: 8) {
+                        ForEach(trainingPrescriptions) { rx in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(rx.title)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(SSRTheme.textPrimary)
+                                    Spacer()
+                                    Text("\(String(format: "%.0f", rx.currentWeeklySets)) SETS/WK")
+                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(SSRTheme.vitaRayBright)
+                                }
+                                Text(rx.exerciseActionLine)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(SSRTheme.brassBright)
+                                Text(rx.rationale)
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.textMuted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .ssrCard(highlight: SSRTheme.vitaRay.opacity(0.4))
+                        }
+                    }
+                }
+
                 Text("OR PICK A WORKOUT")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .tracking(1.4)
                     .foregroundStyle(SSRTheme.brass)
                     .padding(.top, 8)
 
+                let priIds = priorityTemplateIds
                 ForEach(store.data.templates) { tpl in
+                    let isPriority = priIds.contains(tpl.id)
                     Button {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         startFromTemplate(tpl)
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(tpl.codename)
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(SSRTheme.brass)
+                                HStack(spacing: 6) {
+                                    Text(tpl.codename)
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(SSRTheme.brass)
+                                    if isPriority {
+                                        Text("PRIORITY")
+                                            .font(.system(size: 8, weight: .black, design: .monospaced))
+                                            .foregroundStyle(SSRTheme.vitaRayBright)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 2)
+                                            .background(SSRTheme.vitaRayDim)
+                                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                                    }
+                                }
                                 Text(tpl.name)
                                     .font(.headline)
                                     .foregroundStyle(SSRTheme.textPrimary)
@@ -189,7 +252,7 @@ struct TrainView: View {
                             Image(systemName: "chevron.right")
                                 .foregroundStyle(SSRTheme.textMuted)
                         }
-                        .ssrCard()
+                        .ssrCard(highlight: isPriority ? SSRTheme.vitaRay.opacity(0.45) : nil)
                     }
                     .buttonStyle(.plain)
                 }

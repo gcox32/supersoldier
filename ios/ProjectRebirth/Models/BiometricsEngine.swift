@@ -64,6 +64,19 @@ struct BiometricSummary {
     let directives: [BiometricDirective]
 }
 
+struct TrainingPrescription: Identifiable {
+    var id: String { directiveId }
+    let directiveId: String
+    let metricKey: BiometricKey
+    let title: String
+    let rationale: String
+    let targetMuscleGroups: [MuscleGroup]
+    let currentWeeklySets: Double
+    let recommendedExercises: [Exercise]
+    let matchingTemplateIds: [String]
+    let exerciseActionLine: String
+}
+
 enum BiometricsEngine {
     static func backfillReadings(from logs: [BodyMetricLog]) -> [BiometricReading] {
         var result: [BiometricReading] = []
@@ -537,6 +550,65 @@ enum BiometricsEngine {
             weeklySetsByMuscle: weeklySets,
             directives: directives
         )
+    }
+
+    static func trainingPrescriptions(
+        summary: BiometricSummary,
+        templates: [WorkoutTemplate],
+        exercises: [Exercise]
+    ) -> [TrainingPrescription] {
+        let trainingDirs = summary.directives.filter { $0.domain == .training && !$0.targetMuscleGroups.isEmpty }
+
+        func eqRank(_ eq: String) -> Int {
+            if eq == "barbell" { return 3 }
+            if eq == "dumbbell" { return 2 }
+            if eq == "cable" || eq == "bodyweight" { return 1 }
+            return 0
+        }
+
+        return trainingDirs.map { dir in
+            let groupSet = Set(dir.targetMuscleGroups.map(\.rawValue))
+            let metricKey = dir.metricKeysUsed.first ?? .shoulders
+
+            let matching = exercises
+                .filter { ex in
+                    groupSet.contains(ex.muscleGroup)
+                        || (ex.secondaryMuscles ?? []).contains(where: { groupSet.contains($0) })
+                }
+                .sorted { a, b in
+                    let aPri = groupSet.contains(a.muscleGroup) ? 1 : 0
+                    let bPri = groupSet.contains(b.muscleGroup) ? 1 : 0
+                    if bPri != aPri { return bPri < aPri }
+                    return eqRank(a.equipment) > eqRank(b.equipment)
+                }
+                .prefix(4)
+
+            let primaryIds = Set(exercises.filter { groupSet.contains($0.muscleGroup) }.map(\.id))
+            let matchingTemplateIds = templates
+                .filter { tpl in tpl.exercises.contains(where: { primaryIds.contains($0.exerciseId) }) }
+                .map(\.id)
+
+            let currentSets = round1(
+                dir.targetMuscleGroups.reduce(0.0) { $0 + (summary.weeklySetsByMuscle[$1] ?? 0) }
+            )
+
+            let topNames = matching.prefix(2).map(\.name)
+            let actionLine = topNames.isEmpty
+                ? dir.action
+                : "Increase \(topNames.joined(separator: " & ")) volume (+3–5 sets/wk) or frequency."
+
+            return TrainingPrescription(
+                directiveId: dir.id,
+                metricKey: metricKey,
+                title: dir.title,
+                rationale: dir.rationale,
+                targetMuscleGroups: dir.targetMuscleGroups,
+                currentWeeklySets: currentSets,
+                recommendedExercises: Array(matching),
+                matchingTemplateIds: matchingTemplateIds,
+                exerciseActionLine: actionLine
+            )
+        }
     }
 
     private static func round1(_ v: Double) -> Double { (v * 10).rounded() / 10 }

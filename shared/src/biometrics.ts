@@ -9,6 +9,7 @@ import type {
   Exercise,
   MuscleGroup,
   WorkoutSession,
+  WorkoutTemplate,
 } from './types';
 
 export interface BiometricMetricMeta {
@@ -920,4 +921,96 @@ export function computeBiometricSummary(
     weeklySetsByMuscle,
     directives,
   };
+}
+
+export const BIOMETRIC_TO_MUSCLES: Partial<Record<BiometricKey, MuscleGroup[]>> = {
+  shoulders: ['shoulders', 'back'],
+  chest: ['chest'],
+  arms: ['biceps', 'triceps'],
+  thighs: ['quads', 'hamstrings', 'glutes'],
+  calves: ['calves'],
+  waist: ['core'],
+};
+
+export interface TrainingPrescription {
+  directiveId: string;
+  metricKey: BiometricKey;
+  title: string;
+  rationale: string;
+  targetMuscleGroups: MuscleGroup[];
+  currentWeeklySets: number;
+  recommendedExercises: Exercise[];
+  matchingTemplateIds: string[];
+  exerciseActionLine: string;
+}
+
+/**
+ * Connects lagging biometric measurements -> target MuscleGroups -> specific Exercises in the Armory -> Workout Templates.
+ */
+export function computeTrainingPrescriptions(
+  summary: BiometricSummary,
+  templates: WorkoutTemplate[],
+  exercises: Exercise[]
+): TrainingPrescription[] {
+  const trainingDirectives = summary.directives.filter(
+    (d) => d.domain === 'training' && d.targetMuscleGroups && d.targetMuscleGroups.length > 0
+  );
+
+  const equipmentPriority = (eq: Exercise['equipment']): number => {
+    if (eq === 'barbell') return 3;
+    if (eq === 'dumbbell') return 2;
+    if (eq === 'cable' || eq === 'bodyweight') return 1;
+    return 0;
+  };
+
+  return trainingDirectives.map((dir) => {
+    const groups = new Set(dir.targetMuscleGroups ?? []);
+    const metricKey = dir.metricKeysUsed[0] ?? 'shoulders';
+
+    // Rank Armory exercises: primary muscle match first, then compound equipment
+    const matching = exercises
+      .filter(
+        (ex) =>
+          groups.has(ex.muscleGroup) ||
+          (ex.secondaryMuscles ?? []).some((m) => groups.has(m))
+      )
+      .sort((a, b) => {
+        const aPrimary = groups.has(a.muscleGroup) ? 1 : 0;
+        const bPrimary = groups.has(b.muscleGroup) ? 1 : 0;
+        if (bPrimary !== aPrimary) return bPrimary - aPrimary;
+        return equipmentPriority(b.equipment) - equipmentPriority(a.equipment);
+      })
+      .slice(0, 4);
+
+    const primaryIds = new Set(
+      exercises.filter((ex) => groups.has(ex.muscleGroup)).map((ex) => ex.id)
+    );
+    const matchingTemplateIds = templates
+      .filter((tpl) => tpl.exercises.some((te) => primaryIds.has(te.exerciseId)))
+      .map((tpl) => tpl.id);
+
+    const currentWeeklySets = Number(
+      (dir.targetMuscleGroups ?? [])
+        .reduce((acc, g) => acc + (summary.weeklySetsByMuscle[g] ?? 0), 0)
+        .toFixed(1)
+    );
+
+    const topNames = matching.slice(0, 2).map((e) => e.name);
+    const exerciseActionLine =
+      topNames.length > 0
+        ? `Increase ${topNames.join(' & ')} volume (+3–5 sets/wk) or frequency.`
+        : dir.action;
+
+    return {
+      directiveId: dir.id,
+      metricKey,
+      title: dir.title,
+      rationale: dir.rationale,
+      targetMuscleGroups: dir.targetMuscleGroups ?? [],
+      currentWeeklySets,
+      recommendedExercises: matching,
+      matchingTemplateIds,
+      exerciseActionLine,
+    };
+  });
 }
