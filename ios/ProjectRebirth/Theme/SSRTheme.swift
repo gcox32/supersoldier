@@ -61,7 +61,7 @@ struct SSRCardModifier: ViewModifier {
 }
 
 struct SSRInteractiveCardModifier: ViewModifier {
-    var accent: Color? = nil
+    var highlight: Color? = nil
 
     func body(content: Content) -> some View {
         content
@@ -73,17 +73,10 @@ struct SSRInteractiveCardModifier: ViewModifier {
                     endPoint: .bottom
                 )
             )
-            .overlay(alignment: .leading) {
-                if let accent {
-                    Rectangle()
-                        .fill(accent)
-                        .frame(width: 3)
-                }
-            }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(SSRTheme.borderBright, lineWidth: 1)
+                    .stroke(highlight ?? SSRTheme.borderBright, lineWidth: 1)
             )
             .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
     }
@@ -103,7 +96,7 @@ extension View {
         modifier(SSRCardModifier(highlight: highlight))
     }
 
-    func ssrInteractiveCard(accent: Color? = nil) -> some View {
-        modifier(SSRInteractiveCardModifier(accent: accent))
+    func ssrInteractiveCard(highlight: Color? = nil) -> some View {
+        modifier(SSRInteractiveCardModifier(highlight: highlight))
     }
 }

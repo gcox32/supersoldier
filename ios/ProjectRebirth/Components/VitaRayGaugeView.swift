@@ -86,12 +86,6 @@ struct VitaRayGaugeView: View {
                     .lineLimit(2)
             }
             .multilineTextAlignment(.leading)
-
-            if onTap != nil {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(SSRTheme.textMuted)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -103,7 +97,7 @@ struct VitaRayGaugeView: View {
                 onTap()
             } label: {
                 cardContent
-                    .ssrInteractiveCard(accent: SSRTheme.vitaRay)
+                    .ssrInteractiveCard(highlight: SSRTheme.vitaRay.opacity(0.35))
             }
             .buttonStyle(SSRCardButtonStyle())
         } else {

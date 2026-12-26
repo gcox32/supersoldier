@@ -148,12 +148,6 @@ struct WorkoutCalendarView: View {
                             .background(SSRTheme.vitaRayDim)
                             .clipShape(Capsule())
                     }
-                } else {
-                    HStack(spacing: 8) {
-                        legendDot(color: SSRTheme.success, label: "Done")
-                        legendDot(color: SSRTheme.brassBright, label: "Plan")
-                        legendDot(color: SSRTheme.vitaRayBright, label: "Fuel")
-                    }
                 }
             }
 
@@ -419,15 +413,6 @@ struct WorkoutCalendarView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(SSRTheme.brass.opacity(0.4), lineWidth: 1)
         )
-    }
-
-    private func legendDot(color: Color, label: String) -> some View {
-        HStack(spacing: 4) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(label)
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(SSRTheme.textMuted)
-        }
     }
 
     private func shiftMonth(by delta: Int) {

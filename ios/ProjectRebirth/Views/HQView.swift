@@ -68,22 +68,17 @@ struct HQView: View {
                         onOpenTab(2)
                     } label: {
                         let fuel = todayFueling
-                        HStack(alignment: .center, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Label("TODAY'S FUELING", systemImage: "fork.knife")
-                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                    .tracking(1.2)
-                                    .foregroundStyle(SSRTheme.brassBright)
-                                HStack(spacing: 8) {
-                                    fuelingMini("KCAL", "\(fuel.totals.kcal)/\(fuel.targets.targetKcal)", SSRTheme.textPrimary)
-                                    fuelingMini("P", "\(Int(fuel.totals.proteinG))/\(fuel.targets.targetProteinG)g", SSRTheme.vitaRayBright)
-                                    fuelingMini("C", "\(Int(fuel.totals.carbsG))/\(fuel.targets.targetCarbsG)g", SSRTheme.brassBright)
-                                    fuelingMini("F", "\(Int(fuel.totals.fatG))/\(fuel.targets.targetFatG)g", SSRTheme.success)
-                                }
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("TODAY'S FUELING", systemImage: "fork.knife")
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .tracking(1.2)
+                                .foregroundStyle(SSRTheme.brassBright)
+                            HStack(spacing: 8) {
+                                fuelingMini("KCAL", "\(fuel.totals.kcal)/\(fuel.targets.targetKcal)", SSRTheme.textPrimary)
+                                fuelingMini("P", "\(Int(fuel.totals.proteinG))/\(fuel.targets.targetProteinG)g", SSRTheme.vitaRayBright)
+                                fuelingMini("C", "\(Int(fuel.totals.carbsG))/\(fuel.targets.targetCarbsG)g", SSRTheme.brassBright)
+                                fuelingMini("F", "\(Int(fuel.totals.fatG))/\(fuel.targets.targetFatG)g", SSRTheme.success)
                             }
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(SSRTheme.textMuted)
                         }
                         .ssrInteractiveCard()
                     }

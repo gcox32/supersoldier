@@ -388,52 +388,44 @@ struct DirectiveRowCard: View {
     }
 
     private var cardContent: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(directive.domain.rawValue.uppercased())
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(directive.domain.rawValue.uppercased())
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(highlightColor)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(highlightColor.opacity(0.16))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                Spacer()
+                if directive.confidence != .high {
+                    Text(directive.confidence == .low ? "STALE DATA" : "PARTIAL")
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(highlightColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(highlightColor.opacity(0.16))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                    Spacer()
-                    if directive.confidence != .high {
-                        Text(directive.confidence == .low ? "STALE DATA" : "PARTIAL")
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .foregroundStyle(SSRTheme.brass)
-                    }
+                        .foregroundStyle(SSRTheme.brass)
                 }
-
-                Text(directive.title)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(SSRTheme.textPrimary)
-
-                Text(directive.action)
-                    .font(.caption)
-                    .foregroundStyle(SSRTheme.textSecondary)
-
-                Text(directive.rationale)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(SSRTheme.textMuted)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .multilineTextAlignment(.leading)
 
-            if onTap != nil {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(SSRTheme.textMuted)
-            }
+            Text(directive.title)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(SSRTheme.textPrimary)
+
+            Text(directive.action)
+                .font(.caption)
+                .foregroundStyle(SSRTheme.textSecondary)
+
+            Text(directive.rationale)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(SSRTheme.textMuted)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.leading)
     }
 
     var body: some View {
         if let onTap {
             Button(action: onTap) {
                 cardContent
-                    .ssrInteractiveCard(accent: highlightColor)
+                    .ssrInteractiveCard(highlight: highlightColor.opacity(0.45))
             }
             .buttonStyle(SSRCardButtonStyle())
         } else {
