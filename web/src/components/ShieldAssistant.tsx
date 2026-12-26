@@ -202,11 +202,16 @@ export function ShieldAssistant({
   return (
     <>
       {/* Chat Popover Window */}
-      {open && (
-        <section
-          aria-label="Project: Rebirth Database Assistant"
-          className="fixed bottom-22 right-5 z-40 flex h-[min(600px,calc(100vh-7.5rem))] w-[calc(100vw-2.5rem)] max-w-[430px] flex-col rounded-xl border border-[#2E382E] bg-[#121612] shadow-2xl shadow-black/70"
-        >
+      <section
+        aria-label="Project: Rebirth Database Assistant"
+        aria-hidden={!open}
+        inert={!open}
+        className={`fixed bottom-22 right-5 z-40 flex h-[min(600px,calc(100vh-7.5rem))] w-[calc(100vw-2.5rem)] max-w-[430px] origin-bottom-right flex-col rounded-xl border border-[#2E382E] bg-[#121612] shadow-2xl shadow-black/70 transition-all will-change-transform ${
+          open
+            ? 'pointer-events-auto translate-y-0 scale-100 opacity-100 duration-200 ease-out'
+            : 'pointer-events-none translate-y-3 scale-95 opacity-0 duration-150 ease-in'
+        }`}
+      >
           {/* Header */}
           <header className="flex items-center justify-between gap-3 rounded-t-xl border-b border-[#2E382E] bg-[#151A15] px-4 py-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -398,8 +403,7 @@ export function ShieldAssistant({
               Enter to send · Shift+Enter for new line · Esc to close
             </p>
           </form>
-        </section>
-      )}
+      </section>
 
       {/* Persistent Clickable Shield FAB */}
       <button
