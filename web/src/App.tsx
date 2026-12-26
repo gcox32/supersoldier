@@ -19,6 +19,7 @@ import {
   NavTrainIcon,
 } from './components/SSRNavIcons';
 import { LoginScreen } from './components/LoginScreen';
+import { ShieldAssistant } from './components/ShieldAssistant';
 import { AuthProvider, useAuth } from './lib/auth';
 import { StoreProvider, useStore } from './lib/store';
 import { DashboardPage } from './pages/DashboardPage';
@@ -176,9 +177,12 @@ function Shell() {
         </div>
       </main>
 
+      {/* Persistent Bottom-Right Shield Assistant */}
+      <ShieldAssistant onNavigate={setTab} />
+
       {/* Toast */}
       {statusMessage && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-lg border border-[#38BDF8]/50 bg-[#0E3A4D] px-4 py-2.5 font-mono text-xs text-[#67E8F9] shadow-xl">
+        <div className="fixed bottom-6 right-24 z-50 rounded-lg border border-[#38BDF8]/50 bg-[#0E3A4D] px-4 py-2.5 font-mono text-xs text-[#67E8F9] shadow-xl">
           {statusMessage}
         </div>
       )}
