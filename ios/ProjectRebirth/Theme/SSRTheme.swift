@@ -51,13 +51,7 @@ struct SSRCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(14)
-            .background(
-                LinearGradient(
-                    colors: [SSRTheme.bgCard, SSRTheme.bgSecondary],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+            .background(SSRTheme.bgSecondary)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -66,8 +60,50 @@ struct SSRCardModifier: ViewModifier {
     }
 }
 
+struct SSRInteractiveCardModifier: ViewModifier {
+    var accent: Color? = nil
+
+    func body(content: Content) -> some View {
+        content
+            .padding(14)
+            .background(
+                LinearGradient(
+                    colors: [SSRTheme.bgElevated, SSRTheme.bgCard],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .overlay(alignment: .leading) {
+                if let accent {
+                    Rectangle()
+                        .fill(accent)
+                        .frame(width: 3)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(SSRTheme.borderBright, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
+    }
+}
+
+struct SSRCardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
+            .brightness(configuration.isPressed ? 0.05 : 0)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+    }
+}
+
 extension View {
     func ssrCard(highlight: Color? = nil) -> some View {
         modifier(SSRCardModifier(highlight: highlight))
+    }
+
+    func ssrInteractiveCard(accent: Color? = nil) -> some View {
+        modifier(SSRInteractiveCardModifier(accent: accent))
     }
 }

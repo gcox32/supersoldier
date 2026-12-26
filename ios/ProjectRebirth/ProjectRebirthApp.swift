@@ -5,6 +5,7 @@ struct ProjectRebirthApp: App {
     @StateObject private var store = SSRStore()
     @State private var selectedTab = 0
     @State private var pendingTemplate: WorkoutTemplate? = nil
+    @State private var scrollToRebirthTiers = false
 
     var body: some Scene {
         WindowGroup {
@@ -16,6 +17,10 @@ struct ProjectRebirthApp: App {
                     },
                     onOpenTab: { tab in
                         selectedTab = tab
+                    },
+                    onOpenProgressionTiers: {
+                        scrollToRebirthTiers = true
+                        selectedTab = 4
                     }
                 )
                 .tabItem {
@@ -41,7 +46,12 @@ struct ProjectRebirthApp: App {
                     }
                     .tag(3)
 
-                RebirthView()
+                RebirthView(
+                    onOpenTab: { tab in
+                        selectedTab = tab
+                    },
+                    scrollToTiers: $scrollToRebirthTiers
+                )
                     .tabItem {
                         Label("Rebirth", systemImage: "figure.strengthtraining.traditional")
                     }

@@ -6,11 +6,12 @@ struct VitaRayGaugeView: View {
     let rankTitle: String
     let score: Int
     let nextLabel: String
+    var onTap: (() -> Void)? = nil
 
     @State private var glowPulse = false
 
-    var body: some View {
-        HStack(spacing: 16) {
+    private var cardContent: some View {
+        HStack(spacing: 14) {
             ZStack {
                 // Outer brass dial ticks
                 ForEach(0..<24, id: \.self) { tick in
@@ -84,8 +85,31 @@ struct VitaRayGaugeView: View {
                     .foregroundStyle(SSRTheme.textSecondary)
                     .lineLimit(2)
             }
+            .multilineTextAlignment(.leading)
+
+            if onTap != nil {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(SSRTheme.textMuted)
+            }
         }
-        .ssrCard(highlight: SSRTheme.vitaRay.opacity(0.35))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var body: some View {
+        if let onTap {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onTap()
+            } label: {
+                cardContent
+                    .ssrInteractiveCard(accent: SSRTheme.vitaRay)
+            }
+            .buttonStyle(SSRCardButtonStyle())
+        } else {
+            cardContent
+                .ssrCard()
+        }
     }
 }
 

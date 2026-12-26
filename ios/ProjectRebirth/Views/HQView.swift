@@ -4,6 +4,7 @@ struct HQView: View {
     @EnvironmentObject var store: SSRStore
     var onStartTemplate: (WorkoutTemplate) -> Void
     var onOpenTab: (Int) -> Void = { _ in }
+    var onOpenProgressionTiers: () -> Void = {}
     @State private var showSettings = false
     @State private var quickLogMetric: BiometricKey? = nil
 
@@ -49,7 +50,7 @@ struct HQView: View {
                         SSRReelView(asset: hero, height: 205)
                     }
 
-                    // Vita-Ray Chamber Dial
+                    // Vita-Ray Chamber Dial (Tappable -> Rebirth Progression Tiers)
                     VitaRayGaugeView(
                         progress: rankInfo.fraction,
                         rankCode: rankInfo.currentRank.code,
@@ -57,7 +58,8 @@ struct HQView: View {
                         score: rankInfo.score,
                         nextLabel: rankInfo.nextRank.map {
                             "\(rankInfo.pointsToNext) PTS TO \($0.title.uppercased())"
-                        } ?? "MAX LEVEL ACHIEVED"
+                        } ?? "MAX LEVEL ACHIEVED",
+                        onTap: onOpenProgressionTiers
                     )
 
                     // Today's Fueling Summary (Tappable -> Nutrition Tab)
@@ -66,31 +68,26 @@ struct HQView: View {
                         onOpenTab(2)
                     } label: {
                         let fuel = todayFueling
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
+                        HStack(alignment: .center, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 8) {
                                 Label("TODAY'S FUELING", systemImage: "fork.knife")
                                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                                     .tracking(1.2)
                                     .foregroundStyle(SSRTheme.brassBright)
-                                Spacer()
-                                HStack(spacing: 3) {
-                                    Text("LOG FOOD")
-                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 9, weight: .bold))
+                                HStack(spacing: 8) {
+                                    fuelingMini("KCAL", "\(fuel.totals.kcal)/\(fuel.targets.targetKcal)", SSRTheme.textPrimary)
+                                    fuelingMini("P", "\(Int(fuel.totals.proteinG))/\(fuel.targets.targetProteinG)g", SSRTheme.vitaRayBright)
+                                    fuelingMini("C", "\(Int(fuel.totals.carbsG))/\(fuel.targets.targetCarbsG)g", SSRTheme.brassBright)
+                                    fuelingMini("F", "\(Int(fuel.totals.fatG))/\(fuel.targets.targetFatG)g", SSRTheme.success)
                                 }
-                                .foregroundStyle(SSRTheme.vitaRayBright)
                             }
-                            HStack(spacing: 8) {
-                                fuelingMini("KCAL", "\(fuel.totals.kcal)/\(fuel.targets.targetKcal)", SSRTheme.textPrimary)
-                                fuelingMini("P", "\(Int(fuel.totals.proteinG))/\(fuel.targets.targetProteinG)g", SSRTheme.vitaRayBright)
-                                fuelingMini("C", "\(Int(fuel.totals.carbsG))/\(fuel.targets.targetCarbsG)g", SSRTheme.brassBright)
-                                fuelingMini("F", "\(Int(fuel.totals.fatG))/\(fuel.targets.targetFatG)g", SSRTheme.success)
-                            }
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(SSRTheme.textMuted)
                         }
-                        .ssrCard()
+                        .ssrInteractiveCard()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SSRCardButtonStyle())
 
                     // Top Mission Priorities (Biometric Diagnostics)
                     if !biometricSummary.directives.isEmpty {

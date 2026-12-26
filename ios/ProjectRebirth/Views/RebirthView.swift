@@ -4,10 +4,20 @@ import SwiftUI
 
 struct RebirthView: View {
     @EnvironmentObject var store: SSRStore
+    var onOpenTab: (Int) -> Void = { _ in }
+    @Binding var scrollToTiers: Bool
     @State private var showLogSheet = false
     @State private var showTargetsSheet = false
     @State private var selectedMetric: BiometricKey = .weight
     @State private var preselectedLogMetric: BiometricKey = .weight
+
+    init(
+        onOpenTab: @escaping (Int) -> Void = { _ in },
+        scrollToTiers: Binding<Bool> = .constant(false)
+    ) {
+        self.onOpenTab = onOpenTab
+        self._scrollToTiers = scrollToTiers
+    }
 
     private var rankInfo: RebirthRanks.Progress {
         RebirthRanks.progress(for: store.data.sessions)
@@ -42,8 +52,9 @@ struct RebirthView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
                     // Derived Body Composition KPI Grid
                     let vTaper = summary.ratios.first(where: { $0.id == "v_taper" })
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -91,11 +102,10 @@ struct RebirthView: View {
                     } else {
                         VStack(spacing: 10) {
                             ForEach(summary.directives) { dir in
-                                DirectiveRowCard(directive: dir) { key in
-                                    preselectedLogMetric = key
-                                    selectedMetric = key
-                                    showLogSheet = true
-                                }
+                                DirectiveRowCard(
+                                    directive: dir,
+                                    onTap: { handleDirectiveTap(dir) }
+                                )
                             }
                         }
                     }
@@ -244,6 +254,7 @@ struct RebirthView: View {
                         .tracking(1.4)
                         .foregroundStyle(SSRTheme.brass)
                         .padding(.top, 4)
+                        .id("progression-tiers")
 
                     VStack(spacing: 8) {
                         ForEach(RebirthRanks.all) { rank in
@@ -267,6 +278,27 @@ struct RebirthView: View {
                     }
                 }
                 .padding(16)
+                }
+                .onAppear {
+                    if scrollToTiers {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            withAnimation(.easeInOut(duration: 0.35)) {
+                                proxy.scrollTo("progression-tiers", anchor: .top)
+                            }
+                            scrollToTiers = false
+                        }
+                    }
+                }
+                .onChange(of: scrollToTiers) { _, shouldScroll in
+                    if shouldScroll {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            withAnimation(.easeInOut(duration: 0.35)) {
+                                proxy.scrollTo("progression-tiers", anchor: .top)
+                            }
+                            scrollToTiers = false
+                        }
+                    }
+                }
             }
             .background(SSRTheme.bgPrimary.ignoresSafeArea())
             .refreshable {
@@ -300,6 +332,21 @@ struct RebirthView: View {
             }
         }
     }
+
+    private func handleDirectiveTap(_ directive: BiometricDirective) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        switch directive.domain {
+        case .measurement:
+            let key = directive.metricKeysUsed.first ?? .weight
+            preselectedLogMetric = key
+            selectedMetric = key
+            showLogSheet = true
+        case .training:
+            onOpenTab(1)
+        case .nutrition:
+            onOpenTab(2)
+        }
+    }
 }
 
 private struct BiometricKpiCard: View {
@@ -330,7 +377,6 @@ private struct BiometricKpiCard: View {
 struct DirectiveRowCard: View {
     let directive: BiometricDirective
     var onTap: (() -> Void)? = nil
-    var onQuickLog: ((BiometricKey) -> Void)? = nil
 
     private var highlightColor: Color {
         switch directive.priority {
@@ -341,84 +387,58 @@ struct DirectiveRowCard: View {
         }
     }
 
-    private var actionHint: String? {
-        guard onTap != nil else { return nil }
-        switch directive.domain {
-        case .measurement:
-            if let key = directive.metricKeysUsed.first {
-                return "Log \(key.shortLabel)"
-            }
-            return "Log Biometric"
-        case .training:
-            return "Open Train"
-        case .nutrition:
-            return "Open Nutrition"
-        }
-    }
-
     private var cardContent: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(directive.domain.rawValue.uppercased())
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(highlightColor)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(highlightColor.opacity(0.16))
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                Spacer()
-                if directive.confidence != .high {
-                    Text(directive.confidence == .low ? "STALE DATA" : "PARTIAL")
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(directive.domain.rawValue.uppercased())
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(SSRTheme.brass)
-                }
-                if let hint = actionHint {
-                    HStack(spacing: 3) {
-                        Text(hint.uppercased())
+                        .foregroundStyle(highlightColor)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(highlightColor.opacity(0.16))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                    Spacer()
+                    if directive.confidence != .high {
+                        Text(directive.confidence == .low ? "STALE DATA" : "PARTIAL")
                             .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(SSRTheme.brass)
                     }
-                    .foregroundStyle(SSRTheme.vitaRayBright)
                 }
+
+                Text(directive.title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(SSRTheme.textPrimary)
+
+                Text(directive.action)
+                    .font(.caption)
+                    .foregroundStyle(SSRTheme.textSecondary)
+
+                Text(directive.rationale)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(SSRTheme.textMuted)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.leading)
 
-            Text(directive.title)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(SSRTheme.textPrimary)
-
-            Text(directive.action)
-                .font(.caption)
-                .foregroundStyle(SSRTheme.textSecondary)
-
-            Text(directive.rationale)
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(SSRTheme.textMuted)
-
-            if onTap == nil, directive.domain == .measurement, let key = directive.metricKeysUsed.first, let onQuickLog {
-                Button {
-                    onQuickLog(key)
-                } label: {
-                    Text("Log \(key.shortLabel) →")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(SSRTheme.vitaRayBright)
-                }
-                .padding(.top, 2)
+            if onTap != nil {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(SSRTheme.textMuted)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .multilineTextAlignment(.leading)
-        .ssrCard(highlight: highlightColor.opacity(0.45))
     }
 
     var body: some View {
         if let onTap {
             Button(action: onTap) {
                 cardContent
+                    .ssrInteractiveCard(accent: highlightColor)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SSRCardButtonStyle())
         } else {
             cardContent
+                .ssrCard(highlight: highlightColor.opacity(0.35))
         }
     }
 }
