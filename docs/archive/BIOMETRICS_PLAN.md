@@ -1,6 +1,6 @@
 # Project: Rebirth — Biometrics & Diagnostic Prescription Plan
 
-> **Status:** Future Plan (Architecture & Roadmap)  
+> **Status:** Archived (Implemented)  
 > **Scope:** `shared/`, `supabase/`, `web/` (`RebirthPage`, `DashboardPage`), `ios/` (`RebirthView`, `HQView`)  
 > **Related:** [Nutrition & Fueling System Plan](./NUTRITION_PLAN.md)
 
@@ -179,7 +179,7 @@ create table if not exists public.biometric_targets (
 
 ## 6. UI Components & Surfaces
 
-All Web UI additions follow [`docs/DESIGN.md`](./DESIGN.md) (SSR visual tokens, `Dropdown` component instead of native `<select>`, and `not-first:before:` zero-hover-deadspace bridges on all stacked interactive lists).
+All Web UI additions follow [`docs/DESIGN.md`](../DESIGN.md) (SSR visual tokens, `Dropdown` component instead of native `<select>`, and `not-first:before:` zero-hover-deadspace bridges on all stacked interactive lists).
 
 ### Desktop SSR Command Center (`web/`)
 - **Upgraded `RebirthPage` (Biometrics & Transformation):**

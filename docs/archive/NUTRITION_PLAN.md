@@ -1,6 +1,6 @@
 # Project: Rebirth — Nutrition & Fueling System Plan
 
-> **Status:** Future Plan (Architecture & Roadmap)  
+> **Status:** Archived (Implemented)  
 > **Scope:** `shared/`, `supabase/`, `web/` (Desktop SSR Command Center), `ios/` (Native SwiftUI Field App)  
 > **Prerequisite / Upstream:** [Biometrics & Diagnostic Prescription Plan](./BIOMETRICS_PLAN.md)
 
@@ -167,7 +167,7 @@ Every logging method follows the same core principle: **resolve against the user
 
 ### 4.1 Desktop SSR Command Center (`web/`)
 
-All Web UI views follow [`docs/DESIGN.md`](./DESIGN.md): SSR olive-charcoal surfaces, `Oswald` / `Inter` / `JetBrains Mono` typography, **zero hover deadspace** (`not-first:before:` bridging on all stacked interactive lists), and the shared **`Dropdown`** component (no native `<select>` elements).
+All Web UI views follow [`docs/DESIGN.md`](../DESIGN.md): SSR olive-charcoal surfaces, `Oswald` / `Inter` / `JetBrains Mono` typography, **zero hover deadspace** (`not-first:before:` bridging on all stacked interactive lists), and the shared **`Dropdown`** component (no native `<select>` elements).
 
 - **New Sidebar Tab:** `Nutrition` (with sub-tabs: **Daily Log**, **Food Library & Meals**, **Targets & Biometrics**).
 - **Daily Log View:**
