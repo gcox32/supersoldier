@@ -350,7 +350,7 @@ export function TemplatesPage() {
           {draft && (
             <div
               onClick={() => setSelectedId(DRAFT_SELECTION_KEY)}
-              className={`ssr-card relative cursor-pointer rounded-xl p-4 transition not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.75rem+1px)] ${
+              className={`ssr-card relative cursor-pointer rounded-xl p-4 transition ${
                 isViewingDraft
                   ? 'border-[#C5A059] bg-[#3D3118]/35'
                   : 'border-[#C5A059]/60 bg-[#3D3118]/15 hover:border-[#E2C07A]'
@@ -396,7 +396,7 @@ export function TemplatesPage() {
               <div
                 key={tpl.id}
                 onClick={() => setSelectedId(tpl.id)}
-                className={`ssr-card relative cursor-pointer rounded-xl p-4 transition not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.75rem+1px)] ${
+                className={`ssr-card relative cursor-pointer rounded-xl p-4 transition ${
                   active ? 'border-[#38BDF8] bg-[#0E3A4D]/25' : 'hover:border-[#C5A059]/50'
                 }`}
               >
@@ -545,7 +545,7 @@ export function TemplatesPage() {
                   options={exerciseOptions}
                   placeholder="Select an exercise..."
                   aria-label="Exercise to add to workout"
-                  className="min-w-[220px] flex-1"
+                  className="min-w-55 flex-1"
                 />
                 <button
                   type="button"
