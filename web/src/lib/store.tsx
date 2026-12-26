@@ -498,8 +498,72 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           updated_at: m.updatedAt,
         }))
       );
+      await supabase.from('foods').upsert(
+        SEED_FOODS.map((f) => ({
+          id: f.id,
+          name: f.name,
+          aliases: f.aliases,
+          brand: f.brand ?? null,
+          category: f.category,
+          prep_state: f.prepState,
+          barcode: f.barcode ?? null,
+          photo_url: f.photoUrl ?? null,
+          source: f.source,
+          external_id: f.externalId ?? null,
+          kcal_per_100g: f.kcalPer100g,
+          protein_per_100g: f.proteinPer100g,
+          carbs_per_100g: f.carbsPer100g,
+          fat_per_100g: f.fatPer100g,
+          fiber_per_100g: f.fiberPer100g ?? null,
+          is_favorite: Boolean(f.isFavorite),
+          use_count: f.useCount,
+          last_used_at: f.lastUsedAt ?? null,
+          created_at: f.createdAt,
+          updated_at: f.updatedAt,
+        })),
+        { onConflict: 'id', ignoreDuplicates: true }
+      );
+      await supabase.from('food_servings').upsert(
+        SEED_FOODS.flatMap((f) =>
+          f.servings.map((s) => ({
+            id: s.id,
+            food_id: f.id,
+            label: s.label,
+            gram_weight: s.gramWeight,
+            is_default: Boolean(s.isDefault),
+          }))
+        ),
+        { onConflict: 'id', ignoreDuplicates: true }
+      );
+      await supabase.from('meals').upsert(
+        SEED_MEALS.map((m) => ({
+          id: m.id,
+          name: m.name,
+          notes: m.notes ?? null,
+          servings_yield: m.servingsYield,
+          is_favorite: Boolean(m.isFavorite),
+          use_count: m.useCount,
+          last_used_at: m.lastUsedAt ?? null,
+          created_at: m.createdAt,
+          updated_at: m.updatedAt,
+        })),
+        { onConflict: 'id', ignoreDuplicates: true }
+      );
+      await supabase.from('meal_ingredients').upsert(
+        SEED_MEALS.flatMap((m) =>
+          m.ingredients.map((i) => ({
+            id: i.id,
+            meal_id: m.id,
+            food_id: i.foodId,
+            serving_id: i.servingId ?? null,
+            quantity: i.quantity,
+            gram_weight: i.gramWeight,
+          }))
+        ),
+        { onConflict: 'id', ignoreDuplicates: true }
+      );
       await fetchFromSupabase();
-      flashStatus('Starter data seeded to Supabase.');
+      flashStatus('Starter exercises, templates, media & food staples seeded to Supabase.');
     } finally {
       setLoading(false);
     }
