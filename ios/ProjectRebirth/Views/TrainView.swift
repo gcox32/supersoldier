@@ -26,6 +26,18 @@ struct WorkoutDebriefPayload: Identifiable {
     let score: Int
 }
 
+struct FullscreenCutPresentation: Identifiable {
+    let id = UUID()
+    let kind: Kind
+
+    enum Kind {
+        case missionStart(url: URL, kicker: String, title: String, quote: String?)
+        case stationComplete(url: URL, exerciseName: String, quote: String?)
+        case prCelebration(PRCelebrationPayload)
+        case workoutDebrief(WorkoutDebriefPayload)
+    }
+}
+
 struct TrainView: View {
     @EnvironmentObject var store: SSRStore
     @Binding var pendingTemplate: WorkoutTemplate?
@@ -42,11 +54,10 @@ struct TrainView: View {
     @State private var restIsBetweenExercises = false
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    // Sheets & Alerts
+    // Sheets & Fullscreen Cuts
     @State private var inspectExercise: Exercise? = nil
     @State private var showAddExercise = false
-    @State private var prPayload: PRCelebrationPayload? = nil
-    @State private var debriefPayload: WorkoutDebriefPayload? = nil
+    @State private var activeCut: FullscreenCutPresentation? = nil
 
     private var exerciseMap: [String: Exercise] {
         Dictionary(uniqueKeysWithValues: store.data.exercises.map { ($0.id, $0) })
@@ -68,20 +79,6 @@ struct TrainView: View {
                     launcherView
                 } else {
                     activeSessionView
-                }
-
-                // Full-screen Vita-Ray PR Celebration Overlay
-                if let pr = prPayload {
-                    prCelebrationOverlay(pr)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                        .zIndex(50)
-                }
-
-                // Full-screen Post-Workout Mission Debrief Overlay
-                if let debrief = debriefPayload {
-                    workoutDebriefOverlay(debrief)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                        .zIndex(55)
                 }
             }
             .navigationTitle(sessionName ?? "Field Operations")
@@ -114,13 +111,13 @@ struct TrainView: View {
             }
             .onChange(of: pendingTemplate) { _, tpl in
                 if let tpl {
-                    startFromTemplate(tpl)
+                    startFromTemplate(tpl, deferCutPresentation: true)
                     pendingTemplate = nil
                 }
             }
             .onAppear {
                 if let tpl = pendingTemplate {
-                    startFromTemplate(tpl)
+                    startFromTemplate(tpl, deferCutPresentation: true)
                     pendingTemplate = nil
                 }
             }
@@ -137,6 +134,9 @@ struct TrainView: View {
             .sheet(isPresented: $showAddExercise) {
                 addExercisePickerSheet
             }
+            .fullScreenCover(item: $activeCut) { cut in
+                fullscreenCutView(for: cut)
+            }
         }
     }
 
@@ -145,10 +145,6 @@ struct TrainView: View {
     private var launcherView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let startAsset = store.asset(for: .workout_start), startAsset.url != nil {
-                    SSRReelView(asset: startAsset, height: 180)
-                }
-
                 Button {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     startFreestyle()
@@ -396,33 +392,20 @@ struct TrainView: View {
     }
 
     private var restTimerBanner: some View {
-        let activeRestAsset: MediaAsset? = {
-            if restIsBetweenExercises, let exAsset = store.asset(for: .exercise_complete), exAsset.url != nil {
-                return exAsset
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(restIsBetweenExercises ? "STATION COMPLETE // RECOVERING" : "VITA-RAY RECOVERY")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(restIsBetweenExercises ? SSRTheme.brassBright : SSRTheme.vitaRayBright)
+                Text(String(format: "%d:%02d", restSecondsLeft / 60, restSecondsLeft % 60))
+                    .font(.system(size: 26, weight: .black, design: .monospaced))
+                    .foregroundStyle(SSRTheme.textPrimary)
             }
-            return store.asset(for: .rest_timer_bg)
-        }()
-
-        return VStack(spacing: 8) {
-            if let restAsset = activeRestAsset, restAsset.url != nil {
-                SSRReelView(asset: restAsset, height: 96)
-                    .id(restAsset.url ?? restAsset.slotKey)
-            }
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(restIsBetweenExercises ? "STATION COMPLETE // DIALING UP NEXT" : "VITA-RAY RECOVERY")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(restIsBetweenExercises ? SSRTheme.brassBright : SSRTheme.vitaRayBright)
-                    Text(String(format: "%d:%02d", restSecondsLeft / 60, restSecondsLeft % 60))
-                        .font(.system(size: 26, weight: .black, design: .monospaced))
-                        .foregroundStyle(SSRTheme.textPrimary)
-                }
-                Spacer()
-                HStack(spacing: 6) {
-                    timerPill("-15s") { restSecondsLeft = max(0, restSecondsLeft - 15) }
-                    timerPill("+15s") { restSecondsLeft += 15 }
-                    timerPill("SKIP", accent: SSRTheme.crimsonBright) { restSecondsLeft = 0 }
-                }
+            Spacer()
+            HStack(spacing: 6) {
+                timerPill("-15s") { restSecondsLeft = max(0, restSecondsLeft - 15) }
+                timerPill("+15s") { restSecondsLeft += 15 }
+                timerPill("SKIP", accent: SSRTheme.crimsonBright) { restSecondsLeft = 0 }
             }
         }
         .padding(12)
@@ -443,86 +426,82 @@ struct TrainView: View {
         }
     }
 
-    private func prCelebrationOverlay(_ pr: PRCelebrationPayload) -> some View {
-        ZStack {
-            Color.black.opacity(0.86).ignoresSafeArea()
-            VStack(spacing: 14) {
-                Text("⚡ VITA-RAY SURGE // NEW PR ⚡")
-                    .font(.system(size: 12, weight: .black, design: .monospaced))
-                    .tracking(1.5)
-                    .foregroundStyle(SSRTheme.vitaRayBright)
-                Text(pr.exerciseName.uppercased())
-                    .font(.system(size: 24, weight: .black))
-                    .foregroundStyle(SSRTheme.textPrimary)
-                    .multilineTextAlignment(.center)
+    @ViewBuilder
+    private func fullscreenCutView(for cut: FullscreenCutPresentation) -> some View {
+        switch cut.kind {
+        case .missionStart(let url, let kicker, let title, let quote):
+            FullscreenClipCutView(
+                url: url,
+                kicker: kicker,
+                title: title,
+                quote: quote,
+                accentColor: SSRTheme.vitaRay,
+                loop: false,
+                initialMuted: false,
+                autoAdvanceOnEnd: true,
+                primaryButtonTitle: "BEGIN MISSION",
+                onDismiss: { activeCut = nil }
+            )
+
+        case .stationComplete(let url, let exerciseName, let quote):
+            FullscreenClipCutView(
+                url: url,
+                kicker: "STATION COMPLETE // DIALING UP",
+                title: exerciseName,
+                quote: quote,
+                accentColor: SSRTheme.brassBright,
+                loop: false,
+                initialMuted: false,
+                autoAdvanceOnEnd: true,
+                primaryButtonTitle: "NEXT STATION",
+                onDismiss: { activeCut = nil }
+            )
+
+        case .prCelebration(let pr):
+            let prAsset = store.asset(for: .pr_celebration)
+            FullscreenClipCutView(
+                url: prAsset?.url.flatMap(URL.init(string:)),
+                kicker: "⚡ VITA-RAY SURGE // NEW PR",
+                title: pr.exerciseName,
+                quote: prAsset?.sceneQuote,
+                accentColor: SSRTheme.crimson,
+                loop: prAsset?.loop ?? true,
+                initialMuted: prAsset?.muted ?? false,
+                autoAdvanceOnEnd: false,
+                primaryButtonTitle: "I CAN DO THIS ALL DAY",
+                onDismiss: { activeCut = nil }
+            ) {
                 Text("\(Int(pr.weightLbs)) lb × \(pr.reps) reps  ·  e1RM \(pr.e1rm) lb")
                     .font(.system(size: 14, weight: .bold, design: .monospaced))
                     .foregroundStyle(SSRTheme.brassBright)
+            }
 
-                SSRReelView(asset: store.asset(for: .pr_celebration), height: 220)
-
-                Button {
-                    withAnimation { prPayload = nil }
-                } label: {
-                    Text("I CAN DO THIS ALL DAY")
-                        .font(.system(size: 14, weight: .black, design: .monospaced))
-                        .tracking(1.4)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(SSRTheme.crimson)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+        case .workoutDebrief(let debrief):
+            let completeAsset = store.asset(for: .workout_complete)
+            FullscreenClipCutView(
+                url: completeAsset?.url.flatMap(URL.init(string:)),
+                kicker: "MISSION ACCOMPLISHED // DEBRIEF",
+                title: debrief.sessionName,
+                quote: completeAsset?.sceneQuote,
+                accentColor: SSRTheme.vitaRay,
+                loop: completeAsset?.loop ?? false,
+                initialMuted: completeAsset?.muted ?? false,
+                autoAdvanceOnEnd: false,
+                primaryButtonTitle: "TALLER.",
+                onDismiss: { activeCut = nil }
+            ) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        debriefStatBox(label: "SETS", value: "\(debrief.completedSets)")
+                        debriefStatBox(label: "VOLUME", value: "\(debrief.totalVolumeLbs.formatted()) lb")
+                        debriefStatBox(label: "PRs", value: "\(debrief.prCount)", highlight: debrief.prCount > 0)
+                    }
+                    Text("\(debrief.rankTitle.uppercased())  ·  \(debrief.score) VITA-RAY PTS")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .tracking(1.1)
+                        .foregroundStyle(SSRTheme.vitaRayBright)
                 }
             }
-            .padding(20)
-            .ssrCard(highlight: SSRTheme.vitaRay)
-            .padding(18)
-        }
-    }
-
-    private func workoutDebriefOverlay(_ debrief: WorkoutDebriefPayload) -> some View {
-        ZStack {
-            Color.black.opacity(0.88).ignoresSafeArea()
-            VStack(spacing: 14) {
-                Text("MISSION ACCOMPLISHED // DEBRIEF")
-                    .font(.system(size: 11, weight: .black, design: .monospaced))
-                    .tracking(1.6)
-                    .foregroundStyle(SSRTheme.brassBright)
-
-                Text(debrief.sessionName.uppercased())
-                    .font(.system(size: 22, weight: .black))
-                    .foregroundStyle(SSRTheme.textPrimary)
-                    .multilineTextAlignment(.center)
-
-                HStack(spacing: 10) {
-                    debriefStatBox(label: "SETS", value: "\(debrief.completedSets)")
-                    debriefStatBox(label: "VOLUME", value: "\(debrief.totalVolumeLbs.formatted()) lb")
-                    debriefStatBox(label: "PRs", value: "\(debrief.prCount)", highlight: debrief.prCount > 0)
-                }
-
-                SSRReelView(asset: store.asset(for: .workout_complete), height: 220)
-
-                Text("\(debrief.rankTitle.uppercased())  ·  \(debrief.score) VITA-RAY PTS")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .tracking(1.1)
-                    .foregroundStyle(SSRTheme.vitaRayBright)
-
-                Button {
-                    withAnimation { debriefPayload = nil }
-                } label: {
-                    Text("TALLER.")
-                        .font(.system(size: 14, weight: .black, design: .monospaced))
-                        .tracking(1.8)
-                        .foregroundStyle(SSRTheme.bgPrimary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(SSRTheme.vitaRay)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-            }
-            .padding(20)
-            .ssrCard(highlight: SSRTheme.brass)
-            .padding(18)
         }
     }
 
@@ -594,7 +573,49 @@ struct TrainView: View {
 
     // MARK: - Actions
 
-    private func startFromTemplate(_ tpl: WorkoutTemplate) {
+    private func presentCut(_ cut: FullscreenCutPresentation, deferred: Bool = false) {
+        if deferred {
+            DispatchQueue.main.async {
+                activeCut = cut
+            }
+        } else {
+            activeCut = cut
+        }
+    }
+
+    private func resolveMissionStartCut(for tpl: WorkoutTemplate) -> FullscreenCutPresentation? {
+        // Prefer a signature clip from one of the template's exercises (e.g. Back & Arms -> helicopter curl),
+        // falling back to the global workout_start slot.
+        let map = exerciseMap
+        if let featured = tpl.exercises.compactMap({ map[$0.exerciseId] }).first(where: { !($0.videoUrl ?? "").isEmpty }),
+           let urlStr = featured.videoUrl,
+           let url = URL(string: urlStr) {
+            return FullscreenCutPresentation(
+                kind: .missionStart(
+                    url: url,
+                    kicker: tpl.codename.isEmpty ? "DEPLOYING MISSION" : tpl.codename,
+                    title: tpl.name,
+                    quote: featured.movieRefQuote ?? store.asset(for: .workout_start)?.sceneQuote
+                )
+            )
+        }
+        if let startAsset = store.asset(for: .workout_start),
+           let urlStr = startAsset.url,
+           !urlStr.isEmpty,
+           let url = URL(string: urlStr) {
+            return FullscreenCutPresentation(
+                kind: .missionStart(
+                    url: url,
+                    kicker: tpl.codename.isEmpty ? "DEPLOYING MISSION" : tpl.codename,
+                    title: tpl.name,
+                    quote: startAsset.sceneQuote
+                )
+            )
+        }
+        return nil
+    }
+
+    private func startFromTemplate(_ tpl: WorkoutTemplate, deferCutPresentation: Bool = false) {
         let id = "sess-\(Int(Date().timeIntervalSince1970))"
         sessionId = id
         templateId = tpl.id
@@ -622,6 +643,10 @@ struct TrainView: View {
                 }
             )
         }
+
+        if let cut = resolveMissionStartCut(for: tpl) {
+            presentCut(cut, deferred: deferCutPresentation)
+        }
     }
 
     private func startFreestyle() {
@@ -631,6 +656,22 @@ struct TrainView: View {
         sessionName = "Camp Lehigh Freestyle"
         startedAt = nowISO()
         blocks = []
+
+        if let startAsset = store.asset(for: .workout_start),
+           let urlStr = startAsset.url,
+           !urlStr.isEmpty,
+           let url = URL(string: urlStr) {
+            presentCut(
+                FullscreenCutPresentation(
+                    kind: .missionStart(
+                        url: url,
+                        kicker: "FIELD OPERATION",
+                        title: "Camp Lehigh Freestyle",
+                        quote: startAsset.sceneQuote
+                    )
+                )
+            )
+        }
     }
 
     private func toggleComplete(
@@ -651,16 +692,35 @@ struct TrainView: View {
 
             if hitPR {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                withAnimation(.spring(response: 0.35)) {
-                    prPayload = PRCelebrationPayload(
-                        exerciseName: exerciseName,
-                        weightLbs: set.weightLbs,
-                        reps: set.reps,
-                        e1rm: RebirthRanks.estimated1RM(weightLbs: set.weightLbs, reps: set.reps)
+                presentCut(
+                    FullscreenCutPresentation(
+                        kind: .prCelebration(
+                            PRCelebrationPayload(
+                                exerciseName: exerciseName,
+                                weightLbs: set.weightLbs,
+                                reps: set.reps,
+                                e1rm: RebirthRanks.estimated1RM(weightLbs: set.weightLbs, reps: set.reps)
+                            )
+                        )
                     )
-                }
+                )
             } else {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                if completesExercise,
+                   let exAsset = store.asset(for: .exercise_complete),
+                   let urlStr = exAsset.url,
+                   !urlStr.isEmpty,
+                   let url = URL(string: urlStr) {
+                    presentCut(
+                        FullscreenCutPresentation(
+                            kind: .stationComplete(
+                                url: url,
+                                exerciseName: exerciseName,
+                                quote: exAsset.sceneQuote
+                            )
+                        )
+                    )
+                }
             }
         } else {
             set.isPr = false
@@ -690,34 +750,74 @@ struct TrainView: View {
         sessionName = nil
         blocks = []
         restSecondsLeft = 0
-        withAnimation(.spring(response: 0.35)) {
-            debriefPayload = WorkoutDebriefPayload(
-                sessionName: name,
-                completedSets: completedSets.count,
-                totalVolumeLbs: totalVolume,
-                prCount: prCount,
-                rankTitle: rankInfo.currentRank.title,
-                score: rankInfo.score
+        presentCut(
+            FullscreenCutPresentation(
+                kind: .workoutDebrief(
+                    WorkoutDebriefPayload(
+                        sessionName: name,
+                        completedSets: completedSets.count,
+                        totalVolumeLbs: totalVolume,
+                        prCount: prCount,
+                        rankTitle: rankInfo.currentRank.title,
+                        score: rankInfo.score
+                    )
+                )
             )
-        }
+        )
     }
 }
 
 struct ExerciseBriefingSheet: View {
     let exercise: Exercise
     @Environment(\.dismiss) var dismiss
+    @State private var showFullscreenClip = false
+
+    private var videoURL: URL? {
+        guard let str = exercise.videoUrl, !str.isEmpty else { return nil }
+        return URL(string: str)
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    SSRReelView(
-                        urlString: exercise.videoUrl ?? exercise.thumbnailUrl,
-                        isVideoOverride: exercise.videoUrl != nil,
-                        quote: exercise.movieRefQuote,
-                        label: exercise.name,
-                        height: 220
-                    )
+                    if let thumb = exercise.thumbnailUrl, !thumb.isEmpty {
+                        SSRReelView(
+                            urlString: thumb,
+                            isVideoOverride: false,
+                            quote: exercise.movieRefQuote,
+                            label: exercise.name,
+                            height: 200
+                        )
+                    }
+
+                    if videoURL != nil {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            showFullscreenClip = true
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 14, weight: .bold))
+                                Text("PLAY FULLSCREEN CLIP")
+                                    .font(.system(size: 13, weight: .black, design: .monospaced))
+                                    .tracking(1.3)
+                            }
+                            .foregroundStyle(SSRTheme.bgPrimary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(SSRTheme.vitaRay)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                    }
+
+                    if let quote = exercise.movieRefQuote, !quote.isEmpty, (exercise.thumbnailUrl ?? "").isEmpty {
+                        Text(quote)
+                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                            .foregroundStyle(SSRTheme.manila)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .ssrCard()
+                    }
 
                     HStack(spacing: 8) {
                         Text(exercise.muscleLabel.uppercased())
@@ -757,6 +857,20 @@ struct ExerciseBriefingSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .fullScreenCover(isPresented: $showFullscreenClip) {
+                FullscreenClipCutView(
+                    url: videoURL,
+                    kicker: "\(exercise.muscleLabel.uppercased()) // FIELD BRIEFING",
+                    title: exercise.name,
+                    quote: exercise.movieRefQuote,
+                    accentColor: SSRTheme.vitaRay,
+                    loop: false,
+                    initialMuted: false,
+                    autoAdvanceOnEnd: true,
+                    primaryButtonTitle: "DONE",
+                    onDismiss: { showFullscreenClip = false }
+                )
             }
         }
     }

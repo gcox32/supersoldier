@@ -17,8 +17,10 @@ struct HQView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Hero Movie Clip / Still
-                    SSRReelView(asset: store.asset(for: .hero_banner), height: 205)
+                    // Hero Still Banner (stills only; video clips play as fullscreen cuts on action)
+                    if let hero = store.asset(for: .hero_banner), !hero.isVideo {
+                        SSRReelView(asset: hero, height: 205)
+                    }
 
                     // Vita-Ray Chamber Dial
                     VitaRayGaugeView(
@@ -44,42 +46,29 @@ struct HQView: View {
 
                     VStack(spacing: 10) {
                         ForEach(store.data.templates) { tpl in
-                            let exerciseMap = Dictionary(uniqueKeysWithValues: store.data.exercises.map { ($0.id, $0) })
-                            let previewUrl = tpl.exercises.compactMap { exerciseMap[$0.exerciseId]?.videoUrl }.first
                             Button {
                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                 onStartTemplate(tpl)
                             } label: {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    if let previewUrl {
-                                        SSRReelView(
-                                            urlString: previewUrl,
-                                            isVideoOverride: true,
-                                            quote: nil,
-                                            label: tpl.name,
-                                            height: 115
-                                        )
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(tpl.codename.isEmpty ? "OPERATION" : tpl.codename)
+                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(SSRTheme.brass)
+                                        Text(tpl.name)
+                                            .font(.system(size: 17, weight: .bold))
+                                            .foregroundStyle(SSRTheme.textPrimary)
+                                        Text("\(tpl.focus) · \(tpl.exercises.count) exercises")
+                                            .font(.caption)
+                                            .foregroundStyle(SSRTheme.textSecondary)
                                     }
-                                    HStack(spacing: 12) {
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(tpl.codename.isEmpty ? "OPERATION" : tpl.codename)
-                                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                                .foregroundStyle(SSRTheme.brass)
-                                            Text(tpl.name)
-                                                .font(.system(size: 17, weight: .bold))
-                                                .foregroundStyle(SSRTheme.textPrimary)
-                                            Text("\(tpl.focus) · \(tpl.exercises.count) exercises")
-                                                .font(.caption)
-                                                .foregroundStyle(SSRTheme.textSecondary)
-                                        }
-                                        Spacer()
-                                        Image(systemName: "play.fill")
-                                            .font(.system(size: 14, weight: .bold))
-                                            .foregroundStyle(SSRTheme.bgPrimary)
-                                            .frame(width: 38, height: 38)
-                                            .background(SSRTheme.vitaRay)
-                                            .clipShape(Circle())
-                                    }
+                                    Spacer()
+                                    Image(systemName: "play.fill")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(SSRTheme.bgPrimary)
+                                        .frame(width: 38, height: 38)
+                                        .background(SSRTheme.vitaRay)
+                                        .clipShape(Circle())
                                 }
                                 .ssrCard()
                             }

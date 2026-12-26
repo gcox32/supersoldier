@@ -33,42 +33,47 @@ struct SSRReelView: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            Group {
-                if let url = resolvedUrl {
-                    if isVideo {
-                        LoopingVideoPlayer(
-                            url: url,
-                            loop: asset?.loop ?? true,
-                            muted: asset?.muted ?? true
-                        )
-                    } else if url.isFileURL, let uiImage = UIImage(contentsOfFile: url.path) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        AsyncImage(url: url) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image.resizable().scaledToFill()
-                            case .failure:
-                                placeholderView
-                            case .empty:
-                                ZStack {
-                                    SSRTheme.bgPrimary
-                                    ProgressView().tint(SSRTheme.vitaRay)
+            // Use Color.clear as the layout anchor so scaledToFill images never push
+            // HStacks or ScrollViews wider than the screen.
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .overlay {
+                    if let url = resolvedUrl {
+                        if isVideo {
+                            LoopingVideoPlayer(
+                                url: url,
+                                loop: asset?.loop ?? true,
+                                muted: asset?.muted ?? true
+                            )
+                        } else if url.isFileURL, let uiImage = UIImage(contentsOfFile: url.path) {
+                            Image(uiImage: uiImage)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            AsyncImage(url: url) { phase in
+                                switch phase {
+                                case .success(let image):
+                                    image
+                                        .resizable()
+                                        .scaledToFill()
+                                case .failure:
+                                    placeholderView
+                                case .empty:
+                                    ZStack {
+                                        SSRTheme.bgPrimary
+                                        ProgressView().tint(SSRTheme.vitaRay)
+                                    }
+                                @unknown default:
+                                    placeholderView
                                 }
-                            @unknown default:
-                                placeholderView
                             }
                         }
+                    } else {
+                        placeholderView
                     }
-                } else {
-                    placeholderView
                 }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
-            .clipped()
+                .clipped()
 
             // Subtle 1943 film-strip top/bottom vignette
             if let displayQuote {
@@ -88,6 +93,7 @@ struct SSRReelView: View {
                     .padding(.bottom, 10)
             }
         }
+        .frame(maxWidth: .infinity)
         .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(

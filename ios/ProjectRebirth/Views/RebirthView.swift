@@ -26,6 +26,7 @@ struct RebirthView: View {
                             }
                             SSRReelView(asset: store.asset(for: .transformation_before), height: 135)
                         }
+                        .frame(maxWidth: .infinity)
 
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
@@ -36,6 +37,7 @@ struct RebirthView: View {
                             }
                             SSRReelView(asset: store.asset(for: .transformation_after), height: 135)
                         }
+                        .frame(maxWidth: .infinity)
                     }
 
                     // Native Swift Charts Bodyweight Trajectory
