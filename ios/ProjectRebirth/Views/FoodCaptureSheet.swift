@@ -19,6 +19,7 @@ struct FoodCaptureSheet: View {
     @State private var transcript = ""
     @State private var photoHint = ""
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
+    @State private var showCamera = false
     @State private var photoData: Data? = nil
 
     @State private var resolving = false
@@ -74,10 +75,22 @@ struct FoodCaptureSheet: View {
                     }
                 } else {
                     Section {
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                            Button {
+                                showCamera = true
+                            } label: {
+                                Label(
+                                    photoData == nil ? "Take Meal Photo" : "Retake Meal Photo",
+                                    systemImage: "camera.fill"
+                                )
+                                .foregroundStyle(SSRTheme.vitaRayBright)
+                            }
+                        }
+
                         PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                             Label(
-                                photoData == nil ? "Pick or Snap Meal Photo" : "Meal Photo Selected ✓",
-                                systemImage: "camera.fill"
+                                photoData == nil ? "Choose from Photo Library" : "Choose Different Photo",
+                                systemImage: "photo.on.rectangle"
                             )
                             .foregroundStyle(SSRTheme.brassBright)
                         }
@@ -186,6 +199,12 @@ struct FoodCaptureSheet: View {
                     }
                     .disabled(saving || candidates.isEmpty)
                 }
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                CameraImagePicker { data in
+                    photoData = data
+                }
+                .ignoresSafeArea()
             }
         }
     }
@@ -296,6 +315,48 @@ struct FoodCaptureSheet: View {
                 .keyboardType(.decimalPad)
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
                 .textFieldStyle(.roundedBorder)
+        }
+    }
+}
+
+private struct CameraImagePicker: UIViewControllerRepresentable {
+    @Environment(\.dismiss) private var dismiss
+    let onCapture: (Data) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.cameraCaptureMode = .photo
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
+        let parent: CameraImagePicker
+
+        init(_ parent: CameraImagePicker) {
+            self.parent = parent
+        }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            if let image = info[.originalImage] as? UIImage,
+               let data = image.jpegData(compressionQuality: 0.85) {
+                parent.onCapture(data)
+            }
+            parent.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.dismiss()
         }
     }
 }

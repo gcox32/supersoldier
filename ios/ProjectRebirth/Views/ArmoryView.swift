@@ -17,48 +17,84 @@ struct ArmoryView: View {
         }
     }
 
+    private var selectedMuscleLabel: String {
+        if selectedMuscle == "all" { return "All" }
+        return MuscleGroup(rawValue: selectedMuscle)?.label ?? "All"
+    }
+
+    private func count(for muscle: String) -> Int {
+        if muscle == "all" { return store.data.exercises.count }
+        return store.data.exercises.filter { $0.muscleGroup == muscle }.count
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13))
-                    .foregroundStyle(SSRTheme.textMuted)
-                TextField("Search exercises...", text: $searchText)
-                    .font(.subheadline)
-                    .foregroundStyle(SSRTheme.textPrimary)
-                    .autocorrectionDisabled()
-                if !searchText.isEmpty {
-                    Button {
-                        searchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(SSRTheme.textMuted)
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13))
+                        .foregroundStyle(SSRTheme.textMuted)
+                    TextField("Search exercises...", text: $searchText)
+                        .font(.subheadline)
+                        .foregroundStyle(SSRTheme.textPrimary)
+                        .autocorrectionDisabled()
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundStyle(SSRTheme.textMuted)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(SSRTheme.bgSecondary)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(SSRTheme.border, lineWidth: 1)
+                )
+
+                Menu {
+                    Button {
+                        selectedMuscle = "all"
+                    } label: {
+                        Label("All Muscles (\(count(for: "all")))", systemImage: selectedMuscle == "all" ? "checkmark" : "")
+                    }
+                    Divider()
+                    ForEach(MuscleGroup.allCases) { m in
+                        Button {
+                            selectedMuscle = m.rawValue
+                        } label: {
+                            Label("\(m.label) (\(count(for: m.rawValue)))", systemImage: selectedMuscle == m.rawValue ? "checkmark" : "")
+                        }
+                    }
+                } label: {
+                    let isFiltered = selectedMuscle != "all"
+                    HStack(spacing: 5) {
+                        Text(selectedMuscleLabel)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(isFiltered ? SSRTheme.vitaRayBright : SSRTheme.textSecondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(isFiltered ? SSRTheme.vitaRayDim : SSRTheme.bgSecondary)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(isFiltered ? SSRTheme.vitaRay.opacity(0.45) : SSRTheme.border, lineWidth: 1)
+                    )
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(SSRTheme.bgSecondary)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(SSRTheme.border, lineWidth: 1)
-            )
             .padding(.horizontal, 16)
             .padding(.top, 8)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    filterChip(id: "all", label: "All")
-                    ForEach(MuscleGroup.allCases) { m in
-                        filterChip(id: m.rawValue, label: m.label)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-            }
+            .padding(.bottom, 6)
 
             List(filtered) { ex in
                 Button {
@@ -97,24 +133,6 @@ struct ArmoryView: View {
         .background(SSRTheme.bgPrimary.ignoresSafeArea())
         .sheet(item: $inspected) { ex in
             ExerciseBriefingSheet(exercise: ex)
-        }
-    }
-
-    private func filterChip(id: String, label: String) -> some View {
-        let active = selectedMuscle == id
-        return Button {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                selectedMuscle = id
-            }
-        } label: {
-            Text(label)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(active ? SSRTheme.bgPrimary : SSRTheme.textSecondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(active ? SSRTheme.vitaRay : SSRTheme.bgCard)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(active ? .clear : SSRTheme.border))
         }
     }
 }

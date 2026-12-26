@@ -73,41 +73,21 @@ private struct SingleRippleView: View {
     @State private var expanded = false
 
     var body: some View {
-        ZStack {
-            // Subtle inner glow wash
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [color.opacity(0.14), .clear],
-                        center: .center,
-                        startRadius: 0,
-                        endRadius: max(1, maxRadius * 0.85)
-                    )
-                )
-                .frame(width: maxRadius * 2, height: maxRadius * 2)
-                .scaleEffect(expanded ? 1.0 : 0.08)
-                .opacity(expanded ? 0.0 : 0.9)
-
-            // Primary crisp shockwave ring
-            Circle()
-                .stroke(color.opacity(0.85), lineWidth: 1.75)
-                .frame(width: maxRadius * 2, height: maxRadius * 2)
-                .scaleEffect(expanded ? 1.0 : 0.06)
-                .opacity(expanded ? 0.0 : 1.0)
-
-            // Secondary trailing echo ring
-            Circle()
-                .stroke(color.opacity(0.5), lineWidth: 1.0)
-                .frame(width: maxRadius * 1.55, height: maxRadius * 1.55)
-                .scaleEffect(expanded ? 1.0 : 0.04)
-                .opacity(expanded ? 0.0 : 0.85)
-        }
-        .position(origin)
-        .onAppear {
-            withAnimation(.easeOut(duration: 0.44)) {
-                expanded = true
+        Circle()
+            .fill(color.opacity(0.09))
+            .overlay(
+                Circle()
+                    .stroke(color.opacity(0.18), lineWidth: 1)
+            )
+            .frame(width: maxRadius * 2, height: maxRadius * 2)
+            .scaleEffect(expanded ? 1.0 : 0.08)
+            .opacity(expanded ? 0.0 : 1.0)
+            .position(origin)
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.22)) {
+                    expanded = true
+                }
             }
-        }
     }
 }
 
@@ -204,14 +184,15 @@ private struct SSRCardButtonBody: View {
 
         let wave = RippleWave(origin: location)
         waves.append(wave)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
             waves.removeAll { $0.id == wave.id }
         }
 
-        // Brief depress pulse for quick taps + tiny beat so the crisp ripple is visible before navigation
         isPressed = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
             isPressed = false
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) {
             configuration.trigger()
         }
     }

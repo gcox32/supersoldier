@@ -190,17 +190,14 @@ struct TrainView: View {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     startFreestyle()
                 } label: {
-                    HStack {
-                        Image(systemName: "bolt.fill")
-                        Text("START FREESTYLE WORKOUT")
-                            .font(.system(size: 14, weight: .black, design: .monospaced))
-                            .tracking(1.2)
-                    }
-                    .foregroundStyle(SSRTheme.bgPrimary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 15)
-                    .background(SSRTheme.vitaRay)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Text("START WORKOUT")
+                        .font(.system(size: 14, weight: .black, design: .monospaced))
+                        .tracking(1.2)
+                        .foregroundStyle(SSRTheme.bgPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(SSRTheme.vitaRay)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
 
                 if !trainingPrescriptions.isEmpty {

@@ -137,10 +137,21 @@ struct NutritionView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
+                            captureMode = .dictate
+                        } label: {
+                            Label("Dictate Meal", systemImage: "mic.fill")
+                        }
+                        Button {
+                            captureMode = .photo
+                        } label: {
+                            Label("Meal Photo", systemImage: "camera.fill")
+                        }
+                        Button {
                             showBarcodeSheet = true
                         } label: {
                             Label("Scan Barcode", systemImage: "barcode.viewfinder")
                         }
+                        Divider()
                         Button {
                             showQuickMacroSheet = true
                         } label: {
@@ -253,38 +264,9 @@ struct NutritionView: View {
 
         // Autocomplete Quick-Add Card
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("QUICK LOG", systemImage: "magnifyingglass")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundStyle(SSRTheme.vitaRayBright)
-                Spacer()
-                Button {
-                    captureMode = .dictate
-                } label: {
-                    Label("Dictate", systemImage: "mic.fill")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(SSRTheme.vitaRayBright)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    captureMode = .photo
-                } label: {
-                    Label("Photo", systemImage: "camera.fill")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(SSRTheme.brassBright)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    showBarcodeSheet = true
-                } label: {
-                    Image(systemName: "barcode.viewfinder")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(SSRTheme.textSecondary)
-                }
-                .buttonStyle(.plain)
-            }
+            Label("QUICK LOG", systemImage: "magnifyingglass")
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundStyle(SSRTheme.vitaRayBright)
 
             HStack {
                 TextField("Search foods, aliases (pb, whey), meals...", text: $searchQuery)

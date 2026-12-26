@@ -85,7 +85,7 @@ struct HQView: View {
                     // Top Mission Priorities (Biometric Diagnostics)
                     if !biometricSummary.directives.isEmpty {
                         HStack {
-                            Label("MISSION PRIORITIES", systemImage: "scope")
+                            Text("MISSION PRIORITIES")
                                 .font(.system(size: 12, weight: .bold, design: .monospaced))
                                 .tracking(1.4)
                                 .foregroundStyle(SSRTheme.vitaRayBright)
@@ -113,7 +113,7 @@ struct HQView: View {
 
                     // Training Calendar (past & planned workouts)
                     HStack {
-                        Label("CALENDAR", systemImage: "calendar")
+                        Text("CALENDAR")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .tracking(1.4)
                             .foregroundStyle(SSRTheme.vitaRayBright)
@@ -124,10 +124,10 @@ struct HQView: View {
                     WorkoutCalendarView(onStartTemplate: onStartTemplate)
 
                     // Top Personal Records
-                    Label("PERSONAL RECORDS", systemImage: "flame.fill")
+                    Text("PERSONAL RECORDS")
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .tracking(1.4)
-                        .foregroundStyle(SSRTheme.crimsonBright)
+                        .foregroundStyle(SSRTheme.vitaRayBright)
                         .padding(.top, 6)
 
                     VStack(spacing: 0) {
