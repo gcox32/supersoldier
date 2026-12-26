@@ -1,16 +1,5 @@
 import React from 'react';
 import {
-  Activity,
-  Award,
-  Compass,
-  Dumbbell,
-  Film,
-  Flame,
-  Scale,
-  Utensils,
-  Zap,
-} from 'lucide-react';
-import {
   calculateNutritionTargets,
   computeBiometricSummary,
   computePersonalRecords,
@@ -73,8 +62,8 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
             {/* Vita-Ray Saturation Progress Bar */}
             <div className="mt-6 rounded-lg border border-[#2E382E] bg-[#111511] p-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 font-mono uppercase tracking-wider text-[#67E8F9]">
-                  <Zap className="h-3.5 w-3.5" /> Progression
+                <span className="font-mono uppercase tracking-wider text-[#B3AA95]">
+                  Progression
                 </span>
                 <span className="font-mono text-[#EDE4CE]">
                   {rankInfo.score} PTS
@@ -91,7 +80,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
                 <span>{rankInfo.progressPct}% TO NEXT TIER</span>
                 {rankInfo.nextRank && (
                   <span>
-                    NEXT: <strong className="text-[#C5A059]">{rankInfo.nextRank.title}</strong> (
+                    NEXT: <strong className="text-[#EDE4CE]">{rankInfo.nextRank.title}</strong> (
                     {rankInfo.pointsToNext} pts)
                   </span>
                 )}
@@ -119,28 +108,24 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
       {/* Stat Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          icon={<Dumbbell className="h-5 w-5 text-[#C5A059]" />}
           label="Exercises"
           value={String(data.exercises.length)}
           sub={`${data.exercises.filter((e) => Boolean(e.videoUrl)).length} with video demos`}
           onClick={() => onNavigate('exercises')}
         />
         <StatCard
-          icon={<Activity className="h-5 w-5 text-[#38BDF8]" />}
           label="Workouts Completed"
           value={String(data.sessions.length)}
           sub={`${data.templates.length} active templates`}
           onClick={() => onNavigate('templates')}
         />
         <StatCard
-          icon={<Award className="h-5 w-5 text-[#EF4444]" />}
           label="Tracked PRs"
           value={String(prs.length)}
           sub={prs[0] ? `Top e1RM: ${prs[0].estimated1RM} lb (${prs[0].exerciseName})` : 'Log sets to track'}
           onClick={() => onNavigate('history')}
         />
         <StatCard
-          icon={<Scale className="h-5 w-5 text-[#4ADE80]" />}
           label="7-Day Median Weight"
           value={
             biometricSummary.rollingWeightLbs != null
@@ -163,8 +148,8 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
       {/* Daily Fueling Summary */}
       <div className="ssr-card rounded-xl p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
-            <Utensils className="h-5 w-5 text-[#C5A059]" /> Today&apos;s Fueling
+          <h2 className="font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
+            Today&apos;s Fueling
           </h2>
           <button
             type="button"
@@ -176,7 +161,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 font-mono text-xs">
           <div className="rounded-lg border border-[#2E382E] bg-[#111511] p-3">
-            <span className="text-[10px] uppercase text-[#7A7566]">Calories</span>
+            <span className="text-[10px] uppercase tracking-wider text-[#7A7566]">Calories</span>
             <p className="mt-1 text-base font-bold text-[#EDE4CE]">
               {todayMacros.kcal}{' '}
               <span className="text-[11px] font-normal text-[#7A7566]">
@@ -185,7 +170,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
             </p>
           </div>
           <div className="rounded-lg border border-[#2E382E] bg-[#111511] p-3">
-            <span className="text-[10px] uppercase text-[#38BDF8]">Protein</span>
+            <span className="text-[10px] uppercase tracking-wider text-[#7A7566]">Protein</span>
             <p className="mt-1 text-base font-bold text-[#EDE4CE]">
               {todayMacros.proteinG}g{' '}
               <span className="text-[11px] font-normal text-[#7A7566]">
@@ -194,7 +179,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
             </p>
           </div>
           <div className="rounded-lg border border-[#2E382E] bg-[#111511] p-3">
-            <span className="text-[10px] uppercase text-[#E2C07A]">Carbs</span>
+            <span className="text-[10px] uppercase tracking-wider text-[#7A7566]">Carbs</span>
             <p className="mt-1 text-base font-bold text-[#EDE4CE]">
               {todayMacros.carbsG}g{' '}
               <span className="text-[11px] font-normal text-[#7A7566]">
@@ -203,7 +188,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
             </p>
           </div>
           <div className="rounded-lg border border-[#2E382E] bg-[#111511] p-3">
-            <span className="text-[10px] uppercase text-[#4ADE80]">Fat</span>
+            <span className="text-[10px] uppercase tracking-wider text-[#7A7566]">Fat</span>
             <p className="mt-1 text-base font-bold text-[#EDE4CE]">
               {todayMacros.fatG}g{' '}
               <span className="text-[11px] font-normal text-[#7A7566]">
@@ -218,8 +203,8 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
       {biometricSummary.directives.length > 0 && (
         <div className="ssr-card rounded-xl p-5">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
-              <Compass className="h-5 w-5 text-[#38BDF8]" /> Mission Priorities
+            <h2 className="font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
+              Mission Priorities
             </h2>
             <button
               type="button"
@@ -236,14 +221,10 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
                 className="rounded-lg border border-[#2E382E] bg-[#111511] p-3.5 space-y-1.5"
               >
                 <span
-                  className={`inline-block rounded px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                  className={`inline-block rounded border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${
                     dir.priority === 'high'
-                      ? 'bg-[#471515] text-[#EF4444]'
-                      : dir.priority === 'medium'
-                        ? 'bg-[#3D3118] text-[#E2C07A]'
-                        : dir.priority === 'positive'
-                          ? 'bg-[#143320] text-[#4ADE80]'
-                          : 'bg-[#0E3A4D] text-[#67E8F9]'
+                      ? 'border-[#38BDF8]/40 bg-[#0E3A4D]/60 text-[#67E8F9]'
+                      : 'border-[#2E382E] bg-[#171D17] text-[#B3AA95]'
                   }`}
                 >
                   {dir.domain}
@@ -263,8 +244,8 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
         {/* Top Personal Records */}
         <div className="ssr-card rounded-xl p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
-              <Flame className="h-5 w-5 text-[#C83232]" /> Personal Record Ledger
+            <h2 className="font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
+              Personal Record Ledger
             </h2>
             <span className="font-mono text-xs text-[#7A7566]">ESTIMATED 1RM (EPLEY)</span>
           </div>
@@ -283,7 +264,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
                     </p>
                   </div>
                   <div className="text-right">
-                    <span className="inline-block rounded border border-[#C5A059]/40 bg-[#3D3118]/50 px-2.5 py-1 font-mono text-sm font-bold text-[#E2C07A]">
+                    <span className="inline-block rounded border border-[#2E382E] bg-[#161C16] px-2.5 py-1 font-mono text-sm font-bold text-[#EDE4CE]">
                       {pr.estimated1RM} lb
                     </span>
                   </div>
@@ -297,10 +278,10 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
         <div className="ssr-card rounded-xl p-5 lg:col-span-5 flex flex-col justify-between">
           <div>
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
-                <Film className="h-5 w-5 text-[#38BDF8]" /> PR Celebration Clip
+              <h2 className="font-[Oswald] text-lg uppercase tracking-wider text-[#EDE4CE]">
+                PR Celebration Clip
               </h2>
-              <span className="rounded bg-[#471515] px-2 py-0.5 font-mono text-[10px] text-[#EF4444]">
+              <span className="rounded border border-[#2E382E] bg-[#161C16] px-2 py-0.5 font-mono text-[10px] text-[#B3AA95]">
                 AUTO-TRIGGERS ON PR
               </span>
             </div>
@@ -323,13 +304,11 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
 }
 
 function StatCard({
-  icon,
   label,
   value,
   sub,
   onClick,
 }: {
-  icon: React.ReactNode;
   label: string;
   value: string;
   sub: string;
@@ -338,15 +317,12 @@ function StatCard({
   return (
     <button
       onClick={onClick}
-      className="ssr-card group rounded-xl p-4 text-left transition hover:border-[#C5A059]/60 cursor-pointer"
+      className="ssr-card group rounded-xl p-4 text-left transition hover:border-[#3F4D3F] cursor-pointer"
     >
-      <div className="flex items-center justify-between">
-        <span className="font-mono text-[11px] uppercase tracking-wider text-[#7A7566]">
-          {label}
-        </span>
-        {icon}
-      </div>
-      <p className="mt-2 font-[Oswald] text-3xl font-bold tracking-wide text-[#EDE4CE] group-hover:text-[#E2C07A] transition">
+      <span className="block font-mono text-[11px] uppercase tracking-wider text-[#7A7566]">
+        {label}
+      </span>
+      <p className="mt-2 font-[Oswald] text-3xl font-bold tracking-wide text-[#EDE4CE] group-hover:text-[#67E8F9] transition">
         {value}
       </p>
       <p className="mt-1 truncate font-mono text-[11px] text-[#B3AA95]">{sub}</p>
