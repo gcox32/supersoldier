@@ -1,6 +1,22 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
-import type { ScheduledWorkout, WorkoutSession } from '@supersoldier/shared';
+import {
+  CalendarClock,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Trash2,
+  Utensils,
+} from 'lucide-react';
+import {
+  calculateNutritionTargets,
+  computeBiometricSummary,
+  getNutritionAdherence,
+  isDateTrainingDay,
+  sumDailyMacros,
+  type ScheduledWorkout,
+  type WorkoutSession,
+} from '@supersoldier/shared';
 import { useStore } from '../lib/store';
 import { Dropdown, type DropdownOption } from './Dropdown';
 
@@ -55,6 +71,41 @@ export function WorkoutCalendar() {
     }
     return map;
   }, [data.scheduledWorkouts]);
+
+  const biometricSummary = useMemo(
+    () =>
+      computeBiometricSummary(
+        data.biometricReadings,
+        data.biometricTargets,
+        data.sessions,
+        data.exercises
+      ),
+    [data.biometricReadings, data.biometricTargets, data.sessions, data.exercises]
+  );
+
+  const kcalByDay = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of data.foodLog) {
+      map.set(entry.loggedDate, (map.get(entry.loggedDate) ?? 0) + entry.kcal);
+    }
+    return map;
+  }, [data.foodLog]);
+
+  const selectedDayMacros = useMemo(
+    () => sumDailyMacros(data.foodLog, selectedDayKey),
+    [data.foodLog, selectedDayKey]
+  );
+
+  const selectedDayTarget = useMemo(
+    () =>
+      calculateNutritionTargets({
+        profile: data.nutritionProfile,
+        biometricSummary,
+        sex: data.biometricTargets.sex,
+        isTrainingDay: isDateTrainingDay(selectedDayKey, data.scheduledWorkouts, data.sessions),
+      }),
+    [data.nutritionProfile, biometricSummary, data.biometricTargets.sex, selectedDayKey, data.scheduledWorkouts, data.sessions]
+  );
 
   const monthCells = useMemo(() => {
     const year = monthCursor.getFullYear();
@@ -196,6 +247,8 @@ export function WorkoutCalendar() {
             const key = toLocalDayKey(date);
             const daySessions = sessionsByDay.get(key) ?? [];
             const dayPlanned = plannedByDay.get(key) ?? [];
+            const dayKcal = Math.round(kcalByDay.get(key) ?? 0);
+            const adherence = getNutritionAdherence(dayKcal, selectedDayTarget.targetKcal);
             const isSelected = key === selectedDayKey;
             const isToday = key === todayKey;
 
@@ -212,17 +265,31 @@ export function WorkoutCalendar() {
                     : 'border-[#2E382E] bg-[#111511] hover:border-[#3F4D3F] hover:bg-[#171D17]'
                 }`}
               >
-                <span
-                  className={`font-mono text-xs font-bold ${
-                    isSelected
-                      ? 'text-[#67E8F9]'
-                      : isToday
-                      ? 'text-[#E2C07A]'
-                      : 'text-[#B3AA95]'
-                  }`}
-                >
-                  {date.getDate()}
-                </span>
+                <div className="flex w-full items-center justify-between">
+                  <span
+                    className={`font-mono text-xs font-bold ${
+                      isSelected
+                        ? 'text-[#67E8F9]'
+                        : isToday
+                        ? 'text-[#E2C07A]'
+                        : 'text-[#B3AA95]'
+                    }`}
+                  >
+                    {date.getDate()}
+                  </span>
+                  {adherence !== 'none' && (
+                    <span
+                      title={`${dayKcal} kcal logged (${adherence.replace('_', ' ')})`}
+                      className={`h-2 w-2 rounded-full ${
+                        adherence === 'on_target'
+                          ? 'bg-[#38BDF8]'
+                          : adherence === 'over'
+                          ? 'bg-[#EF4444]'
+                          : 'bg-[#C5A059]'
+                      }`}
+                    />
+                  )}
+                </div>
 
                 <div className="flex w-full flex-col gap-0.5 overflow-hidden">
                   {daySessions.length > 0 && (
@@ -262,6 +329,20 @@ export function WorkoutCalendar() {
               </span>
             )}
           </div>
+
+          {selectedDayMacros.entryCount > 0 && (
+            <div className="rounded-lg border border-[#38BDF8]/30 bg-[#0E3A4D]/20 p-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Utensils className="h-4 w-4 text-[#67E8F9]" />
+                <span className="font-mono text-xs font-bold text-[#EDE4CE]">
+                  {selectedDayMacros.kcal} / {selectedDayTarget.targetKcal} kcal
+                </span>
+              </div>
+              <span className="font-mono text-[11px] text-[#B3AA95]">
+                P {selectedDayMacros.proteinG}g · C {selectedDayMacros.carbsG}g · F {selectedDayMacros.fatG}g
+              </span>
+            </div>
+          )}
 
           {selectedSessions.length === 0 && selectedPlanned.length === 0 ? (
             <p className="rounded-lg border border-dashed border-[#2E382E] bg-[#111511]/60 p-4 text-center font-mono text-xs text-[#7A7566]">

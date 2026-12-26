@@ -23,6 +23,7 @@ import {
   MEAL_SLOT_META,
   MEAL_SLOT_ORDER,
   calculateNutritionTargets,
+  computeAdaptiveTdeeCalibration,
   computeBiometricSummary,
   computeMacrosForGrams,
   computeMealMacros,
@@ -497,6 +498,16 @@ export function NutritionPage() {
         isTrainingDay: trainingDay,
       }),
     [profileDraft, biometricSummary, data.biometricTargets.sex, trainingDay]
+  );
+
+  const adaptiveCalibration = useMemo(
+    () =>
+      computeAdaptiveTdeeCalibration({
+        foodLog: data.foodLog,
+        biometricReadings: data.biometricReadings,
+        estimatedTdee: liveDraftTargets.tdee,
+      }),
+    [data.foodLog, data.biometricReadings, liveDraftTargets.tdee]
   );
 
   const biometricNutritionDirective = biometricSummary.directives.find(
@@ -1582,6 +1593,74 @@ export function NutritionPage() {
                 </p>
                 <p className="font-mono text-[10px] text-[#B3AA95]">{liveDraftTargets.fatPct}%</p>
               </div>
+            </div>
+
+            {/* Adaptive TDEE Calibration */}
+            <div className="rounded-lg border border-[#2E382E] bg-[#0E110E] p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#67E8F9]">
+                  Adaptive TDEE Calibration (14d)
+                </span>
+                <span
+                  className={`rounded px-2 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                    adaptiveCalibration.status === 'aligned'
+                      ? 'bg-[#143320] text-[#4ADE80]'
+                      : adaptiveCalibration.status === 'insufficient_data'
+                        ? 'bg-[#1C221C] text-[#7A7566]'
+                        : 'bg-[#3D3118] text-[#E2C07A]'
+                  }`}
+                >
+                  {adaptiveCalibration.status.replace('_', ' ')}
+                </span>
+              </div>
+
+              <p className="text-xs text-[#B3AA95]">{adaptiveCalibration.explanation}</p>
+
+              {adaptiveCalibration.ready &&
+                adaptiveCalibration.observedTdee != null &&
+                (adaptiveCalibration.status === 'nudge_up' ||
+                  adaptiveCalibration.status === 'nudge_down') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const calibratedTarget = Math.max(
+                        1200,
+                        adaptiveCalibration.observedTdee! + liveDraftTargets.goalDeltaKcal
+                      );
+                      const updated: NutritionProfile = {
+                        ...profileDraft,
+                        customKcalOverride: calibratedTarget,
+                      };
+                      setProfileDraft(updated);
+                      void upsertNutritionProfile(updated);
+                    }}
+                    className="w-full rounded-lg border border-[#C5A059]/50 bg-[#3D3118]/40 py-2 font-mono text-xs uppercase text-[#E2C07A] hover:bg-[#3D3118]/70 cursor-pointer"
+                  >
+                    Apply Calibrated Target (
+                    {Math.max(
+                      1200,
+                      adaptiveCalibration.observedTdee + liveDraftTargets.goalDeltaKcal
+                    )}{' '}
+                    kcal)
+                  </button>
+                )}
+
+              {profileDraft.customKcalOverride != null && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const updated: NutritionProfile = {
+                      ...profileDraft,
+                      customKcalOverride: null,
+                    };
+                    setProfileDraft(updated);
+                    void upsertNutritionProfile(updated);
+                  }}
+                  className="font-mono text-[10px] uppercase text-[#7A7566] hover:text-[#EDE4CE] underline underline-offset-4 cursor-pointer"
+                >
+                  Clear custom calorie override ({profileDraft.customKcalOverride} kcal)
+                </button>
+              )}
             </div>
           </div>
         </div>

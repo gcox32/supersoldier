@@ -20,6 +20,35 @@ struct WorkoutCalendarView: View {
         Dictionary(grouping: store.data.scheduledWorkouts) { $0.scheduledDate }
     }
 
+    private var kcalByDay: [String: Double] {
+        var map: [String: Double] = [:]
+        for entry in store.data.foodLog {
+            map[entry.loggedDate, default: 0] += entry.kcal
+        }
+        return map
+    }
+
+    private var selectedDayFuel: (totals: DailyMacroTotals, targetKcal: Int) {
+        let totals = NutritionEngine.sumMacros(store.data.foodLog, dateKey: selectedKey)
+        let bio = BiometricsEngine.computeSummary(
+            readings: store.data.biometricReadings,
+            targets: store.data.biometricTargets,
+            sessions: store.data.sessions,
+            exercises: store.data.exercises
+        )
+        let t = NutritionEngine.calculateTargets(
+            profile: store.data.nutritionProfile,
+            biometricSummary: bio,
+            sex: store.data.biometricTargets.sex,
+            isTrainingDay: NutritionEngine.isTrainingDay(
+                dateKey: selectedKey,
+                scheduled: store.data.scheduledWorkouts,
+                sessions: store.data.sessions
+            )
+        )
+        return (totals, t.targetKcal)
+    }
+
     private var selectedKey: String {
         dayKey(for: selectedDate)
     }
@@ -118,6 +147,7 @@ struct WorkoutCalendarView: View {
                     HStack(spacing: 8) {
                         legendDot(color: SSRTheme.success, label: "Done")
                         legendDot(color: SSRTheme.brassBright, label: "Plan")
+                        legendDot(color: SSRTheme.vitaRayBright, label: "Fuel")
                     }
                 }
             }
@@ -180,6 +210,23 @@ struct WorkoutCalendarView: View {
                 }
             }
 
+            let fuel = selectedDayFuel
+            if fuel.totals.entryCount > 0 {
+                HStack {
+                    Label("\(fuel.totals.kcal) / \(fuel.targetKcal) kcal", systemImage: "fork.knife")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.vitaRayBright)
+                    Spacer()
+                    Text("P\(Int(fuel.totals.proteinG)) · C\(Int(fuel.totals.carbsG)) · F\(Int(fuel.totals.fatG))")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(SSRTheme.textSecondary)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(SSRTheme.vitaRayDim.opacity(0.35))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
             if selectedSessions.isEmpty && selectedPlanned.isEmpty {
                 Text("No workouts logged or planned for this day.")
                     .font(.system(size: 12, design: .monospaced))
@@ -206,6 +253,7 @@ struct WorkoutCalendarView: View {
         let key = dayKey(for: date)
         let hasCompleted = !(sessionsByDay[key]?.isEmpty ?? true)
         let hasPlanned = !(plannedByDay[key]?.isEmpty ?? true)
+        let hasFuel = (kcalByDay[key] ?? 0) > 0
         let isSelected = calendar.isDate(date, inSameDayAs: selectedDate)
         let isToday = calendar.isDateInToday(date)
 
@@ -233,7 +281,12 @@ struct WorkoutCalendarView: View {
                             .fill(SSRTheme.brassBright)
                             .frame(width: 5, height: 5)
                     }
-                    if !hasCompleted && !hasPlanned {
+                    if hasFuel {
+                        Circle()
+                            .fill(SSRTheme.vitaRayBright)
+                            .frame(width: 5, height: 5)
+                    }
+                    if !hasCompleted && !hasPlanned && !hasFuel {
                         Circle()
                             .fill(Color.clear)
                             .frame(width: 5, height: 5)

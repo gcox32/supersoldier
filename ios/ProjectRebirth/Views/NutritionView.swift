@@ -720,6 +720,64 @@ private struct NutritionTargetsEditorCard: View {
             }
             .ssrCard()
 
+            // Adaptive TDEE Calibration Card
+            let cal = NutritionEngine.adaptiveCalibration(
+                foodLog: store.data.foodLog,
+                biometricReadings: store.data.biometricReadings,
+                estimatedTdee: targets.tdee
+            )
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("ADAPTIVE TDEE CALIBRATION (14D)")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.vitaRayBright)
+                    Spacer()
+                    Text(cal.status.rawValue.replacingOccurrences(of: "_", with: " ").uppercased())
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(cal.status == .aligned ? SSRTheme.success : (cal.status == .insufficient_data ? SSRTheme.textMuted : SSRTheme.brassBright))
+                }
+                Text(cal.explanation)
+                    .font(.caption)
+                    .foregroundStyle(SSRTheme.textSecondary)
+
+                if cal.ready, let obs = cal.observedTdee, (cal.status == .nudge_up || cal.status == .nudge_down) {
+                    let calibrated = max(1200, obs + targets.goalDeltaKcal)
+                    Button {
+                        Task {
+                            var p = store.data.nutritionProfile
+                            p.customKcalOverride = calibrated
+                            await store.upsertNutritionProfile(p)
+                            UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        }
+                    } label: {
+                        Text("APPLY CALIBRATED TARGET (\(calibrated) KCAL)")
+                            .font(.system(size: 11, weight: .black, design: .monospaced))
+                            .foregroundStyle(SSRTheme.bgPrimary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .background(SSRTheme.brassBright)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if let overrideVal = store.data.nutritionProfile.customKcalOverride {
+                    Button {
+                        Task {
+                            var p = store.data.nutritionProfile
+                            p.customKcalOverride = nil
+                            await store.upsertNutritionProfile(p)
+                        }
+                    } label: {
+                        Text("Clear custom calorie override (\(overrideVal) kcal)")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textMuted)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .ssrCard()
+
             // Profile Controls
             VStack(alignment: .leading, spacing: 12) {
                 Text("GOAL & MACRO SETTINGS")

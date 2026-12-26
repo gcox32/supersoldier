@@ -14,7 +14,8 @@ import type {
   WorkoutSession,
 } from './types';
 import type { BiometricSummary } from './biometrics';
-import { toCanonicalValue } from './biometrics';
+import { getReadingHistory, toCanonicalValue } from './biometrics';
+import type { BiometricReading } from './types';
 
 export const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, { multiplier: number; label: string; description: string }> = {
   sedentary: { multiplier: 1.2, label: 'Sedentary', description: 'Desk job, minimal walking' },
@@ -522,5 +523,143 @@ export function sumDailyMacros(entries: FoodLogEntry[], dateKey?: string): Daily
     fatG: Number(fatG.toFixed(1)),
     fiberG: Number(fiberG.toFixed(1)),
     entryCount: filtered.length,
+  };
+}
+
+export type NutritionAdherence = 'none' | 'on_target' | 'under' | 'over';
+
+export function getNutritionAdherence(consumedKcal: number, targetKcal: number): NutritionAdherence {
+  if (consumedKcal <= 0 || targetKcal <= 0) return 'none';
+  const ratio = consumedKcal / targetKcal;
+  if (ratio >= 0.9 && ratio <= 1.1) return 'on_target';
+  return ratio < 0.9 ? 'under' : 'over';
+}
+
+export interface AdaptiveTdeeCalibration {
+  ready: boolean;
+  loggedDaysCount: number;
+  minDaysRequired: number;
+  weightSpanDays: number;
+  avgDailyIntakeKcal: number | null;
+  weightChangeLbsPerWeek: number | null;
+  estimatedTdee: number;
+  observedTdee: number | null;
+  suggestedDeltaKcal: number;
+  status: 'insufficient_data' | 'aligned' | 'nudge_up' | 'nudge_down';
+  explanation: string;
+}
+
+/**
+ * Adaptive TDEE Calibration:
+ * Compares 14-day logged calorie intake against actual weight trend from biometric_readings
+ * using ~3,500 kcal/lb energy equivalence to infer true observed TDEE.
+ */
+export function computeAdaptiveTdeeCalibration(params: {
+  foodLog: FoodLogEntry[];
+  biometricReadings: BiometricReading[];
+  estimatedTdee: number;
+  windowDays?: number;
+  now?: Date;
+}): AdaptiveTdeeCalibration {
+  const { foodLog, biometricReadings, estimatedTdee, windowDays = 14, now = new Date() } = params;
+  const minDaysRequired = 7;
+
+  const cutoffDateKey = shiftDateKey(toLocalDateKey(now), -(windowDays - 1));
+  const dailyKcalMap = new Map<string, number>();
+  for (const entry of foodLog) {
+    if (entry.loggedDate < cutoffDateKey) continue;
+    dailyKcalMap.set(entry.loggedDate, (dailyKcalMap.get(entry.loggedDate) ?? 0) + entry.kcal);
+  }
+
+  // Only count days with meaningful logging (>= 800 kcal) so half-logged days don't skew TDEE
+  const validDayKcals = Array.from(dailyKcalMap.values()).filter((k) => k >= 800);
+  const loggedDaysCount = validDayKcals.length;
+
+  const cutoffMs = now.getTime() - windowDays * 86_400_000;
+  const weightHist = getReadingHistory(biometricReadings, 'weight').filter(
+    (r) => new Date(r.measuredAt).getTime() >= cutoffMs
+  );
+
+  let weightSpanDays = 0;
+  let weightChangeLbsPerWeek: number | null = null;
+  if (weightHist.length >= 2) {
+    const first = weightHist[0];
+    const last = weightHist[weightHist.length - 1];
+    weightSpanDays = Math.round(
+      (new Date(last.measuredAt).getTime() - new Date(first.measuredAt).getTime()) / 86_400_000
+    );
+    if (weightSpanDays >= 7) {
+      // Compare median of first half vs second half to damp water-weight noise
+      const mid = Math.max(1, Math.floor(weightHist.length / 2));
+      const medianOf = (arr: number[]) => {
+        const s = [...arr].sort((a, b) => a - b);
+        const m = Math.floor(s.length / 2);
+        return s.length % 2 === 1 ? s[m] : (s[m - 1] + s[m]) / 2;
+      };
+      const startW = medianOf(weightHist.slice(0, mid).map(toCanonicalValue));
+      const endW = medianOf(weightHist.slice(mid).map(toCanonicalValue));
+      weightChangeLbsPerWeek = Number((((endW - startW) / weightSpanDays) * 7).toFixed(2));
+    }
+  }
+
+  const avgDailyIntakeKcal =
+    loggedDaysCount > 0
+      ? Math.round(validDayKcals.reduce((a, b) => a + b, 0) / loggedDaysCount)
+      : null;
+
+  if (loggedDaysCount < minDaysRequired || weightChangeLbsPerWeek == null || avgDailyIntakeKcal == null) {
+    return {
+      ready: false,
+      loggedDaysCount,
+      minDaysRequired,
+      weightSpanDays,
+      avgDailyIntakeKcal,
+      weightChangeLbsPerWeek,
+      estimatedTdee,
+      observedTdee: null,
+      suggestedDeltaKcal: 0,
+      status: 'insufficient_data',
+      explanation: `Log at least ${minDaysRequired} full nutrition days (${loggedDaysCount}/${minDaysRequired}) and weigh-ins spanning 7+ days (${weightSpanDays}/7d) to unlock adaptive TDEE calibration.`,
+    };
+  }
+
+  // Observed TDEE = avg intake - daily energy stored/lost
+  const dailyEnergyBalance = (weightChangeLbsPerWeek * 3500) / 7;
+  const observedTdee = Math.round(avgDailyIntakeKcal - dailyEnergyBalance);
+  const rawDelta = observedTdee - estimatedTdee;
+  const suggestedDeltaKcal = Math.max(-400, Math.min(400, Math.round(rawDelta / 25) * 25));
+
+  if (Math.abs(suggestedDeltaKcal) < 100) {
+    return {
+      ready: true,
+      loggedDaysCount,
+      minDaysRequired,
+      weightSpanDays,
+      avgDailyIntakeKcal,
+      weightChangeLbsPerWeek,
+      estimatedTdee,
+      observedTdee,
+      suggestedDeltaKcal,
+      status: 'aligned',
+      explanation: `Formula TDEE (${estimatedTdee} kcal) closely matches your observed expenditure (${observedTdee} kcal across ${loggedDaysCount} logged days). No adjustment needed.`,
+    };
+  }
+
+  const direction = suggestedDeltaKcal > 0 ? 'nudge_up' : 'nudge_down';
+  return {
+    ready: true,
+    loggedDaysCount,
+    minDaysRequired,
+    weightSpanDays,
+    avgDailyIntakeKcal,
+    weightChangeLbsPerWeek,
+    estimatedTdee,
+    observedTdee,
+    suggestedDeltaKcal,
+    status: direction,
+    explanation:
+      direction === 'nudge_up'
+        ? `Observed TDEE (${observedTdee} kcal) is running higher than formula (${estimatedTdee} kcal) based on ${avgDailyIntakeKcal} kcal/day avg intake and ${weightChangeLbsPerWeek >= 0 ? '+' : ''}${weightChangeLbsPerWeek} lb/wk trend. Consider +${suggestedDeltaKcal} kcal/day.`
+        : `Observed TDEE (${observedTdee} kcal) is running lower than formula (${estimatedTdee} kcal) based on ${avgDailyIntakeKcal} kcal/day avg intake and ${weightChangeLbsPerWeek >= 0 ? '+' : ''}${weightChangeLbsPerWeek} lb/wk trend. Consider ${suggestedDeltaKcal} kcal/day.`,
   };
 }

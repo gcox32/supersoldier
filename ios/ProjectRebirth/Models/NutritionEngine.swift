@@ -63,6 +63,27 @@ struct DailyMacroTotals {
     let entryCount: Int
 }
 
+enum NutritionAdherence: String {
+    case none, on_target, under, over
+}
+
+struct AdaptiveTdeeCalibration {
+    enum Status: String {
+        case insufficient_data, aligned, nudge_up, nudge_down
+    }
+    let ready: Bool
+    let loggedDaysCount: Int
+    let minDaysRequired: Int
+    let weightSpanDays: Int
+    let avgDailyIntakeKcal: Int?
+    let weightChangeLbsPerWeek: Double?
+    let estimatedTdee: Int
+    let observedTdee: Int?
+    let suggestedDeltaKcal: Int
+    let status: Status
+    let explanation: String
+}
+
 enum NutritionEngine {
     static let gramsPerOz = 28.349523125
 
@@ -281,6 +302,95 @@ enum NutritionEngine {
             fib += e.fiberG ?? 0
         }
         return DailyMacroTotals(kcal: Int(kcal.rounded()), proteinG: round1(p), carbsG: round1(c), fatG: round1(f), fiberG: round1(fib), entryCount: filtered.count)
+    }
+
+    static func adherence(consumedKcal: Int, targetKcal: Int) -> NutritionAdherence {
+        guard consumedKcal > 0, targetKcal > 0 else { return .none }
+        let ratio = Double(consumedKcal) / Double(targetKcal)
+        if ratio >= 0.9 && ratio <= 1.1 { return .on_target }
+        return ratio < 0.9 ? .under : .over
+    }
+
+    static func adaptiveCalibration(
+        foodLog: [FoodLogEntry],
+        biometricReadings: [BiometricReading],
+        estimatedTdee: Int,
+        windowDays: Int = 14,
+        now: Date = Date()
+    ) -> AdaptiveTdeeCalibration {
+        let minDaysRequired = 7
+        let cutoffDate = Calendar.current.date(byAdding: .day, value: -(windowDays - 1), to: now) ?? now
+        let cutoffKey = dayKey(for: cutoffDate)
+
+        var dailyKcal: [String: Double] = [:]
+        for entry in foodLog where entry.loggedDate >= cutoffKey {
+            dailyKcal[entry.loggedDate, default: 0] += entry.kcal
+        }
+        let validDays = dailyKcal.values.filter { $0 >= 800 }
+        let loggedDaysCount = validDays.count
+
+        let cutoffTs = now.addingTimeInterval(-Double(windowDays) * 86_400)
+        let weightHist = BiometricsEngine.history(for: .weight, in: biometricReadings).filter { $0.parsedDate >= cutoffTs }
+
+        var weightSpanDays = 0
+        var weightRatePerWeek: Double? = nil
+        if weightHist.count >= 2, let first = weightHist.first, let last = weightHist.last {
+            weightSpanDays = Int((last.parsedDate.timeIntervalSince(first.parsedDate) / 86_400).rounded())
+            if weightSpanDays >= 7 {
+                let mid = max(1, weightHist.count / 2)
+                func median(_ arr: [Double]) -> Double {
+                    let s = arr.sorted()
+                    let m = s.count / 2
+                    return s.count % 2 == 1 ? s[m] : (s[m - 1] + s[m]) / 2.0
+                }
+                let startW = median(weightHist[..<mid].map(\.canonicalValue))
+                let endW = median(weightHist[mid...].map(\.canonicalValue))
+                weightRatePerWeek = (((endW - startW) / Double(weightSpanDays)) * 7.0 * 100).rounded() / 100
+            }
+        }
+
+        let avgIntake: Int? = loggedDaysCount > 0 ? Int((validDays.reduce(0, +) / Double(loggedDaysCount)).rounded()) : nil
+
+        guard loggedDaysCount >= minDaysRequired, let rate = weightRatePerWeek, let avg = avgIntake else {
+            return AdaptiveTdeeCalibration(
+                ready: false,
+                loggedDaysCount: loggedDaysCount,
+                minDaysRequired: minDaysRequired,
+                weightSpanDays: weightSpanDays,
+                avgDailyIntakeKcal: avgIntake,
+                weightChangeLbsPerWeek: weightRatePerWeek,
+                estimatedTdee: estimatedTdee,
+                observedTdee: nil,
+                suggestedDeltaKcal: 0,
+                status: .insufficient_data,
+                explanation: "Log at least \(minDaysRequired) full nutrition days (\(loggedDaysCount)/\(minDaysRequired)) and weigh-ins spanning 7+ days (\(weightSpanDays)/7d) to unlock adaptive TDEE calibration."
+            )
+        }
+
+        let dailyBalance = (rate * 3500.0) / 7.0
+        let observed = Int((Double(avg) - dailyBalance).rounded())
+        let rawDelta = observed - estimatedTdee
+        let roundedDelta = max(-400, min(400, Int((Double(rawDelta) / 25.0).rounded()) * 25))
+
+        if abs(roundedDelta) < 100 {
+            return AdaptiveTdeeCalibration(
+                ready: true, loggedDaysCount: loggedDaysCount, minDaysRequired: minDaysRequired,
+                weightSpanDays: weightSpanDays, avgDailyIntakeKcal: avg, weightChangeLbsPerWeek: rate,
+                estimatedTdee: estimatedTdee, observedTdee: observed, suggestedDeltaKcal: roundedDelta,
+                status: .aligned,
+                explanation: "Formula TDEE (\(estimatedTdee) kcal) closely matches your observed expenditure (\(observed) kcal across \(loggedDaysCount) logged days)."
+            )
+        }
+
+        let dir: AdaptiveTdeeCalibration.Status = roundedDelta > 0 ? .nudge_up : .nudge_down
+        let sign = roundedDelta > 0 ? "+" : ""
+        return AdaptiveTdeeCalibration(
+            ready: true, loggedDaysCount: loggedDaysCount, minDaysRequired: minDaysRequired,
+            weightSpanDays: weightSpanDays, avgDailyIntakeKcal: avg, weightChangeLbsPerWeek: rate,
+            estimatedTdee: estimatedTdee, observedTdee: observed, suggestedDeltaKcal: roundedDelta,
+            status: dir,
+            explanation: "Observed TDEE (\(observed) kcal) vs formula (\(estimatedTdee) kcal) from \(avg) kcal/day avg intake and \(String(format: "%+.2f", rate)) lb/wk trend. Consider \(sign)\(roundedDelta) kcal/day."
+        )
     }
 
     private static func round1(_ v: Double) -> Double { (v * 10).rounded() / 10 }
