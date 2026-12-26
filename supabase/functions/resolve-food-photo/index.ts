@@ -1,5 +1,9 @@
 // Supabase Edge Function: resolve-food-photo
-// Flow: Photo -> Visual similarity search against food_media_embeddings (pgvector) -> Multimodal Gemini Vision fallback -> DB cross-check
+// Flow:
+//   1) Compute 768-dim visual fingerprint embedding (Gemini Vision descriptor -> text-embedding-004)
+//   2) Query food_media_embeddings via pgvector cosine similarity RPC (match_food_media_embeddings)
+//   3) If high-confidence visual match (>= 0.86), return that exact known food/meal from personal DB
+//   4) Otherwise run Gemini Vision item breakdown + DB name cross-check, returning embedding for future learning
 // Deploy: supabase functions deploy resolve-food-photo
 // Secret: supabase secrets set GEMINI_API_KEY=your_key
 
@@ -9,6 +13,58 @@ const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+async function computePhotoEmbedding(
+  geminiKey: string,
+  imageBase64: string,
+  mimeType: string,
+  hint: string
+): Promise<number[] | null> {
+  try {
+    // 1. Canonical visual fingerprint description (concise, deterministic dish descriptor)
+    const fpResp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: `Describe the food/meal in this photo in one concise lowercase line focusing on dish type, visible ingredients, and container/plating (no filler words).${hint ? ` Hint: ${hint}` : ''}`,
+                },
+                { inlineData: { mimeType, data: imageBase64 } },
+              ],
+            },
+          ],
+        }),
+      }
+    );
+    if (!fpResp.ok) return null;
+    const fpJson = await fpResp.json();
+    const descriptor = String(fpJson?.candidates?.[0]?.content?.parts?.[0]?.text ?? '').trim();
+    if (!descriptor) return null;
+
+    // 2. Embed canonical descriptor to 768-dim vector via Gemini text-embedding-004
+    const embResp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key=${geminiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: { parts: [{ text: descriptor }] },
+        }),
+      }
+    );
+    if (!embResp.ok) return null;
+    const embJson = await embResp.json();
+    const values = embJson?.embedding?.values;
+    return Array.isArray(values) && values.length === 768 ? (values as number[]) : null;
+  } catch {
+    return null;
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -46,11 +102,14 @@ Deno.serve(async (req) => {
       });
     }
 
-    const [foodsRes, mealsRes, mealIngRes] = await Promise.all([
+    const geminiKey = Deno.env.get('GEMINI_API_KEY');
+    const [foodsRes, mealsRes, mealIngRes, servingsRes] = await Promise.all([
       supabase.from('foods').select('*'),
       supabase.from('meals').select('*'),
       supabase.from('meal_ingredients').select('*'),
+      supabase.from('food_servings').select('*'),
     ]);
+
     const foods = foodsRes.data ?? [];
     const foodsById = new Map(foods.map((f) => [f.id, f]));
     const meals = mealsRes.data ?? [];
@@ -60,11 +119,25 @@ Deno.serve(async (req) => {
       list.push(i);
       ingsByMeal.set(i.meal_id, list);
     }
+    const servingsByFood = new Map<string, Array<{ label: string; gram_weight: number; is_default: boolean }>>();
+    for (const s of servingsRes.data ?? []) {
+      const list = servingsByFood.get(s.food_id) ?? [];
+      list.push(s);
+      servingsByFood.set(s.food_id, list);
+    }
 
-    // 1. Visual DB Match First (when a 768-dim embedding is supplied)
-    if (Array.isArray(queryEmbedding) && queryEmbedding.length === 768) {
+    // 1. Resolve 768-dim embedding (caller-supplied or computed via Gemini)
+    const embedding =
+      Array.isArray(queryEmbedding) && queryEmbedding.length === 768
+        ? queryEmbedding
+        : geminiKey
+          ? await computePhotoEmbedding(geminiKey, imageBase64, mimeType, hint)
+          : null;
+
+    // 2. Visual DB Match First via pgvector cosine similarity
+    if (embedding && embedding.length === 768) {
       const { data: matches } = await supabase.rpc('match_food_media_embeddings', {
-        query_embedding: queryEmbedding,
+        query_embedding: embedding,
         match_threshold: 0.86,
         match_count: 1,
       });
@@ -96,9 +169,10 @@ Deno.serve(async (req) => {
                 usedLlm: false,
                 visualMatchScore: best.similarity,
                 photoUrl,
+                embedding,
                 candidates: [
                   {
-                    id: `cand-vis-${Date.now()}`,
+                    id: `cand-vis-meal-${Date.now()}`,
                     rawPhrase: `Visual match (${Math.round(best.similarity * 100)}%)`,
                     matchType: 'visual_match',
                     confidence: best.similarity,
@@ -120,12 +194,50 @@ Deno.serve(async (req) => {
               { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
             );
           }
+        } else if (best.food_id) {
+          const food = foodsById.get(best.food_id);
+          if (food) {
+            const srvs = servingsByFood.get(food.id) ?? [];
+            const def = srvs.find((s) => s.is_default) ?? srvs[0];
+            const grams = def ? Number(def.gram_weight) : 100;
+            const factor = grams / 100;
+            return new Response(
+              JSON.stringify({
+                source: 'photo',
+                transcriptOrHint: hint,
+                usedLlm: false,
+                visualMatchScore: best.similarity,
+                photoUrl,
+                embedding,
+                candidates: [
+                  {
+                    id: `cand-vis-food-${Date.now()}`,
+                    rawPhrase: `Visual match (${Math.round(best.similarity * 100)}%)`,
+                    matchType: 'visual_match',
+                    confidence: best.similarity,
+                    foodId: food.id,
+                    displayName: food.name,
+                    quantity: 1,
+                    unitLabel: def?.label ?? '100g',
+                    gramWeight: Number(grams.toFixed(1)),
+                    kcal: Math.round(Number(food.kcal_per_100g) * factor),
+                    proteinG: Number((Number(food.protein_per_100g) * factor).toFixed(1)),
+                    carbsG: Number((Number(food.carbs_per_100g) * factor).toFixed(1)),
+                    fatG: Number((Number(food.fat_per_100g) * factor).toFixed(1)),
+                    fiberG: Number((Number(food.fiber_per_100g ?? 0) * factor).toFixed(1)),
+                    saveToLibrary: false,
+                    photoUrl,
+                  },
+                ],
+              }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
         }
       }
     }
 
-    // 2. Multimodal Gemini Vision Fallback + DB Cross-Check
-    const geminiKey = Deno.env.get('GEMINI_API_KEY');
+    // 3. Multimodal Gemini Vision Fallback + DB Cross-Check
     if (!geminiKey) {
       return new Response(
         JSON.stringify({
@@ -133,6 +245,7 @@ Deno.serve(async (req) => {
           transcriptOrHint: hint,
           usedLlm: false,
           photoUrl,
+          embedding: null,
           candidates: [
             {
               id: `cand-photo-unmatched-${Date.now()}`,
@@ -194,7 +307,6 @@ Return ONLY valid JSON: {"items":[{"displayName":string,"quantity":number,"unitL
       const grams = Math.max(1, Number(item.gramWeight ?? 100));
       const lower = name.toLowerCase();
 
-      // Cross-check identified food name against personal DB for consistent macros
       const dbFood = foods.find((f) => {
         const fn = f.name.toLowerCase();
         const aliases: string[] = (f.aliases ?? []).map((a: string) => a.toLowerCase());
@@ -243,7 +355,14 @@ Return ONLY valid JSON: {"items":[{"displayName":string,"quantity":number,"unitL
     });
 
     return new Response(
-      JSON.stringify({ source: 'photo', transcriptOrHint: hint, candidates, usedLlm: true, photoUrl }),
+      JSON.stringify({
+        source: 'photo',
+        transcriptOrHint: hint,
+        candidates,
+        usedLlm: true,
+        photoUrl,
+        embedding,
+      }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (err) {

@@ -647,8 +647,39 @@ final class SSRStore: ObservableObject {
             ],
             usedLlm: false,
             visualMatchScore: nil,
-            photoUrl: photoUrl
+            photoUrl: photoUrl,
+            embedding: nil
         )
+    }
+
+    private struct FoodMediaEmbeddingRow: Encodable {
+        let id: String
+        let foodId: String?
+        let mealId: String?
+        let displayName: String
+        let photoUrl: String
+        let embedding: [Double]
+
+        enum CodingKeys: String, CodingKey {
+            case id, embedding
+            case foodId = "food_id"
+            case mealId = "meal_id"
+            case displayName = "display_name"
+            case photoUrl = "photo_url"
+        }
+    }
+
+    func saveFoodMediaEmbedding(foodId: String?, mealId: String?, displayName: String, photoUrl: String, embedding: [Double]) async {
+        guard canSync, embedding.count == 768, (foodId != nil || mealId != nil) else { return }
+        let row = FoodMediaEmbeddingRow(
+            id: "fme-\(Int(Date().timeIntervalSince1970))",
+            foodId: foodId,
+            mealId: mealId,
+            displayName: displayName,
+            photoUrl: photoUrl,
+            embedding: embedding
+        )
+        try? await upsertRow(table: "food_media_embeddings", body: row)
     }
 
     func copyFoodLog(from sourceDate: String, to targetDate: String) async -> Int {

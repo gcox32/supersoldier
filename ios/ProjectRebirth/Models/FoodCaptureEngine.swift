@@ -27,6 +27,7 @@ struct FoodCaptureResponse: Codable {
     var usedLlm: Bool
     var visualMatchScore: Double?
     var photoUrl: String?
+    var embedding: [Double]?
 }
 
 enum FoodCaptureEngine {

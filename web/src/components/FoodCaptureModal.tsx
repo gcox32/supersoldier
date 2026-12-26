@@ -18,7 +18,7 @@ import {
   type ResolvedFoodCandidate,
 } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
-import { resolveFoodPhoto, resolveFoodText } from '../lib/foodCaptureClient';
+import { resolveFoodPhoto, resolveFoodText, saveFoodMediaEmbedding } from '../lib/foodCaptureClient';
 import { Dropdown, type DropdownOption } from './Dropdown';
 
 const SLOT_OPTIONS: DropdownOption<MealSlot>[] = MEAL_SLOT_ORDER.map((s) => ({
@@ -67,6 +67,9 @@ export function FoodCaptureModal({
   const [resolving, setResolving] = useState(false);
   const [usedLlm, setUsedLlm] = useState(false);
   const [candidates, setCandidates] = useState<ResolvedFoodCandidate[]>([]);
+  const [resolvedPhotoUrl, setResolvedPhotoUrl] = useState<string | null>(null);
+  const [resolvedEmbedding, setResolvedEmbedding] = useState<number[] | null>(null);
+  const [rememberPhoto, setRememberPhoto] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const speechSupported =
@@ -137,6 +140,8 @@ export function FoodCaptureModal({
       });
       setCandidates(res.candidates);
       setUsedLlm(res.usedLlm);
+      setResolvedPhotoUrl(res.photoUrl ?? null);
+      setResolvedEmbedding(res.embedding ?? null);
     } finally {
       setResolving(false);
     }
@@ -164,6 +169,17 @@ export function FoodCaptureModal({
         entries.push(logEntry);
       }
       await addFoodLogEntries(entries);
+
+      // Persist visual embedding for the primary resolved item so future photos match via pgvector
+      if (rememberPhoto && resolvedEmbedding && resolvedEmbedding.length === 768 && resolvedPhotoUrl && entries[0]) {
+        await saveFoodMediaEmbedding({
+          foodId: entries[0].foodId ?? null,
+          mealId: entries[0].mealId ?? null,
+          displayName: entries[0].displayName,
+          photoUrl: resolvedPhotoUrl,
+          embedding: resolvedEmbedding,
+        });
+      }
       onClose();
     } finally {
       setSaving(false);
@@ -348,8 +364,20 @@ export function FoodCaptureModal({
 
               {usedLlm && (
                 <p className="font-mono text-[11px] text-[#C5A059]">
-                  Unmatched items were estimated via LLM — review & check &quot;Save to Food DB&quot; so next time they hit your local DB directly.
+                  Unmatched items were estimated via LLM — review &amp; check &quot;Save to Food DB&quot; so next time they hit your local DB directly.
                 </p>
+              )}
+
+              {mode === 'photo' && resolvedEmbedding && resolvedEmbedding.length === 768 && (
+                <label className="flex items-center gap-2 font-mono text-[11px] text-[#67E8F9] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={rememberPhoto}
+                    onChange={(e) => setRememberPhoto(e.target.checked)}
+                    className="accent-[#38BDF8]"
+                  />
+                  Remember this photo in visual DB (pgvector) for instant future matches
+                </label>
               )}
 
               <div className="space-y-2.5">

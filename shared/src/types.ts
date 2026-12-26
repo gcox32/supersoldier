@@ -312,6 +312,7 @@ export interface FoodCaptureResponse {
   usedLlm: boolean;
   visualMatchScore?: number | null;
   photoUrl?: string | null;
+  embedding?: number[] | null;
 }
 
 export interface BiometricReading {

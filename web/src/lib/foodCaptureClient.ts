@@ -100,6 +100,7 @@ export async function resolveFoodPhoto(params: {
     transcriptOrHint: hint,
     usedLlm: false,
     photoUrl,
+    embedding: null,
     candidates: [
       {
         id: `cand-photo-local-${Date.now()}`,
@@ -120,4 +121,27 @@ export async function resolveFoodPhoto(params: {
       },
     ],
   };
+}
+
+/**
+ * Persists a confirmed photo's 768-dim visual embedding into `food_media_embeddings`
+ * so future photos of the same dish match locally via pgvector.
+ */
+export async function saveFoodMediaEmbedding(params: {
+  foodId?: string | null;
+  mealId?: string | null;
+  displayName: string;
+  photoUrl: string;
+  embedding: number[];
+}): Promise<void> {
+  if (!supabase || params.embedding.length !== 768) return;
+  if (!params.foodId && !params.mealId) return;
+  await supabase.from('food_media_embeddings').upsert({
+    id: `fme-${Date.now()}`,
+    food_id: params.foodId ?? null,
+    meal_id: params.mealId ?? null,
+    display_name: params.displayName,
+    photo_url: params.photoUrl,
+    embedding: params.embedding,
+  });
 }

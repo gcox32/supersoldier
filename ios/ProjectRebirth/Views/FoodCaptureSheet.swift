@@ -24,6 +24,9 @@ struct FoodCaptureSheet: View {
     @State private var resolving = false
     @State private var usedLlm = false
     @State private var candidates: [ResolvedFoodCandidate] = []
+    @State private var resolvedPhotoUrl: String? = nil
+    @State private var resolvedEmbedding: [Double]? = nil
+    @State private var rememberPhoto = true
     @State private var saving = false
 
     var body: some View {
@@ -153,6 +156,11 @@ struct FoodCaptureSheet: View {
                         .onDelete { offsets in
                             candidates.remove(atOffsets: offsets)
                         }
+                        if mode == .photo, let emb = resolvedEmbedding, emb.count == 768 {
+                            Toggle("Remember photo for visual DB matching", isOn: $rememberPhoto)
+                                .font(.caption)
+                                .tint(SSRTheme.vitaRay)
+                        }
                     } header: {
                         Text("Confirm Resolved Items (\(candidates.count))")
                     } footer: {
@@ -197,6 +205,8 @@ struct FoodCaptureSheet: View {
         let res = await store.resolveFoodPhoto(imageData: photoData, hint: photoHint)
         candidates = res.candidates
         usedLlm = res.usedLlm
+        resolvedPhotoUrl = res.photoUrl
+        resolvedEmbedding = res.embedding
     }
 
     private func confirmAndLog() async {
@@ -248,6 +258,15 @@ struct FoodCaptureSheet: View {
         }
 
         await store.addFoodLogEntries(entries)
+        if rememberPhoto, let emb = resolvedEmbedding, emb.count == 768, let photoUrl = resolvedPhotoUrl, let first = entries.first {
+            await store.saveFoodMediaEmbedding(
+                foodId: first.foodId,
+                mealId: first.mealId,
+                displayName: first.displayName,
+                photoUrl: photoUrl,
+                embedding: emb
+            )
+        }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         dismiss()
     }
