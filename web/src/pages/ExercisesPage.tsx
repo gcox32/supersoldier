@@ -235,7 +235,7 @@ export function ExercisesPage() {
         {/* Table */}
         <div className="ssr-card rounded-xl p-4 lg:col-span-7">
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative flex-1 min-w-50">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#7A7566]" />
               <input
                 type="text"
@@ -251,18 +251,18 @@ export function ExercisesPage() {
               options={muscleFilterOptions}
               aria-label="Filter by muscle group"
               align="right"
-              className="min-w-[180px]"
+              className="min-w-45"
             />
           </div>
 
-          <div className="max-h-[580px] overflow-y-auto space-y-1">
+          <div className="max-h-145 overflow-y-auto space-y-1">
             {filtered.map((ex) => {
               const active = ex.id === selectedId;
               return (
                 <div
                   key={ex.id}
                   onClick={() => setSelectedId(ex.id)}
-                  className={`relative flex items-center justify-between gap-3 rounded-lg border px-3 py-3 cursor-pointer transition not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.25rem+1px)] ${
+                  className={`relative flex items-center justify-between gap-3 rounded-lg border px-3 py-3 cursor-pointer transition not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-1.25 ${
                     active
                       ? 'bg-[#0E3A4D]/50 border-[#38BDF8]/40'
                       : 'border-transparent hover:bg-[#222922]'
@@ -486,7 +486,7 @@ export function ExercisesPage() {
               </div>
             </div>
           ) : (
-            <div className="flex h-full min-h-[360px] flex-col items-center justify-center text-center">
+            <div className="flex h-full min-h-90 flex-col items-center justify-center text-center">
               <p className="font-[Oswald] text-lg uppercase tracking-wider text-[#C5A059]">
                 Select an Exercise
               </p>

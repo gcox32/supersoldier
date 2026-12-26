@@ -72,7 +72,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
               </div>
               <div className="mt-2.5 h-3 w-full overflow-hidden rounded-full bg-[#1C241C] p-0.5">
                 <div
-                  className="vita-glow h-full rounded-full bg-gradient-to-r from-[#0284C7] via-[#38BDF8] to-[#67E8F9] transition-all duration-500"
+                  className="vita-glow h-full rounded-full bg-linear-to-r from-[#0284C7] via-[#38BDF8] to-[#67E8F9] transition-all duration-500"
                   style={{ width: `${Math.max(6, rankInfo.progressPct)}%` }}
                 />
               </div>

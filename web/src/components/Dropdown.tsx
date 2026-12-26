@@ -301,7 +301,7 @@ export function Dropdown<T extends string = string>({
                     if (!opt.disabled) setActiveIndex(idx);
                   }}
                   onClick={() => selectIndex(idx)}
-                  className={`relative flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left text-sm transition cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.25rem+1px)] disabled:cursor-not-allowed disabled:opacity-40 ${
+                  className={`relative flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left text-sm transition cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-1.25 disabled:cursor-not-allowed disabled:opacity-40 ${
                     isSelected
                       ? isHighlighted
                         ? 'border-[#38BDF8]/50 bg-[#0E3A4D]/90 text-[#67E8F9]'

@@ -206,7 +206,7 @@ export function ShieldAssistant({
         aria-label="Project: Rebirth Database Assistant"
         aria-hidden={!open}
         inert={!open}
-        className={`fixed bottom-22 right-5 z-40 flex h-[min(600px,calc(100vh-7.5rem))] w-[calc(100vw-2.5rem)] max-w-[430px] origin-bottom-right flex-col rounded-xl border border-[#2E382E] bg-[#121612] shadow-2xl shadow-black/70 transition-all will-change-transform ${
+        className={`fixed bottom-22 right-5 z-40 flex h-[min(600px,calc(100vh-7.5rem))] w-[calc(100vw-2.5rem)] max-w-107.5 origin-bottom-right flex-col rounded-xl border border-[#2E382E] bg-[#121612] shadow-2xl shadow-black/70 transition-all will-change-transform ${
           open
             ? 'pointer-events-auto translate-y-0 scale-100 opacity-100 duration-200 ease-out'
             : 'pointer-events-none translate-y-3 scale-95 opacity-0 duration-150 ease-in'
@@ -277,7 +277,7 @@ export function ShieldAssistant({
                         key={prompt}
                         type="button"
                         onClick={() => void sendMessage(prompt)}
-                        className="relative flex w-full items-center justify-between gap-2 rounded-lg border border-[#2E382E] bg-[#151A15] px-3 py-2 text-left text-xs text-[#D8D0BE] transition hover:border-[#38BDF8]/50 hover:bg-[#1C221C] hover:text-[#EDE4CE] cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.375rem+1px)]"
+                        className="relative flex w-full items-center justify-between gap-2 rounded-lg border border-[#2E382E] bg-[#151A15] px-3 py-2 text-left text-xs text-[#D8D0BE] transition hover:border-[#38BDF8]/50 hover:bg-[#1C221C] hover:text-[#EDE4CE] cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-1.75"
                       >
                         <span>&ldquo;{prompt}&rdquo;</span>
                         <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#7A7566]" />

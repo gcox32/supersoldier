@@ -71,7 +71,7 @@ export function MediaFrame({
       )}
 
       {resolvedQuote && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-3 pt-8">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/85 via-black/45 to-transparent px-4 pb-3 pt-8">
           <p className="font-mono text-xs tracking-wide text-[#EDE4CE]/95 drop-shadow">
             {resolvedQuote}
           </p>

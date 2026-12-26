@@ -207,7 +207,7 @@ export function WorkoutCalendar() {
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <h2 className="min-w-[160px] text-center font-[Oswald] text-lg font-bold uppercase tracking-wider text-[#EDE4CE]">
+            <h2 className="min-w-40 text-center font-[Oswald] text-lg font-bold uppercase tracking-wider text-[#EDE4CE]">
               {monthLabel}
             </h2>
             <button

@@ -612,7 +612,7 @@ export function NutritionPage() {
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="min-w-[140px] text-center font-mono text-sm font-semibold text-[#EDE4CE]">
+              <span className="min-w-35 text-center font-mono text-sm font-semibold text-[#EDE4CE]">
                 {selectedDate === toLocalDateKey() ? `Today · ${selectedDate}` : selectedDate}
               </span>
               <button
@@ -748,7 +748,7 @@ export function NutritionPage() {
                           key={`${c.kind}-${c.id}`}
                           type="button"
                           onClick={() => selectCandidate(c)}
-                          className="relative flex w-full items-center justify-between gap-3 rounded-lg border border-transparent px-3 py-2 text-left transition hover:border-[#38BDF8]/40 hover:bg-[#1C221C] cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.25rem+1px)]"
+                          className="relative flex w-full items-center justify-between gap-3 rounded-lg border border-transparent px-3 py-2 text-left transition hover:border-[#38BDF8]/40 hover:bg-[#1C221C] cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-1.25"
                         >
                           <div>
                             <div className="flex items-center gap-2">
@@ -974,7 +974,7 @@ export function NutritionPage() {
                       {items.map((entry) => (
                         <div
                           key={entry.id}
-                          className="relative flex items-center justify-between gap-3 rounded-lg border border-transparent bg-[#121612] px-3 py-2 hover:border-[#2E382E] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.25rem+1px)]"
+                          className="relative flex items-center justify-between gap-3 rounded-lg border border-transparent bg-[#121612] px-3 py-2 hover:border-[#2E382E] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-1.25"
                         >
                           <div>
                             <p className="text-sm font-medium text-[#EDE4CE]">
@@ -1050,7 +1050,7 @@ export function NutritionPage() {
                 {filteredFoods.map((food) => (
                   <div
                     key={food.id}
-                    className="relative flex items-center justify-between gap-3 rounded-lg border border-transparent bg-[#121612] px-3 py-2 hover:border-[#2E382E] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.25rem+1px)]"
+                    className="relative flex items-center justify-between gap-3 rounded-lg border border-transparent bg-[#121612] px-3 py-2 hover:border-[#2E382E] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-1.25"
                   >
                     <div>
                       <p className="text-sm font-medium text-[#EDE4CE]">{food.name}</p>
@@ -1119,7 +1119,7 @@ export function NutritionPage() {
                     return (
                       <div
                         key={item.id}
-                        className="relative flex items-center justify-between gap-3 rounded-lg border border-transparent bg-[#121612] px-3 py-2 hover:border-[#2E382E] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.25rem+1px)]"
+                        className="relative flex items-center justify-between gap-3 rounded-lg border border-transparent bg-[#121612] px-3 py-2 hover:border-[#2E382E] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-1.25"
                       >
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium text-[#EDE4CE]">
