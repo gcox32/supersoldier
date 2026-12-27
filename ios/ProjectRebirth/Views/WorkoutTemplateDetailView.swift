@@ -1,0 +1,496 @@
+import SwiftUI
+
+struct WorkoutTemplateDetailView: View {
+    @EnvironmentObject var store: SSRStore
+    @Environment(\.dismiss) var dismiss
+
+    let templateId: String
+    let isPriority: Bool
+    var onStart: (WorkoutTemplate) -> Void
+
+    @State private var showEditSheet = false
+    @State private var showDeleteConfirm = false
+    @State private var inspectExercise: Exercise? = nil
+
+    private var template: WorkoutTemplate? {
+        store.data.templates.first { $0.id == templateId }
+    }
+
+    private var exerciseMap: [String: Exercise] {
+        Dictionary(uniqueKeysWithValues: store.data.exercises.map { ($0.id, $0) })
+    }
+
+    var body: some View {
+        ZStack {
+            SSRTheme.bgPrimary.ignoresSafeArea()
+
+            if let tpl = template {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        // Header Card
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                if !tpl.codename.isEmpty {
+                                    Text(tpl.codename)
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(SSRTheme.brass)
+                                }
+                                if isPriority {
+                                    Text("PRIORITY")
+                                        .font(.system(size: 8, weight: .black, design: .monospaced))
+                                        .foregroundStyle(SSRTheme.vitaRayBright)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .background(SSRTheme.vitaRayDim)
+                                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                                }
+                            }
+
+                            Text(tpl.name)
+                                .font(.title2.weight(.bold))
+                                .foregroundStyle(SSRTheme.textPrimary)
+
+                            if !tpl.focus.isEmpty {
+                                Text(tpl.focus)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(SSRTheme.brassBright)
+                            }
+
+                            if !tpl.description.isEmpty {
+                                Text(tpl.description)
+                                    .font(.caption)
+                                    .foregroundStyle(SSRTheme.textSecondary)
+                                    .padding(.top, 2)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .ssrCard(highlight: isPriority ? SSRTheme.vitaRay.opacity(0.45) : nil)
+
+                        // Primary Start CTA
+                        Button {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            onStart(tpl)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 13, weight: .bold))
+                                Text("START WORKOUT")
+                                    .font(.system(size: 14, weight: .black, design: .monospaced))
+                                    .tracking(1.2)
+                            }
+                            .foregroundStyle(SSRTheme.bgPrimary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(SSRTheme.vitaRay)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+
+                        // Exercises List
+                        HStack {
+                            Text("EXERCISES (\(tpl.exercises.count))")
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .tracking(1.4)
+                                .foregroundStyle(SSRTheme.brass)
+                            Spacer()
+                            Button {
+                                showEditSheet = true
+                            } label: {
+                                Label("EDIT", systemImage: "pencil")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.vitaRayBright)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.top, 4)
+
+                        if tpl.exercises.isEmpty {
+                            Text("No exercises in this workout yet. Tap Edit to add exercises.")
+                                .font(.caption)
+                                .foregroundStyle(SSRTheme.textMuted)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .ssrCard()
+                        } else {
+                            let ordered = tpl.exercises.sorted { $0.orderIndex < $1.orderIndex }
+                            VStack(spacing: 8) {
+                                ForEach(Array(ordered.enumerated()), id: \.element.id) { idx, te in
+                                    let ex = exerciseMap[te.exerciseId]
+                                    Button {
+                                        if let ex { inspectExercise = ex }
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            Text("\(idx + 1)")
+                                                .font(.system(size: 12, weight: .black, design: .monospaced))
+                                                .foregroundStyle(SSRTheme.brassBright)
+                                                .frame(width: 24, height: 24)
+                                                .background(SSRTheme.brassDim)
+                                                .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(ex?.name ?? te.exerciseId)
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(SSRTheme.textPrimary)
+                                                    .multilineTextAlignment(.leading)
+                                                Text("\(te.targetSets) sets × \(te.targetReps) reps · Rest \(te.restSeconds)s")
+                                                    .font(.system(size: 10, design: .monospaced))
+                                                    .foregroundStyle(SSRTheme.textSecondary)
+                                            }
+                                            Spacer()
+                                            if ex != nil {
+                                                Image(systemName: "chevron.right")
+                                                    .font(.caption)
+                                                    .foregroundStyle(SSRTheme.textMuted)
+                                            }
+                                        }
+                                        .ssrCard()
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        // Destructive Delete Action on the Workout's Own Screen
+                        Button(role: .destructive) {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            showDeleteConfirm = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 13, weight: .bold))
+                                Text("DELETE WORKOUT")
+                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                    .tracking(1.1)
+                            }
+                            .foregroundStyle(SSRTheme.crimsonBright)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(SSRTheme.crimsonDim.opacity(0.45))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(SSRTheme.crimson.opacity(0.6), lineWidth: 1)
+                            )
+                        }
+                        .padding(.top, 10)
+                    }
+                    .padding(16)
+                }
+                .navigationTitle(tpl.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Edit") {
+                            showEditSheet = true
+                        }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(SSRTheme.vitaRayBright)
+                    }
+                }
+                .sheet(isPresented: $showEditSheet) {
+                    WorkoutTemplateEditorSheet(existing: tpl) {
+                        dismiss()
+                    }
+                }
+                .sheet(item: $inspectExercise) { ex in
+                    ExerciseBriefingSheet(exercise: ex)
+                }
+                .confirmationDialog(
+                    "Delete \"\(tpl.name)\"?",
+                    isPresented: $showDeleteConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete Workout", role: .destructive) {
+                        Task {
+                            await store.deleteTemplate(id: tpl.id)
+                            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                            dismiss()
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This workout template will be permanently removed. Past logged sessions will be kept.")
+                }
+            } else {
+                Text("Workout not found.")
+                    .font(.subheadline)
+                    .foregroundStyle(SSRTheme.textMuted)
+            }
+        }
+    }
+}
+
+struct WorkoutTemplateEditorSheet: View {
+    @EnvironmentObject var store: SSRStore
+    @Environment(\.dismiss) var dismiss
+
+    let existing: WorkoutTemplate?
+    var onDeleted: (() -> Void)? = nil
+
+    private struct DraftExercise: Identifiable {
+        let id: String
+        var exerciseId: String
+        var targetSets: Int
+        var targetReps: String
+        var restSeconds: Int
+        var notes: String?
+    }
+
+    @State private var name = ""
+    @State private var codename = ""
+    @State private var focus = ""
+    @State private var descriptionText = ""
+    @State private var exercises: [DraftExercise] = []
+    @State private var showExercisePicker = false
+    @State private var showDeleteConfirm = false
+    @State private var loaded = false
+
+    private var isEditing: Bool { existing != nil }
+    private var canSave: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private var exerciseMap: [String: Exercise] {
+        Dictionary(uniqueKeysWithValues: store.data.exercises.map { ($0.id, $0) })
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Workout Info") {
+                    TextField("Workout Name *", text: $name)
+                    TextField("Codename (e.g. OPERATION IRON)", text: $codename)
+                    TextField("Focus (e.g. Chest & Triceps)", text: $focus)
+                    TextField("Description (optional)", text: $descriptionText, axis: .vertical)
+                        .lineLimit(2...5)
+                }
+
+                Section {
+                    if exercises.isEmpty {
+                        Text("No exercises added yet.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach($exercises) { $item in
+                            let ex = exerciseMap[item.exerciseId]
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(ex?.name ?? item.exerciseId)
+                                    .font(.subheadline.weight(.semibold))
+
+                                HStack(spacing: 10) {
+                                    Stepper("Sets: \(item.targetSets)", value: $item.targetSets, in: 1...12)
+                                        .font(.caption)
+                                }
+
+                                HStack(spacing: 10) {
+                                    HStack(spacing: 4) {
+                                        Text("Reps")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        TextField("8-12", text: $item.targetReps)
+                                            .textFieldStyle(.roundedBorder)
+                                            .font(.caption.monospaced())
+                                            .frame(width: 72)
+                                    }
+                                    Spacer()
+                                    HStack(spacing: 4) {
+                                        Text("Rest (s)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        TextField("90", value: $item.restSeconds, format: .number)
+                                            .keyboardType(.numberPad)
+                                            .textFieldStyle(.roundedBorder)
+                                            .font(.caption.monospaced())
+                                            .frame(width: 60)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .onDelete { offsets in
+                            exercises.remove(atOffsets: offsets)
+                        }
+                        .onMove { from, to in
+                            exercises.move(fromOffsets: from, toOffset: to)
+                        }
+                    }
+
+                    Button {
+                        showExercisePicker = true
+                    } label: {
+                        Label("Add Exercise", systemImage: "plus.circle.fill")
+                            .foregroundStyle(SSRTheme.vitaRayBright)
+                    }
+                } header: {
+                    HStack {
+                        Text("Exercises (\(exercises.count))")
+                        Spacer()
+                        if exercises.count > 1 {
+                            EditButton()
+                                .font(.caption)
+                                .textCase(nil)
+                        }
+                    }
+                }
+
+                if isEditing {
+                    Section {
+                        Button(role: .destructive) {
+                            showDeleteConfirm = true
+                        } label: {
+                            HStack {
+                                Spacer()
+                                Label("Delete Workout", systemImage: "trash")
+                                    .fontWeight(.semibold)
+                                Spacer()
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(isEditing ? "Edit Workout" : "New Workout")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                guard !loaded else { return }
+                if let tpl = existing {
+                    name = tpl.name
+                    codename = tpl.codename
+                    focus = tpl.focus
+                    descriptionText = tpl.description
+                    exercises = tpl.exercises
+                        .sorted { $0.orderIndex < $1.orderIndex }
+                        .map {
+                            DraftExercise(
+                                id: $0.id,
+                                exerciseId: $0.exerciseId,
+                                targetSets: $0.targetSets,
+                                targetReps: $0.targetReps,
+                                restSeconds: $0.restSeconds,
+                                notes: $0.notes
+                            )
+                        }
+                }
+                loaded = true
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        Task { await save() }
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(!canSave)
+                }
+            }
+            .sheet(isPresented: $showExercisePicker) {
+                TemplateExercisePickerSheet { ex in
+                    let id = "te-\(Int(Date().timeIntervalSince1970))-\(exercises.count)-\(UUID().uuidString.prefix(4))"
+                    exercises.append(
+                        DraftExercise(
+                            id: id,
+                            exerciseId: ex.id,
+                            targetSets: 3,
+                            targetReps: "8-12",
+                            restSeconds: 90,
+                            notes: nil
+                        )
+                    )
+                }
+            }
+            .confirmationDialog(
+                "Delete \"\(existing?.name ?? "Workout")\"?",
+                isPresented: $showDeleteConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Delete Workout", role: .destructive) {
+                    guard let tpl = existing else { return }
+                    Task {
+                        await store.deleteTemplate(id: tpl.id)
+                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                        dismiss()
+                        onDeleted?()
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This workout template will be permanently removed. Past logged sessions will be kept.")
+            }
+        }
+    }
+
+    private func save() async {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { return }
+        let tplId = existing?.id ?? "tpl-user-\(Int(Date().timeIntervalSince1970))"
+        let templateExercises = exercises.enumerated().map { idx, item in
+            TemplateExercise(
+                id: item.id,
+                templateId: tplId,
+                exerciseId: item.exerciseId,
+                orderIndex: idx,
+                targetSets: max(1, item.targetSets),
+                targetReps: item.targetReps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "8-12" : item.targetReps.trimmingCharacters(in: .whitespacesAndNewlines),
+                restSeconds: max(15, item.restSeconds),
+                notes: item.notes
+            )
+        }
+        let template = WorkoutTemplate(
+            id: tplId,
+            name: trimmedName,
+            codename: codename.trimmingCharacters(in: .whitespacesAndNewlines),
+            description: descriptionText.trimmingCharacters(in: .whitespacesAndNewlines),
+            focus: focus.trimmingCharacters(in: .whitespacesAndNewlines),
+            createdAt: existing?.createdAt ?? nowISO(),
+            exercises: templateExercises
+        )
+        await store.upsertTemplate(template)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        dismiss()
+    }
+}
+
+private struct TemplateExercisePickerSheet: View {
+    @EnvironmentObject var store: SSRStore
+    @Environment(\.dismiss) var dismiss
+    @State private var search = ""
+    var onSelect: (Exercise) -> Void
+
+    private var filtered: [Exercise] {
+        let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return store.data.exercises }
+        return store.data.exercises.filter {
+            $0.name.lowercased().contains(q)
+                || $0.muscleLabel.lowercased().contains(q)
+                || $0.equipmentLabel.lowercased().contains(q)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(filtered) { ex in
+                Button {
+                    onSelect(ex)
+                    dismiss()
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ex.name)
+                            .foregroundStyle(SSRTheme.textPrimary)
+                        Text("\(ex.muscleLabel) · \(ex.equipmentLabel)")
+                            .font(.caption)
+                            .foregroundStyle(SSRTheme.textMuted)
+                    }
+                }
+                .listRowBackground(SSRTheme.bgCard)
+            }
+            .searchable(text: $search, prompt: "Search exercises...")
+            .scrollContentBackground(.hidden)
+            .background(SSRTheme.bgPrimary)
+            .navigationTitle("Add Exercise")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+}

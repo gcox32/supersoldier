@@ -337,6 +337,80 @@ final class SSRStore: ObservableObject {
 
     // MARK: - Mutations
 
+    func upsertExercise(_ exercise: Exercise) async {
+        var updated = exercise
+        updated.updatedAt = nowISO()
+        if let idx = data.exercises.firstIndex(where: { $0.id == updated.id }) {
+            data.exercises[idx] = updated
+        } else {
+            data.exercises.insert(updated, at: 0)
+        }
+        saveLocalCache()
+
+        if canSync {
+            try? await upsertRow(table: "exercises", body: updated)
+        }
+    }
+
+    func deleteExercise(id: String) async {
+        data.exercises.removeAll { $0.id == id }
+        for i in data.templates.indices {
+            data.templates[i].exercises.removeAll { $0.exerciseId == id }
+        }
+        saveLocalCache()
+
+        if canSync {
+            try? await deleteRow(table: "exercises", id: id)
+        }
+    }
+
+    func upsertTemplate(_ template: WorkoutTemplate) async {
+        var updated = template
+        updated.exercises = updated.exercises.enumerated().map { idx, te in
+            var copy = te
+            copy.templateId = updated.id
+            copy.orderIndex = idx
+            return copy
+        }
+        if let idx = data.templates.firstIndex(where: { $0.id == updated.id }) {
+            data.templates[idx] = updated
+        } else {
+            data.templates.append(updated)
+        }
+        saveLocalCache()
+
+        if canSync {
+            let row = WorkoutTemplateRow(
+                id: updated.id,
+                name: updated.name,
+                codename: updated.codename,
+                description: updated.description,
+                focus: updated.focus,
+                createdAt: updated.createdAt
+            )
+            try? await upsertRow(table: "workout_templates", body: row)
+            try? await deleteRows(table: "template_exercises", column: "template_id", value: updated.id)
+            if !updated.exercises.isEmpty {
+                try? await upsertRows(table: "template_exercises", body: updated.exercises)
+            }
+        }
+    }
+
+    func deleteTemplate(id: String) async {
+        data.templates.removeAll { $0.id == id }
+        for i in data.scheduledWorkouts.indices where data.scheduledWorkouts[i].templateId == id {
+            data.scheduledWorkouts[i].templateId = nil
+        }
+        for i in data.sessions.indices where data.sessions[i].templateId == id {
+            data.sessions[i].templateId = nil
+        }
+        saveLocalCache()
+
+        if canSync {
+            try? await deleteRow(table: "workout_templates", id: id)
+        }
+    }
+
     func saveSession(_ session: WorkoutSession) async {
         data.sessions.insert(session, at: 0)
         saveLocalCache()
@@ -469,6 +543,7 @@ final class SSRStore: ObservableObject {
 
         if canSync {
             try? await upsertRow(table: "foods", body: updated.row)
+            try? await deleteRows(table: "food_servings", column: "food_id", value: updated.id)
             if !updated.servings.isEmpty {
                 try? await upsertRows(table: "food_servings", body: updated.servings)
             }
@@ -477,6 +552,9 @@ final class SSRStore: ObservableObject {
 
     func deleteFood(id: String) async {
         data.foods.removeAll { $0.id == id }
+        for i in data.meals.indices {
+            data.meals[i].ingredients.removeAll { $0.foodId == id }
+        }
         saveLocalCache()
         if canSync {
             try? await deleteRow(table: "foods", id: id)
@@ -495,6 +573,7 @@ final class SSRStore: ObservableObject {
 
         if canSync {
             try? await upsertRow(table: "meals", body: updated.row)
+            try? await deleteRows(table: "meal_ingredients", column: "meal_id", value: updated.id)
             if !updated.ingredients.isEmpty {
                 try? await upsertRows(table: "meal_ingredients", body: updated.ingredients)
             }
@@ -914,8 +993,12 @@ final class SSRStore: ObservableObject {
     }
 
     private func deleteRow(table: String, id: String) async throws {
-        guard let encodedId = id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "\(baseRESTUrl())/\(table)?id=eq.\(encodedId)") else { return }
+        try await deleteRows(table: table, column: "id", value: id)
+    }
+
+    private func deleteRows(table: String, column: String, value: String) async throws {
+        guard let encodedValue = value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let url = URL(string: "\(baseRESTUrl())/\(table)?\(column)=eq.\(encodedValue)") else { return }
         let anonKey = supabaseAnonKey.trimmingCharacters(in: .whitespacesAndNewlines)
         _ = try await performAuthorizedRequest { token in
             var req = URLRequest(url: url)

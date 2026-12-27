@@ -62,6 +62,9 @@ struct TrainView: View {
 
     // Sheets & Fullscreen Cuts
     @State private var inspectExercise: Exercise? = nil
+    @State private var selectedTemplate: WorkoutTemplate? = nil
+    @State private var showNewTemplateSheet = false
+    @State private var showNewExerciseSheet = false
     @State private var showAddExercise = false
     @State private var activeCut: FullscreenCutPresentation? = nil
 
@@ -141,6 +144,19 @@ struct TrainView: View {
                         .fontWeight(.bold)
                         .foregroundStyle(SSRTheme.success)
                     }
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            if subTab == .workouts {
+                                showNewTemplateSheet = true
+                            } else {
+                                showNewExerciseSheet = true
+                            }
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .foregroundStyle(SSRTheme.vitaRayBright)
+                        }
+                    }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -174,6 +190,21 @@ struct TrainView: View {
             }
             .sheet(isPresented: $showAddExercise) {
                 addExercisePickerSheet
+            }
+            .sheet(isPresented: $showNewTemplateSheet) {
+                WorkoutTemplateEditorSheet(existing: nil)
+            }
+            .sheet(isPresented: $showNewExerciseSheet) {
+                ExerciseEditorSheet(existing: nil)
+            }
+            .navigationDestination(item: $selectedTemplate) { tpl in
+                WorkoutTemplateDetailView(
+                    templateId: tpl.id,
+                    isPriority: priorityTemplateIds.contains(tpl.id),
+                    onStart: { liveTpl in
+                        startFromTemplate(liveTpl, deferCutPresentation: true)
+                    }
+                )
             }
             .fullScreenCover(item: $activeCut) { cut in
                 fullscreenCutView(for: cut)
@@ -242,8 +273,7 @@ struct TrainView: View {
                 ForEach(store.data.templates) { tpl in
                     let isPriority = priIds.contains(tpl.id)
                     Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        startFromTemplate(tpl)
+                        selectedTemplate = tpl
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
@@ -851,25 +881,32 @@ struct TrainView: View {
 }
 
 struct ExerciseBriefingSheet: View {
+    @EnvironmentObject var store: SSRStore
     let exercise: Exercise
     @Environment(\.dismiss) var dismiss
     @State private var showFullscreenClip = false
+    @State private var showEditSheet = false
+
+    private var liveExercise: Exercise {
+        store.data.exercises.first { $0.id == exercise.id } ?? exercise
+    }
 
     private var videoURL: URL? {
-        guard let str = exercise.videoUrl, !str.isEmpty else { return nil }
+        guard let str = liveExercise.videoUrl, !str.isEmpty else { return nil }
         return URL(string: str)
     }
 
     var body: some View {
+        let ex = liveExercise
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if let thumb = exercise.thumbnailUrl, !thumb.isEmpty {
+                    if let thumb = ex.thumbnailUrl, !thumb.isEmpty {
                         SSRReelView(
                             urlString: thumb,
                             isVideoOverride: false,
-                            quote: exercise.movieRefQuote,
-                            label: exercise.name,
+                            quote: ex.movieRefQuote,
+                            label: ex.name,
                             height: 200
                         )
                     }
@@ -894,7 +931,7 @@ struct ExerciseBriefingSheet: View {
                         }
                     }
 
-                    if let quote = exercise.movieRefQuote, !quote.isEmpty, (exercise.thumbnailUrl ?? "").isEmpty {
+                    if let quote = ex.movieRefQuote, !quote.isEmpty, (ex.thumbnailUrl ?? "").isEmpty {
                         Text(quote)
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(SSRTheme.manila)
@@ -903,7 +940,7 @@ struct ExerciseBriefingSheet: View {
                     }
 
                     HStack(spacing: 8) {
-                        Text(exercise.muscleLabel.uppercased())
+                        Text(ex.muscleLabel.uppercased())
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundStyle(SSRTheme.vitaRayBright)
                             .padding(.horizontal, 8)
@@ -911,7 +948,7 @@ struct ExerciseBriefingSheet: View {
                             .background(SSRTheme.vitaRayDim)
                             .clipShape(RoundedRectangle(cornerRadius: 5))
 
-                        Text(exercise.equipmentLabel.uppercased())
+                        Text(ex.equipmentLabel.uppercased())
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundStyle(SSRTheme.brassBright)
                             .padding(.horizontal, 8)
@@ -924,7 +961,7 @@ struct ExerciseBriefingSheet: View {
                         Text("COACHING CUES")
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundStyle(SSRTheme.brass)
-                        Text(exercise.cues.isEmpty ? "Add coaching cues in Exercises." : exercise.cues)
+                        Text(ex.cues.isEmpty ? "Tap Edit to add coaching cues." : ex.cues)
                             .font(.body)
                             .foregroundStyle(SSRTheme.textPrimary)
                     }
@@ -934,19 +971,30 @@ struct ExerciseBriefingSheet: View {
                 .padding(16)
             }
             .background(SSRTheme.bgPrimary.ignoresSafeArea())
-            .navigationTitle(exercise.name)
+            .navigationTitle(ex.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Edit") {
+                        showEditSheet = true
+                    }
+                    .foregroundStyle(SSRTheme.vitaRayBright)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showEditSheet) {
+                ExerciseEditorSheet(existing: ex) {
+                    dismiss()
                 }
             }
             .fullScreenCover(isPresented: $showFullscreenClip) {
                 FullscreenClipCutView(
                     url: videoURL,
-                    kicker: exercise.muscleLabel.uppercased(),
-                    title: exercise.name,
-                    quote: exercise.movieRefQuote,
+                    kicker: ex.muscleLabel.uppercased(),
+                    title: ex.name,
+                    quote: ex.movieRefQuote,
                     accentColor: SSRTheme.vitaRay,
                     loop: false,
                     initialMuted: false,

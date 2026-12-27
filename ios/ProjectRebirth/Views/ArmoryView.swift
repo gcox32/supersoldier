@@ -5,6 +5,7 @@ struct ArmoryView: View {
     @State private var searchText = ""
     @State private var selectedMuscle: String = "all"
     @State private var inspected: Exercise? = nil
+    @State private var openRowId: String? = nil
 
     private var filtered: [Exercise] {
         store.data.exercises.filter { ex in
@@ -96,43 +97,216 @@ struct ArmoryView: View {
             .padding(.top, 8)
             .padding(.bottom, 6)
 
-            List(filtered) { ex in
-                Button {
-                    inspected = ex
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(ex.name)
-                                .font(.headline)
-                                .foregroundStyle(SSRTheme.textPrimary)
-                            Text("\(ex.muscleLabel) · \(ex.equipmentLabel)")
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(SSRTheme.textMuted)
-                        }
-                        Spacer()
-                        if ex.videoUrl != nil {
-                            Label("CLIP", systemImage: "film.fill")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundStyle(SSRTheme.vitaRayBright)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(SSRTheme.vitaRayDim)
-                                .clipShape(RoundedRectangle(cornerRadius: 5))
-                        }
-                        Image(systemName: "chevron.right")
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if filtered.isEmpty {
+                        Text("No matching exercises.")
                             .font(.caption)
                             .foregroundStyle(SSRTheme.textMuted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                    } else {
+                        ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, ex in
+                            SwipeToDeleteRow(
+                                id: ex.id,
+                                openRowId: $openRowId,
+                                onTap: {
+                                    inspected = ex
+                                },
+                                onDelete: {
+                                    Task { await store.deleteExercise(id: ex.id) }
+                                }
+                            ) {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(ex.name)
+                                            .font(.headline)
+                                            .foregroundStyle(SSRTheme.textPrimary)
+                                        Text("\(ex.muscleLabel) · \(ex.equipmentLabel)")
+                                            .font(.system(size: 11, design: .monospaced))
+                                            .foregroundStyle(SSRTheme.textMuted)
+                                    }
+                                    Spacer()
+                                    if ex.videoUrl != nil {
+                                        Label("CLIP", systemImage: "film.fill")
+                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(SSRTheme.vitaRayBright)
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 3)
+                                            .background(SSRTheme.vitaRayDim)
+                                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                                    }
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption)
+                                        .foregroundStyle(SSRTheme.textMuted)
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                            }
+                            if idx < filtered.count - 1 {
+                                Divider().overlay(SSRTheme.border)
+                            }
+                        }
                     }
-                    .padding(.vertical, 4)
                 }
-                .listRowBackground(SSRTheme.bgCard)
+                .background(SSRTheme.bgCard)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(SSRTheme.border, lineWidth: 1)
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 16)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
         }
         .background(SSRTheme.bgPrimary.ignoresSafeArea())
         .sheet(item: $inspected) { ex in
             ExerciseBriefingSheet(exercise: ex)
         }
+    }
+}
+
+struct ExerciseEditorSheet: View {
+    @EnvironmentObject var store: SSRStore
+    @Environment(\.dismiss) var dismiss
+
+    let existing: Exercise?
+    var onDeleted: (() -> Void)? = nil
+
+    @State private var name = ""
+    @State private var muscleGroup: MuscleGroup = .chest
+    @State private var equipment: EquipmentType = .barbell
+    @State private var cues = ""
+    @State private var movieRefQuote = ""
+    @State private var videoUrl = ""
+    @State private var thumbnailUrl = ""
+    @State private var loaded = false
+    @State private var showDeleteConfirm = false
+
+    private var isEditing: Bool { existing != nil }
+    private var canSave: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Exercise Info") {
+                    TextField("Name *", text: $name)
+                    Picker("Muscle Group", selection: $muscleGroup) {
+                        ForEach(MuscleGroup.allCases) { m in
+                            Text(m.label).tag(m)
+                        }
+                    }
+                    Picker("Equipment", selection: $equipment) {
+                        ForEach(EquipmentType.allCases) { e in
+                            Text(e.label).tag(e)
+                        }
+                    }
+                }
+
+                Section("Coaching Cues") {
+                    TextField("Form cues, setup notes, tempo...", text: $cues, axis: .vertical)
+                        .lineLimit(3...8)
+                }
+
+                Section("Media & Reference (Optional)") {
+                    TextField("Scene Quote", text: $movieRefQuote)
+                    TextField("Video Clip URL", text: $videoUrl)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("Thumbnail URL", text: $thumbnailUrl)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+
+                if isEditing {
+                    Section {
+                        Button(role: .destructive) {
+                            showDeleteConfirm = true
+                        } label: {
+                            HStack {
+                                Spacer()
+                                Label("Delete Exercise", systemImage: "trash")
+                                    .fontWeight(.semibold)
+                                Spacer()
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(isEditing ? "Edit Exercise" : "New Exercise")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                guard !loaded else { return }
+                if let ex = existing {
+                    name = ex.name
+                    muscleGroup = MuscleGroup(rawValue: ex.muscleGroup) ?? .chest
+                    equipment = EquipmentType(rawValue: ex.equipment) ?? .barbell
+                    cues = ex.cues
+                    movieRefQuote = ex.movieRefQuote ?? ""
+                    videoUrl = ex.videoUrl ?? ""
+                    thumbnailUrl = ex.thumbnailUrl ?? ""
+                }
+                loaded = true
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        Task { await save() }
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(!canSave)
+                }
+            }
+            .confirmationDialog(
+                "Delete \"\(existing?.name ?? "Exercise")\"?",
+                isPresented: $showDeleteConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Delete Exercise", role: .destructive) {
+                    guard let ex = existing else { return }
+                    Task {
+                        await store.deleteExercise(id: ex.id)
+                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                        dismiss()
+                        onDeleted?()
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes the exercise from your library and any workout templates that include it.")
+            }
+        }
+    }
+
+    private func save() async {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { return }
+        let now = nowISO()
+        let trimmedQuote = movieRefQuote.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedVideo = videoUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedThumb = thumbnailUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let exercise = Exercise(
+            id: existing?.id ?? "ex-user-\(Int(Date().timeIntervalSince1970))",
+            name: trimmedName,
+            muscleGroup: muscleGroup.rawValue,
+            secondaryMuscles: existing?.secondaryMuscles,
+            equipment: equipment.rawValue,
+            cues: cues.trimmingCharacters(in: .whitespacesAndNewlines),
+            videoUrl: trimmedVideo.isEmpty ? nil : trimmedVideo,
+            thumbnailUrl: trimmedThumb.isEmpty ? nil : trimmedThumb,
+            movieRefQuote: trimmedQuote.isEmpty ? nil : trimmedQuote,
+            createdAt: existing?.createdAt ?? now,
+            updatedAt: now
+        )
+        await store.upsertExercise(exercise)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        dismiss()
     }
 }
