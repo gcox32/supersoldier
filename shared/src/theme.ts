@@ -58,3 +58,9 @@ export const EQUIPMENT_LABELS: Record<string, string> = {
   bands: 'Bands',
   other: 'Other',
 };
+
+export const LEVERAGE_TIER_LABELS: Record<'apex' | 'high' | 'standard', string> = {
+  apex: 'Apex Leverage',
+  high: 'High Leverage',
+  standard: 'Standard',
+};

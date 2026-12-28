@@ -638,6 +638,9 @@ enum BiometricsEngine {
                     let aPri = groupSet.contains(a.muscleGroup) ? 1 : 0
                     let bPri = groupSet.contains(b.muscleGroup) ? 1 : 0
                     if bPri != aPri { return bPri < aPri }
+                    let aLev = a.resolvedLeverageTier.rank
+                    let bLev = b.resolvedLeverageTier.rank
+                    if aLev != bLev { return aLev > bLev }
                     return eqRank(a.equipment) > eqRank(b.equipment)
                 }
                 .prefix(4)

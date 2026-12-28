@@ -33,6 +33,36 @@ enum EquipmentType: String, Codable, CaseIterable, Identifiable {
     var label: String { rawValue.capitalized }
 }
 
+enum ExerciseLeverageTier: String, Codable, CaseIterable, Identifiable {
+    case apex, high, standard
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .apex: return "Apex Leverage"
+        case .high: return "High Leverage"
+        case .standard: return "Standard"
+        }
+    }
+
+    var badgeText: String {
+        switch self {
+        case .apex: return "APEX"
+        case .high: return "HIGH"
+        case .standard: return "STD"
+        }
+    }
+
+    var rank: Int {
+        switch self {
+        case .apex: return 3
+        case .high: return 2
+        case .standard: return 1
+        }
+    }
+}
+
 enum SceneSlotKey: String, Codable, CaseIterable, Identifiable {
     case hero_banner
     case workout_start
@@ -54,6 +84,7 @@ struct Exercise: Identifiable, Codable, Hashable {
     var muscleGroup: String
     var secondaryMuscles: [String]?
     var equipment: String
+    var leverageTier: String? = nil
     var cues: String
     var videoUrl: String?
     var thumbnailUrl: String?
@@ -65,11 +96,16 @@ struct Exercise: Identifiable, Codable, Hashable {
         case id, name, equipment, cues
         case muscleGroup = "muscle_group"
         case secondaryMuscles = "secondary_muscles"
+        case leverageTier = "leverage_tier"
         case videoUrl = "video_url"
         case thumbnailUrl = "thumbnail_url"
         case movieRefQuote = "movie_ref_quote"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+    }
+
+    var resolvedLeverageTier: ExerciseLeverageTier {
+        ExerciseLeverageTier(rawValue: leverageTier ?? "") ?? .standard
     }
 
     var muscleLabel: String {

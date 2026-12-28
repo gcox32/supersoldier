@@ -22,12 +22,15 @@ export type EquipmentType =
   | 'bands'
   | 'other';
 
+export type ExerciseLeverageTier = 'apex' | 'high' | 'standard';
+
 export interface Exercise {
   id: string;
   name: string;
   muscleGroup: MuscleGroup;
   secondaryMuscles?: MuscleGroup[];
   equipment: EquipmentType;
+  leverageTier?: ExerciseLeverageTier | null;
   cues: string;
   videoUrl?: string | null;
   thumbnailUrl?: string | null;

@@ -1058,6 +1058,12 @@ export function computeTrainingPrescriptions(
     (d) => d.domain === 'training' && d.targetMuscleGroups && d.targetMuscleGroups.length > 0
   );
 
+  const leveragePriority = (tier: Exercise['leverageTier']): number => {
+    if (tier === 'apex') return 3;
+    if (tier === 'high') return 2;
+    return 1;
+  };
+
   const equipmentPriority = (eq: Exercise['equipment']): number => {
     if (eq === 'barbell') return 3;
     if (eq === 'dumbbell') return 2;
@@ -1069,7 +1075,7 @@ export function computeTrainingPrescriptions(
     const groups = new Set(dir.targetMuscleGroups ?? []);
     const metricKey = dir.metricKeysUsed[0] ?? 'shoulders';
 
-    // Rank Armory exercises: primary muscle match first, then compound equipment
+    // Rank Armory exercises: primary muscle match -> leverage tier -> equipment tie-breaker
     const matching = exercises
       .filter(
         (ex) =>
@@ -1080,6 +1086,8 @@ export function computeTrainingPrescriptions(
         const aPrimary = groups.has(a.muscleGroup) ? 1 : 0;
         const bPrimary = groups.has(b.muscleGroup) ? 1 : 0;
         if (bPrimary !== aPrimary) return bPrimary - aPrimary;
+        const levDiff = leveragePriority(b.leverageTier) - leveragePriority(a.leverageTier);
+        if (levDiff !== 0) return levDiff;
         return equipmentPriority(b.equipment) - equipmentPriority(a.equipment);
       })
       .slice(0, 4);

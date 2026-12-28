@@ -12,6 +12,7 @@ create table if not exists public.exercises (
   muscle_group text not null,
   secondary_muscles text[] default '{}',
   equipment text not null default 'barbell',
+  leverage_tier text not null default 'standard',
   cues text not null default '',
   video_url text,
   thumbnail_url text,

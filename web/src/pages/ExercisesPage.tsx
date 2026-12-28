@@ -10,9 +10,11 @@ import {
 } from 'lucide-react';
 import {
   EQUIPMENT_LABELS,
+  LEVERAGE_TIER_LABELS,
   MUSCLE_GROUP_LABELS,
   type EquipmentType,
   type Exercise,
+  type ExerciseLeverageTier,
   type MuscleGroup,
 } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
@@ -32,6 +34,12 @@ const EQUIPMENT_OPTIONS: DropdownOption<EquipmentType>[] = EQUIPMENT_TYPES.map((
   value: eq,
   label: EQUIPMENT_LABELS[eq],
 }));
+
+const LEVERAGE_TIER_OPTIONS: DropdownOption<ExerciseLeverageTier>[] = [
+  { value: 'apex', label: LEVERAGE_TIER_LABELS.apex },
+  { value: 'high', label: LEVERAGE_TIER_LABELS.high },
+  { value: 'standard', label: LEVERAGE_TIER_LABELS.standard },
+];
 
 export function ExercisesPage() {
   const { data, upsertExercise, bulkAddExercises, deleteExercise } = useStore();
@@ -271,6 +279,16 @@ export function ExercisesPage() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="truncate font-medium text-[#EDE4CE]">{ex.name}</p>
+                      {ex.leverageTier === 'apex' && (
+                        <span className="rounded bg-[#3D3118] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#E2C07A]">
+                          APEX
+                        </span>
+                      )}
+                      {ex.leverageTier === 'high' && (
+                        <span className="rounded bg-[#0E3A4D]/70 px-1.5 py-0.5 font-mono text-[10px] text-[#67E8F9]">
+                          HIGH
+                        </span>
+                      )}
                       {ex.videoUrl && (
                         <span className="inline-flex items-center gap-1 rounded bg-[#0E3A4D] px-1.5 py-0.5 font-mono text-[10px] text-[#67E8F9]">
                           <Film className="h-3 w-3" /> CLIP
@@ -426,6 +444,25 @@ export function ExercisesPage() {
                       className="mt-1"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
+                    Silhouette Leverage Tier
+                  </label>
+                  <Dropdown
+                    value={(selectedExercise.leverageTier ?? 'standard') as ExerciseLeverageTier}
+                    onChange={(leverageTier) =>
+                      void upsertExercise({
+                        ...selectedExercise,
+                        leverageTier,
+                        updatedAt: new Date().toISOString(),
+                      })
+                    }
+                    options={LEVERAGE_TIER_OPTIONS}
+                    aria-label="Silhouette leverage tier"
+                    className="mt-1"
+                  />
                 </div>
 
                 <div>

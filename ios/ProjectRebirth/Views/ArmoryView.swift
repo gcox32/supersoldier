@@ -119,9 +119,28 @@ struct ArmoryView: View {
                             ) {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(ex.name)
-                                            .font(.headline)
-                                            .foregroundStyle(SSRTheme.textPrimary)
+                                        HStack(spacing: 6) {
+                                            Text(ex.name)
+                                                .font(.headline)
+                                                .foregroundStyle(SSRTheme.textPrimary)
+                                            if ex.resolvedLeverageTier == .apex {
+                                                Text("APEX")
+                                                    .font(.system(size: 9, weight: .black, design: .monospaced))
+                                                    .foregroundStyle(SSRTheme.brassBright)
+                                                    .padding(.horizontal, 5)
+                                                    .padding(.vertical, 2)
+                                                    .background(SSRTheme.brassDim)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                            } else if ex.resolvedLeverageTier == .high {
+                                                Text("HIGH")
+                                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                                    .foregroundStyle(SSRTheme.vitaRayBright)
+                                                    .padding(.horizontal, 5)
+                                                    .padding(.vertical, 2)
+                                                    .background(SSRTheme.vitaRayDim)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                            }
+                                        }
                                         Text("\(ex.muscleLabel) · \(ex.equipmentLabel)")
                                             .font(.system(size: 11, design: .monospaced))
                                             .foregroundStyle(SSRTheme.textMuted)
@@ -177,6 +196,7 @@ struct ExerciseEditorSheet: View {
     @State private var name = ""
     @State private var muscleGroup: MuscleGroup = .chest
     @State private var equipment: EquipmentType = .barbell
+    @State private var leverageTier: ExerciseLeverageTier = .standard
     @State private var cues = ""
     @State private var movieRefQuote = ""
     @State private var videoUrl = ""
@@ -200,6 +220,11 @@ struct ExerciseEditorSheet: View {
                     Picker("Equipment", selection: $equipment) {
                         ForEach(EquipmentType.allCases) { e in
                             Text(e.label).tag(e)
+                        }
+                    }
+                    Picker("Leverage Tier", selection: $leverageTier) {
+                        ForEach(ExerciseLeverageTier.allCases) { tier in
+                            Text(tier.label).tag(tier)
                         }
                     }
                 }
@@ -244,6 +269,7 @@ struct ExerciseEditorSheet: View {
                     name = ex.name
                     muscleGroup = MuscleGroup(rawValue: ex.muscleGroup) ?? .chest
                     equipment = EquipmentType(rawValue: ex.equipment) ?? .barbell
+                    leverageTier = ex.resolvedLeverageTier
                     cues = ex.cues
                     movieRefQuote = ex.movieRefQuote ?? ""
                     videoUrl = ex.videoUrl ?? ""
@@ -298,6 +324,7 @@ struct ExerciseEditorSheet: View {
             muscleGroup: muscleGroup.rawValue,
             secondaryMuscles: existing?.secondaryMuscles,
             equipment: equipment.rawValue,
+            leverageTier: leverageTier.rawValue,
             cues: cues.trimmingCharacters(in: .whitespacesAndNewlines),
             videoUrl: trimmedVideo.isEmpty ? nil : trimmedVideo,
             thumbnailUrl: trimmedThumb.isEmpty ? nil : trimmedThumb,
