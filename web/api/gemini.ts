@@ -81,10 +81,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Content-Type', 'application/json');
 
   const apiKey = process.env.GEMINI_API_KEY || '';
+  const defaultModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
   if (req.method === 'GET') {
     res.statusCode = 200;
-    res.end(JSON.stringify({ configured: Boolean(apiKey) }));
+    res.end(JSON.stringify({ configured: Boolean(apiKey), defaultModel }));
     return;
   }
 
@@ -116,7 +117,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const model =
       typeof parsed.model === 'string' && /^[a-zA-Z0-9._-]+$/.test(parsed.model)
         ? parsed.model
-        : 'gemini-2.5-flash';
+        : defaultModel;
 
     const { model: _ignored, ...geminiPayload } = parsed;
 

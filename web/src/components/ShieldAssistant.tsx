@@ -11,9 +11,30 @@ import {
   X,
 } from 'lucide-react';
 import { SSRShieldCrest } from './SSRLogo';
+import { Dropdown } from './Dropdown';
 import { useStore } from '../lib/store';
-import { runAssistantTurn, type GeminiContent } from '../lib/assistantClient';
+import {
+  ASSISTANT_MODEL_OPTIONS,
+  DEFAULT_ASSISTANT_MODEL,
+  runAssistantTurn,
+  type AssistantModelId,
+  type GeminiContent,
+} from '../lib/assistantClient';
 import type { AppNavTab, ToolActivity } from '../lib/assistantTools';
+
+const MODEL_STORAGE_KEY = 'ssr_assistant_model_v1';
+
+function loadSavedModel(): AssistantModelId {
+  try {
+    const saved = localStorage.getItem(MODEL_STORAGE_KEY);
+    if (saved && ASSISTANT_MODEL_OPTIONS.some((o) => o.value === saved)) {
+      return saved as AssistantModelId;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_ASSISTANT_MODEL;
+}
 
 interface ChatMessage {
   id: string;
@@ -99,6 +120,16 @@ export function ShieldAssistant({
   const [history, setHistory] = useState<GeminiContent[]>([]);
   const [busy, setBusy] = useState(false);
   const [statusLabel, setStatusLabel] = useState<string>('Thinking...');
+  const [model, setModel] = useState<AssistantModelId>(() => loadSavedModel());
+
+  function handleModelChange(nextModel: AssistantModelId) {
+    setModel(nextModel);
+    try {
+      localStorage.setItem(MODEL_STORAGE_KEY, nextModel);
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -146,6 +177,7 @@ export function ShieldAssistant({
         userMessage: trimmed,
         history,
         dataset: store.data,
+        model,
         store: {
           upsertExercise: store.upsertExercise,
           upsertFood: store.upsertFood,
@@ -399,9 +431,21 @@ export function ShieldAssistant({
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               </button>
             </div>
-            <p className="mt-1.5 font-mono text-[10px] text-[#6E695B]">
-              Enter to send · Shift+Enter for new line · Esc to close
-            </p>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <Dropdown
+                value={model}
+                onChange={handleModelChange}
+                options={ASSISTANT_MODEL_OPTIONS}
+                disabled={busy}
+                aria-label="Gemini model"
+                className="w-40"
+                triggerClassName="px-2.5 py-1 font-mono text-[11px] bg-[#0E110E]"
+                menuClassName="w-64"
+              />
+              <p className="font-mono text-[10px] text-[#6E695B]">
+                Enter to send · Esc to close
+              </p>
+            </div>
           </form>
       </section>
 

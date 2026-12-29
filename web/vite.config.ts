@@ -2,12 +2,12 @@ import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-function createGeminiMiddleware(apiKey: string): Connect.NextHandleFunction {
+function createGeminiMiddleware(apiKey: string, defaultModel: string): Connect.NextHandleFunction {
   return async (req, res, next) => {
     if (req.url === '/health' && req.method === 'GET') {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ configured: Boolean(apiKey) }));
+      res.end(JSON.stringify({ configured: Boolean(apiKey), defaultModel }));
       return;
     }
 
@@ -38,7 +38,7 @@ function createGeminiMiddleware(apiKey: string): Connect.NextHandleFunction {
       const model =
         typeof parsed.model === 'string' && /^[a-zA-Z0-9._-]+$/.test(parsed.model)
           ? parsed.model
-          : 'gemini-2.5-flash';
+          : defaultModel;
 
       const { model: _ignored, ...geminiPayload } = parsed;
 
@@ -65,8 +65,8 @@ function createGeminiMiddleware(apiKey: string): Connect.NextHandleFunction {
   };
 }
 
-function geminiProxyPlugin(apiKey: string): Plugin {
-  const middleware = createGeminiMiddleware(apiKey);
+function geminiProxyPlugin(apiKey: string, defaultModel: string): Plugin {
+  const middleware = createGeminiMiddleware(apiKey, defaultModel);
   return {
     name: 'ssr-gemini-proxy',
     configureServer(server) {
@@ -81,9 +81,10 @@ function geminiProxyPlugin(apiKey: string): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const geminiApiKey = env.GEMINI_API_KEY || process.env.GEMINI_API_KEY || '';
+  const defaultModel = env.GEMINI_MODEL || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
   return {
-    plugins: [react(), tailwindcss(), geminiProxyPlugin(geminiApiKey)],
+    plugins: [react(), tailwindcss(), geminiProxyPlugin(geminiApiKey, defaultModel)],
     server: {
       port: 5173,
     },

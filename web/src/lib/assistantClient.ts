@@ -24,6 +24,28 @@ export interface GeminiContent {
   parts: GeminiPart[];
 }
 
+export const DEFAULT_ASSISTANT_MODEL = 'gemini-3.8-flash';
+
+export const ASSISTANT_MODEL_OPTIONS = [
+  {
+    value: 'gemini-3.8-flash',
+    label: '3.8 Flash',
+    description: 'Recommended · balanced speed & tool reasoning',
+  },
+  {
+    value: 'gemini-3.5-flash-lite',
+    label: '3.5 Flash-Lite',
+    description: 'Fastest & lowest cost',
+  },
+  {
+    value: 'gemini-3.1-pro',
+    label: '3.1 Pro',
+    description: 'Deepest reasoning for complex edits',
+  },
+] as const;
+
+export type AssistantModelId = (typeof ASSISTANT_MODEL_OPTIONS)[number]['value'];
+
 export interface AssistantTurnResult {
   replyText: string;
   activities: ToolActivity[];
@@ -75,9 +97,10 @@ export async function runAssistantTurn(params: {
   history: GeminiContent[];
   dataset: AppDataset;
   store: StoreMutations;
+  model?: string;
   onStatus?: (status: string) => void;
 }): Promise<AssistantTurnResult> {
-  const { userMessage, history, dataset, store, onStatus } = params;
+  const { userMessage, history, dataset, store, model = DEFAULT_ASSISTANT_MODEL, onStatus } = params;
 
   const workingData: AppDataset = {
     ...dataset,
@@ -115,13 +138,10 @@ export async function runAssistantTurn(params: {
       method: 'POST',
       headers,
       body: JSON.stringify({
-        model: 'gemini-2.5-flash',
+        model,
         systemInstruction,
         contents,
         tools: GEMINI_TOOL_DECLARATIONS,
-        generationConfig: {
-          temperature: 0.2,
-        },
       }),
     });
 
