@@ -1,4 +1,5 @@
 import { toLocalDateKey, type AppDataset } from '@supersoldier/shared';
+import { supabase } from './supabase';
 import {
   executeAssistantTool,
   GEMINI_TOOL_DECLARATIONS,
@@ -102,9 +103,17 @@ export async function runAssistantTurn(params: {
   for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
     onStatus?.(round === 0 ? 'Thinking...' : 'Synthesizing response...');
 
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (supabase) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData.session?.access_token) {
+        headers.Authorization = `Bearer ${sessionData.session.access_token}`;
+      }
+    }
+
     const res = await fetch('/api/gemini', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         model: 'gemini-2.5-flash',
         systemInstruction,
