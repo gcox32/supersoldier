@@ -1,10 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Award, Trash2 } from 'lucide-react';
 import { calculateEstimated1RM, computePersonalRecords } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
+import { ModalDialog } from '../components/ModalDialog';
 
 export function HistoryPage() {
   const { data, deleteSession } = useStore();
+  const [pendingDeleteSession, setPendingDeleteSession] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const exerciseNames = Object.fromEntries(data.exercises.map((e) => [e.id, e.name]));
   const prs = computePersonalRecords(data.sessions, exerciseNames);
 
@@ -62,12 +67,10 @@ export function HistoryPage() {
                 {session.notes && <p className="mt-1 text-xs text-[#B3AA95]">{session.notes}</p>}
               </div>
               <button
-                onClick={() => {
-                  if (confirm(`Delete workout "${session.name}"?`)) {
-                    void deleteSession(session.id);
-                  }
-                }}
+                type="button"
+                onClick={() => setPendingDeleteSession({ id: session.id, name: session.name })}
                 className="rounded p-1.5 text-[#7A7566] hover:text-[#EF4444] cursor-pointer"
+                title="Delete workout session"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -114,6 +117,29 @@ export function HistoryPage() {
           </div>
         ))}
       </div>
+
+      <ModalDialog
+        open={pendingDeleteSession !== null}
+        onClose={() => setPendingDeleteSession(null)}
+        onConfirm={() => {
+          if (!pendingDeleteSession) return;
+          const id = pendingDeleteSession.id;
+          setPendingDeleteSession(null);
+          void deleteSession(id);
+        }}
+        title="Delete Workout Session"
+        tone="danger"
+        confirmLabel="Delete Workout"
+        description={
+          pendingDeleteSession ? (
+            <>
+              Permanently delete{' '}
+              <span className="font-semibold text-[#EDE4CE]">"{pendingDeleteSession.name}"</span>{' '}
+              and all logged sets from your workout history?
+            </>
+          ) : null
+        }
+      />
     </div>
   );
 }

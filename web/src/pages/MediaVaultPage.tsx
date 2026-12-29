@@ -4,11 +4,13 @@ import type { MediaAsset } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
 import { uploadMediaFile } from '../lib/supabase';
 import { MediaFrame } from '../components/MediaFrame';
+import { ModalDialog } from '../components/ModalDialog';
 
 export function MediaVaultPage() {
   const { data, syncMode, updateMediaAsset, restoreMediaFromStorage } = useStore();
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   async function handleRestore() {
     setRestoring(true);
@@ -29,7 +31,7 @@ export function MediaVaultPage() {
         mediaType: isVideo ? 'video' : 'image',
       });
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Upload failed');
+      setUploadError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setUploadingSlot(null);
     }
@@ -172,6 +174,15 @@ export function MediaVaultPage() {
           between 3–8 seconds in MP4 (H.264) under 10 MB for instant playback on mobile at the gym.
         </p>
       </div>
+
+      <ModalDialog
+        open={uploadError !== null}
+        onClose={() => setUploadError(null)}
+        title="Upload Failed"
+        tone="warning"
+        confirmLabel="Dismiss"
+        description={uploadError}
+      />
     </div>
   );
 }

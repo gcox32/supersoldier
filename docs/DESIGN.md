@@ -102,9 +102,53 @@ const options: DropdownOption<MuscleGroup>[] = [
 
 ---
 
+### Principle 3: No Native `confirm()`, `alert()`, or `prompt()` Dialogs — Always Use a Modal Dialog
+
+**Rule:** Never call browser-native `confirm()`, `alert()`, or `prompt()` (including `window.confirm`, `window.alert`, `window.prompt`) anywhere in the Web UI. All confirmations, warnings, and notices must render a dedicated SSR-themed modal dialog—using the shared **`ModalDialog`** component (`web/src/components/ModalDialog.tsx`) or a bespoke modal when custom form inputs are required.
+
+**Rationale:**
+- Native browser dialogs are OS/browser-rendered, ignore the SSR dark-mode visual language, and block the entire JavaScript event loop.
+- Custom modal dialogs support clear destructive styling (Classified Crimson for deletes, Tarnished Brass for warnings, Vita-Ray Cyan for info), explicit action labels (e.g., `"Delete Workout"` instead of generic `"OK"`), and safe initial focus.
+
+#### Component API (`web/src/components/ModalDialog.tsx`)
+
+```tsx
+import { ModalDialog } from '../components/ModalDialog';
+
+{/* Destructive confirmation (two-button dialog) */}
+<ModalDialog
+  open={pendingDelete !== null}
+  onClose={() => setPendingDelete(null)}
+  onConfirm={handleConfirmDelete}
+  title="Delete Workout"
+  tone="danger"
+  confirmLabel="Delete Workout"
+  description="Permanently delete this workout template?"
+/>
+
+{/* Advisory notice / error alert (single-button dialog when onConfirm is omitted) */}
+<ModalDialog
+  open={errorMessage !== null}
+  onClose={() => setErrorMessage(null)}
+  title="Upload Failed"
+  tone="warning"
+  confirmLabel="Dismiss"
+  description={errorMessage}
+/>
+```
+
+#### Built-in Guarantees
+- **Portal & stacking:** Portals to `document.body` at `z-[60]` so alerts and confirmations layer cleanly above other modals (`z-50`).
+- **Safe focus & keyboard handling:** Automatically focuses the `Cancel` button for `tone="danger"` confirmations to prevent accidental `Enter` confirmation, restores focus to the triggering element on close, and closes on `Escape` or backdrop click (unless `busy`).
+- **ARIA semantics:** Applies `role="alertdialog"` for confirmations/warnings/danger dialogs (`role="dialog"` for info notices) with `aria-modal="true"`, `aria-labelledby`, and `aria-describedby`.
+- **Form safety:** All buttons explicitly set `type="button"`.
+
+---
+
 ## 3. Compliance Checklist for New Web UI Features
 
 Before merging any Web UI change:
 1. Run `grep -rn "<select" web/src/` — must return **0 matches**.
-2. Inspect every new vertical list of interactive items (nav links, selectable cards, rows, menu options) and confirm each item applies `relative` + `not-first:before:` bridging matching its container gap.
-3. Verify `npm run typecheck` and `npm run build` in `web/` pass cleanly.
+2. Run `grep -rnE '\b(confirm|alert|prompt)\s*\(' web/src/` — must return **0 matches**.
+3. Inspect every new vertical list of interactive items (nav links, selectable cards, rows, menu options) and confirm each item applies `relative` + `not-first:before:` bridging matching its container gap.
+4. Verify `npm run typecheck` and `npm run build` in `web/` pass cleanly.

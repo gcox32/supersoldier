@@ -22,6 +22,7 @@ import {
 } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
 import { Dropdown, type DropdownOption } from '../components/Dropdown';
+import { ModalDialog } from '../components/ModalDialog';
 import {
   parseWorkoutJsonPayload,
   SAMPLE_WORKOUT_JSON,
@@ -38,6 +39,11 @@ export function TemplatesPage() {
   // Unsaved draft created from JSON (only persisted on explicit Save Workout click)
   const [draft, setDraft] = useState<ParsedWorkoutDraft | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
+  const [pendingDeleteTemplate, setPendingDeleteTemplate] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
   // JSON import modal state
   const [showJsonModal, setShowJsonModal] = useState(false);
@@ -156,7 +162,7 @@ export function TemplatesPage() {
   async function handleSaveDraft() {
     if (!draft || savingDraft) return;
     if (!draft.template.name.trim()) {
-      alert('Workout name cannot be empty.');
+      setNoticeMessage('Workout name cannot be empty.');
       return;
     }
     setSavingDraft(true);
@@ -420,12 +426,10 @@ export function TemplatesPage() {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (confirm(`Delete workout "${tpl.name}"?`)) {
-                        void deleteTemplate(tpl.id);
-                        if (selectedId === tpl.id) setSelectedId(null);
-                      }
+                      setPendingDeleteTemplate({ id: tpl.id, name: tpl.name });
                     }}
                     className="rounded p-1 text-[#7A7566] hover:text-[#EF4444] cursor-pointer"
+                    title="Delete workout"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -807,6 +811,38 @@ export function TemplatesPage() {
           </div>
         </div>
       )}
+
+      <ModalDialog
+        open={pendingDeleteTemplate !== null}
+        onClose={() => setPendingDeleteTemplate(null)}
+        onConfirm={() => {
+          if (!pendingDeleteTemplate) return;
+          const id = pendingDeleteTemplate.id;
+          setPendingDeleteTemplate(null);
+          void deleteTemplate(id);
+          if (selectedId === id) setSelectedId(null);
+        }}
+        title="Delete Workout"
+        tone="danger"
+        confirmLabel="Delete Workout"
+        description={
+          pendingDeleteTemplate ? (
+            <>
+              Permanently delete workout template{' '}
+              <span className="font-semibold text-[#EDE4CE]">"{pendingDeleteTemplate.name}"</span>?
+            </>
+          ) : null
+        }
+      />
+
+      <ModalDialog
+        open={noticeMessage !== null}
+        onClose={() => setNoticeMessage(null)}
+        title="Missing Workout Name"
+        tone="warning"
+        confirmLabel="OK"
+        description={noticeMessage}
+      />
     </div>
   );
 }

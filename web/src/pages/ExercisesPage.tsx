@@ -21,6 +21,7 @@ import { useStore } from '../lib/store';
 import { uploadMediaFile } from '../lib/supabase';
 import { Dropdown, type DropdownOption } from '../components/Dropdown';
 import { MediaFrame } from '../components/MediaFrame';
+import { ModalDialog } from '../components/ModalDialog';
 
 const MUSCLE_GROUPS = Object.keys(MUSCLE_GROUP_LABELS) as MuscleGroup[];
 const EQUIPMENT_TYPES = Object.keys(EQUIPMENT_LABELS) as EquipmentType[];
@@ -60,6 +61,14 @@ export function ExercisesPage() {
   );
 
   const [uploadingField, setUploadingField] = useState<'video' | 'thumb' | null>(null);
+  const [pendingDeleteExercise, setPendingDeleteExercise] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [noticeDialog, setNoticeDialog] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
 
   const muscleFilterOptions = useMemo<DropdownOption<string>[]>(
     () => [
@@ -134,7 +143,10 @@ export function ExercisesPage() {
             updatedAt: now,
           }));
       } catch {
-        alert('Invalid JSON array.');
+        setNoticeDialog({
+          title: 'Invalid JSON Array',
+          message: 'Check your JSON syntax and ensure the input is a valid JSON array of exercises.',
+        });
         return;
       }
     } else {
@@ -178,7 +190,10 @@ export function ExercisesPage() {
         updatedAt: new Date().toISOString(),
       });
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Upload failed');
+      setNoticeDialog({
+        title: 'Upload Failed',
+        message: err instanceof Error ? err.message : 'Upload failed',
+      });
     } finally {
       setUploadingField(null);
     }
@@ -300,12 +315,10 @@ export function ExercisesPage() {
                     </p>
                   </div>
                   <button
+                    type="button"
                     onClick={(ev) => {
                       ev.stopPropagation();
-                      if (confirm(`Delete "${ex.name}"?`)) {
-                        void deleteExercise(ex.id);
-                        if (selectedId === ex.id) setSelectedId(null);
-                      }
+                      setPendingDeleteExercise({ id: ex.id, name: ex.name });
                     }}
                     className="rounded p-1.5 text-[#7A7566] hover:bg-[#471515] hover:text-[#EF4444] transition cursor-pointer"
                     title="Delete exercise"
@@ -577,6 +590,39 @@ export function ExercisesPage() {
           </div>
         </div>
       )}
+
+      <ModalDialog
+        open={pendingDeleteExercise !== null}
+        onClose={() => setPendingDeleteExercise(null)}
+        onConfirm={() => {
+          if (!pendingDeleteExercise) return;
+          const id = pendingDeleteExercise.id;
+          setPendingDeleteExercise(null);
+          void deleteExercise(id);
+          if (selectedId === id) setSelectedId(null);
+        }}
+        title="Delete Exercise"
+        tone="danger"
+        confirmLabel="Delete Exercise"
+        description={
+          pendingDeleteExercise ? (
+            <>
+              Permanently delete{' '}
+              <span className="font-semibold text-[#EDE4CE]">"{pendingDeleteExercise.name}"</span>{' '}
+              from your exercise database?
+            </>
+          ) : null
+        }
+      />
+
+      <ModalDialog
+        open={noticeDialog !== null}
+        onClose={() => setNoticeDialog(null)}
+        title={noticeDialog?.title ?? 'Notice'}
+        tone="warning"
+        confirmLabel="OK"
+        description={noticeDialog?.message}
+      />
     </div>
   );
 }
