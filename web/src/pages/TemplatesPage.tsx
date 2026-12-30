@@ -5,10 +5,13 @@ import {
   ArrowUp,
   CheckCircle2,
   FileJson,
+  Link2,
   Plus,
+  Repeat,
   Save,
   Sparkles,
   Trash2,
+  Unlink,
   Upload,
   X,
 } from 'lucide-react';
@@ -16,7 +19,12 @@ import {
   MUSCLE_GROUP_LABELS,
   computeBiometricSummary,
   computeTrainingPrescriptions,
+  countTemplateCircuits,
+  createCircuitGroupId,
+  groupTemplateExercises,
+  normalizeTemplateExercises,
   type Exercise,
+  type TemplateBlock,
   type TemplateExercise,
   type WorkoutTemplate,
 } from '@supersoldier/shared';
@@ -208,20 +216,139 @@ export function TemplatesPage() {
     }
   }
 
-  async function addExerciseToTemplate() {
+  const activeBlocks = useMemo<TemplateBlock[]>(
+    () => (activeTemplate ? groupTemplateExercises(activeTemplate.exercises) : []),
+    [activeTemplate]
+  );
+
+  async function addExerciseToTemplate(linkToPrevious = false) {
     if (!activeTemplate || !addExerciseId) return;
+    const prevList = activeTemplate.exercises;
+    const prevLast = prevList[prevList.length - 1];
+
+    if (linkToPrevious && prevLast) {
+      const groupId = prevLast.circuitGroup?.trim() || createCircuitGroupId();
+      const carriedRoundRest = prevLast.restSeconds > 0 ? prevLast.restSeconds : 90;
+      const updatedPrev = prevList.map((te, i) =>
+        i === prevList.length - 1
+          ? { ...te, circuitGroup: groupId, restSeconds: 0 }
+          : te
+      );
+      const nextItem: TemplateExercise = {
+        id: `te-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        templateId: activeTemplate.id,
+        exerciseId: addExerciseId,
+        orderIndex: prevList.length,
+        targetSets: prevLast.targetSets,
+        targetReps: '8-12',
+        restSeconds: carriedRoundRest,
+        circuitGroup: groupId,
+      };
+      await applyTemplateUpdate({
+        ...activeTemplate,
+        exercises: normalizeTemplateExercises([...updatedPrev, nextItem]),
+      });
+      return;
+    }
+
     const nextItem: TemplateExercise = {
       id: `te-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       templateId: activeTemplate.id,
       exerciseId: addExerciseId,
-      orderIndex: activeTemplate.exercises.length,
+      orderIndex: prevList.length,
       targetSets: 3,
       targetReps: '8-12',
       restSeconds: 90,
+      circuitGroup: null,
     };
     await applyTemplateUpdate({
       ...activeTemplate,
-      exercises: [...activeTemplate.exercises, nextItem],
+      exercises: normalizeTemplateExercises([...prevList, nextItem]),
+    });
+  }
+
+  async function addExerciseToCircuit(groupId: string) {
+    if (!activeTemplate || !addExerciseId) return;
+    const list = [...activeTemplate.exercises];
+    let lastIdx = -1;
+    for (let i = 0; i < list.length; i += 1) {
+      if (list[i].circuitGroup === groupId) lastIdx = i;
+    }
+    if (lastIdx === -1) return;
+
+    const anchor = list[lastIdx];
+    const carriedRoundRest = anchor.restSeconds > 0 ? anchor.restSeconds : 90;
+    list[lastIdx] = { ...anchor, restSeconds: 0 };
+
+    const nextItem: TemplateExercise = {
+      id: `te-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      templateId: activeTemplate.id,
+      exerciseId: addExerciseId,
+      orderIndex: lastIdx + 1,
+      targetSets: anchor.targetSets,
+      targetReps: '8-12',
+      restSeconds: carriedRoundRest,
+      circuitGroup: groupId,
+    };
+    list.splice(lastIdx + 1, 0, nextItem);
+    await applyTemplateUpdate({
+      ...activeTemplate,
+      exercises: normalizeTemplateExercises(list),
+    });
+  }
+
+  async function linkWithPrevious(index: number) {
+    if (!activeTemplate || index <= 0 || index >= activeTemplate.exercises.length) return;
+    const list = [...activeTemplate.exercises];
+    const above = list[index - 1];
+    const current = list[index];
+    const groupId = above.circuitGroup?.trim() || createCircuitGroupId();
+
+    list[index - 1] = {
+      ...above,
+      circuitGroup: groupId,
+      restSeconds: above.restSeconds === 90 ? 0 : above.restSeconds,
+    };
+    list[index] = {
+      ...current,
+      circuitGroup: groupId,
+    };
+    await applyTemplateUpdate({
+      ...activeTemplate,
+      exercises: normalizeTemplateExercises(list),
+    });
+  }
+
+  async function unlinkExercise(teId: string) {
+    if (!activeTemplate) return;
+    const list = activeTemplate.exercises.map((te) =>
+      te.id === teId ? { ...te, circuitGroup: null } : te
+    );
+    await applyTemplateUpdate({
+      ...activeTemplate,
+      exercises: normalizeTemplateExercises(list),
+    });
+  }
+
+  async function ungroupCircuit(groupId: string) {
+    if (!activeTemplate) return;
+    const list = activeTemplate.exercises.map((te) =>
+      te.circuitGroup === groupId ? { ...te, circuitGroup: null } : te
+    );
+    await applyTemplateUpdate({
+      ...activeTemplate,
+      exercises: normalizeTemplateExercises(list),
+    });
+  }
+
+  async function setCircuitRounds(groupId: string, rounds: number) {
+    if (!activeTemplate) return;
+    const clamped = Math.max(1, Math.min(20, Math.round(rounds) || 1));
+    await applyTemplateUpdate({
+      ...activeTemplate,
+      exercises: activeTemplate.exercises.map((te) =>
+        te.circuitGroup === groupId ? { ...te, targetSets: clamped } : te
+      ),
     });
   }
 
@@ -233,15 +360,33 @@ export function TemplatesPage() {
     });
   }
 
-  async function moveExercise(index: number, delta: -1 | 1) {
+  async function moveExerciseWithinRange(index: number, delta: -1 | 1, minIdx: number, maxIdx: number) {
     if (!activeTemplate) return;
-    const next = [...activeTemplate.exercises];
     const target = index + delta;
-    if (target < 0 || target >= next.length) return;
+    if (target < minIdx || target > maxIdx) return;
+    const next = [...activeTemplate.exercises];
     [next[index], next[target]] = [next[target], next[index]];
     await applyTemplateUpdate({
       ...activeTemplate,
-      exercises: next.map((te, i) => ({ ...te, orderIndex: i })),
+      exercises: normalizeTemplateExercises(next),
+    });
+  }
+
+  async function moveBlock(blockIndex: number, delta: -1 | 1) {
+    if (!activeTemplate) return;
+    const targetBlockIndex = blockIndex + delta;
+    if (targetBlockIndex < 0 || targetBlockIndex >= activeBlocks.length) return;
+    const reordered = [...activeBlocks];
+    [reordered[blockIndex], reordered[targetBlockIndex]] = [
+      reordered[targetBlockIndex],
+      reordered[blockIndex],
+    ];
+    const flattened: TemplateExercise[] = reordered.flatMap((blk) =>
+      blk.kind === 'single' ? [blk.entry.item] : blk.entries.map((e) => e.item)
+    );
+    await applyTemplateUpdate({
+      ...activeTemplate,
+      exercises: normalizeTemplateExercises(flattened),
     });
   }
 
@@ -249,9 +394,9 @@ export function TemplatesPage() {
     if (!activeTemplate) return;
     await applyTemplateUpdate({
       ...activeTemplate,
-      exercises: activeTemplate.exercises
-        .filter((te) => te.id !== teId)
-        .map((te, i) => ({ ...te, orderIndex: i })),
+      exercises: normalizeTemplateExercises(
+        activeTemplate.exercises.filter((te) => te.id !== teId)
+      ),
     });
   }
 
@@ -398,11 +543,23 @@ export function TemplatesPage() {
           {data.templates.map((tpl) => {
             const active = tpl.id === selectedId;
             const isPriority = priorityTemplateIds.has(tpl.id);
+            const groupCounts = countTemplateCircuits(tpl.exercises);
+            const groupSummaryParts: string[] = [];
+            if (groupCounts.supersets > 0) {
+              groupSummaryParts.push(
+                `${groupCounts.supersets} superset${groupCounts.supersets === 1 ? '' : 's'}`
+              );
+            }
+            if (groupCounts.circuits > 0) {
+              groupSummaryParts.push(
+                `${groupCounts.circuits} circuit${groupCounts.circuits === 1 ? '' : 's'}`
+              );
+            }
             return (
               <div
                 key={tpl.id}
                 onClick={() => setSelectedId(tpl.id)}
-                className={`ssr-card relative cursor-pointer rounded-xl p-4 transition ${
+                className={`ssr-card relative cursor-pointer rounded-xl p-4 transition not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.75rem+1px)] ${
                   active ? 'border-[#38BDF8] bg-[#0E3A4D]/25' : 'hover:border-[#C5A059]/50'
                 }`}
               >
@@ -436,7 +593,10 @@ export function TemplatesPage() {
                 </div>
                 <p className="mt-1 text-xs text-[#B3AA95]">{tpl.focus}</p>
                 <p className="mt-2 font-mono text-[11px] text-[#7A7566]">
-                  {tpl.exercises.length} exercises
+                  {tpl.exercises.length} exercise{tpl.exercises.length === 1 ? '' : 's'}
+                  {groupSummaryParts.length > 0 && (
+                    <span className="text-[#67E8F9]"> · {groupSummaryParts.join(' · ')}</span>
+                  )}
                 </p>
               </div>
             );
@@ -553,111 +713,402 @@ export function TemplatesPage() {
                 />
                 <button
                   type="button"
-                  onClick={addExerciseToTemplate}
+                  onClick={() => void addExerciseToTemplate(false)}
                   className="flex items-center gap-1 rounded-lg bg-[#C5A059] px-4 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#E2C07A] cursor-pointer"
                 >
                   <Plus className="-ml-1 h-4 w-4" /> Add Exercise
                 </button>
+                {activeTemplate.exercises.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void addExerciseToTemplate(true)}
+                    title="Add selected exercise and link it with the last exercise into a superset or circuit"
+                    className="flex items-center gap-1.5 rounded-lg border border-[#38BDF8]/50 bg-[#0E3A4D]/60 px-3.5 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#67E8F9] hover:bg-[#0E3A4D] transition cursor-pointer"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    {activeTemplate.exercises[activeTemplate.exercises.length - 1]?.circuitGroup
+                      ? 'Add to Circuit'
+                      : 'Superset w/ Last'}
+                  </button>
+                )}
               </div>
 
-              {/* Exercises list */}
-              <div className="space-y-2.5">
-                {activeTemplate.exercises.map((te, idx) => {
-                  const ex = exerciseMap[te.exerciseId];
-                  const isNewExercise = isViewingDraft && draftNewExerciseIds.has(te.exerciseId);
+              {/* Exercises & Circuits list */}
+              <div className="space-y-3">
+                {activeBlocks.map((block, blockIdx) => {
+                  if (block.kind === 'single') {
+                    const { item: te, index: idx, slotLabel } = block.entry;
+                    const ex = exerciseMap[te.exerciseId];
+                    const isNewExercise = isViewingDraft && draftNewExerciseIds.has(te.exerciseId);
+                    const canLinkAbove = idx > 0;
+                    const aboveIsCircuit = Boolean(
+                      idx > 0 && activeTemplate.exercises[idx - 1]?.circuitGroup
+                    );
+
+                    return (
+                      <div
+                        key={te.id}
+                        className="relative grid grid-cols-1 items-center gap-3 rounded-lg border border-[#2E382E] bg-[#121612] p-3 transition hover:border-[#3F4D3F] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.75rem+1px)] sm:grid-cols-12"
+                      >
+                        <div className="flex items-center gap-2 sm:col-span-5">
+                          <div className="flex flex-col">
+                            <button
+                              type="button"
+                              disabled={blockIdx === 0}
+                              onClick={() => void moveBlock(blockIdx, -1)}
+                              className="text-[#7A7566] hover:text-[#EDE4CE] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                              title="Move up"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={blockIdx === activeBlocks.length - 1}
+                              onClick={() => void moveBlock(blockIdx, 1)}
+                              className="text-[#7A7566] hover:text-[#EDE4CE] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                              title="Move down"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <span className="flex h-6 w-7 shrink-0 items-center justify-center rounded bg-[#1B211B] font-mono text-[11px] font-bold text-[#B3AA95]">
+                            {slotLabel}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <p className="truncate font-medium text-[#EDE4CE]">
+                                {ex?.name ?? te.exerciseId}
+                              </p>
+                              {isNewExercise && (
+                                <span className="shrink-0 rounded bg-[#3D3118] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#E2C07A]">
+                                  New
+                                </span>
+                              )}
+                            </div>
+                            <p className="font-mono text-[10px] uppercase text-[#7A7566]">
+                              {ex?.muscleGroup ?? ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className="block font-mono text-[10px] text-[#7A7566]">SETS</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={20}
+                            value={te.targetSets}
+                            onChange={(e) =>
+                              void updateTemplateExercise(te.id, {
+                                targetSets: Number(e.target.value) || 1,
+                              })
+                            }
+                            className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className="block font-mono text-[10px] text-[#7A7566]">REPS</label>
+                          <input
+                            type="text"
+                            value={te.targetReps}
+                            onChange={(e) =>
+                              void updateTemplateExercise(te.id, { targetReps: e.target.value })
+                            }
+                            className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className="block font-mono text-[10px] text-[#7A7566]">
+                            REST (S)
+                          </label>
+                          <input
+                            type="number"
+                            step={15}
+                            min={0}
+                            value={te.restSeconds}
+                            onChange={(e) =>
+                              void updateTemplateExercise(te.id, {
+                                restSeconds: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-end gap-1 sm:col-span-1">
+                          {canLinkAbove && (
+                            <button
+                              type="button"
+                              onClick={() => void linkWithPrevious(idx)}
+                              title={
+                                aboveIsCircuit
+                                  ? 'Join circuit above'
+                                  : 'Link with exercise above as a superset'
+                              }
+                              className="rounded p-1.5 text-[#7A7566] hover:bg-[#0E3A4D]/60 hover:text-[#67E8F9] transition cursor-pointer"
+                            >
+                              <Link2 className="h-4 w-4" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void removeTemplateExercise(te.id)}
+                            title="Remove exercise"
+                            className="rounded p-1.5 text-[#7A7566] hover:text-[#EF4444] cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // Circuit / Superset grouped block
+                  const isSuperset = block.kindLabel === 'Superset';
+                  const firstIdx = block.entries[0].index;
+                  const lastIdx = block.entries[block.entries.length - 1].index;
+                  const allSameSets = block.entries.every(
+                    (e) => e.item.targetSets === block.entries[0].item.targetSets
+                  );
+                  const sharedRounds = block.entries[0].item.targetSets;
+
                   return (
                     <div
-                      key={te.id}
-                      className="relative grid grid-cols-1 items-center gap-3 rounded-lg border border-[#2E382E] bg-[#121612] p-3 transition hover:border-[#3F4D3F] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-2.75 sm:grid-cols-12"
+                      key={block.groupId}
+                      className={`relative rounded-xl border p-3.5 transition not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.75rem+1px)] ${
+                        isSuperset
+                          ? 'border-[#38BDF8]/45 bg-[#0E3A4D]/15'
+                          : 'border-[#C5A059]/45 bg-[#3D3118]/15'
+                      }`}
                     >
-                      <div className="flex items-center gap-2 sm:col-span-5">
-                        <div className="flex flex-col">
-                          <button
-                            type="button"
-                            onClick={() => void moveExercise(idx, -1)}
-                            className="text-[#7A7566] hover:text-[#EDE4CE] cursor-pointer"
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void moveExercise(idx, 1)}
-                            className="text-[#7A7566] hover:text-[#EDE4CE] cursor-pointer"
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <p className="truncate font-medium text-[#EDE4CE]">
-                              {idx + 1}. {ex?.name ?? te.exerciseId}
-                            </p>
-                            {isNewExercise && (
-                              <span className="shrink-0 rounded bg-[#3D3118] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#E2C07A]">
-                                New
-                              </span>
-                            )}
+                      {/* Circuit header */}
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <div className="flex flex-col">
+                            <button
+                              type="button"
+                              disabled={blockIdx === 0}
+                              onClick={() => void moveBlock(blockIdx, -1)}
+                              className="text-[#7A7566] hover:text-[#EDE4CE] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                              title={`Move ${block.kindLabel.toLowerCase()} up`}
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={blockIdx === activeBlocks.length - 1}
+                              onClick={() => void moveBlock(blockIdx, 1)}
+                              className="text-[#7A7566] hover:text-[#EDE4CE] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                              title={`Move ${block.kindLabel.toLowerCase()} down`}
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
                           </div>
-                          <p className="font-mono text-[10px] uppercase text-[#7A7566]">
-                            {ex?.muscleGroup ?? ''}
-                          </p>
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest ${
+                              isSuperset
+                                ? 'bg-[#0E3A4D] text-[#67E8F9]'
+                                : 'bg-[#3D3118] text-[#E2C07A]'
+                            }`}
+                          >
+                            <Repeat className="h-3 w-3" />
+                            {block.kindLabel}
+                          </span>
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-[#B3AA95]">
+                            {block.entries.length} exercises
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1.5 rounded border border-[#2E382E] bg-[#0E110E] px-2 py-0.5">
+                            <span className="font-mono text-[10px] uppercase text-[#7A7566]">
+                              Rounds
+                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={20}
+                              value={sharedRounds}
+                              title={
+                                allSameSets
+                                  ? 'Sync rounds across all exercises in this group'
+                                  : 'Mixed sets — edit to sync rounds across all exercises in this group'
+                              }
+                              onChange={(e) =>
+                                void setCircuitRounds(block.groupId, Number(e.target.value) || 1)
+                              }
+                              className="w-10 bg-transparent text-center font-mono text-xs font-semibold text-[#EDE4CE] focus:outline-none"
+                            />
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => void addExerciseToCircuit(block.groupId)}
+                            disabled={!addExerciseId}
+                            title="Add the selected exercise from the dropdown above into this circuit"
+                            className={`flex items-center gap-1 rounded border px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider transition cursor-pointer disabled:opacity-40 ${
+                              isSuperset
+                                ? 'border-[#38BDF8]/40 bg-[#0E3A4D]/50 text-[#67E8F9] hover:bg-[#0E3A4D]'
+                                : 'border-[#C5A059]/40 bg-[#3D3118]/50 text-[#E2C07A] hover:bg-[#3D3118]'
+                            }`}
+                          >
+                            <Plus className="h-3 w-3" /> Add Exercise
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void ungroupCircuit(block.groupId)}
+                            title={`Ungroup ${block.kindLabel.toLowerCase()} into standalone exercises`}
+                            className="flex items-center gap-1 rounded border border-[#2E382E] bg-[#121612] px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-[#B3AA95] hover:border-[#EF4444]/50 hover:text-[#EF4444] transition cursor-pointer"
+                          >
+                            <Unlink className="h-3 w-3" /> Ungroup
+                          </button>
                         </div>
                       </div>
 
-                      <div className="sm:col-span-2">
-                        <label className="block font-mono text-[10px] text-[#7A7566]">SETS</label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={20}
-                          value={te.targetSets}
-                          onChange={(e) =>
-                            void updateTemplateExercise(te.id, {
-                              targetSets: Number(e.target.value) || 1,
-                            })
-                          }
-                          className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
-                        />
-                      </div>
+                      {/* Circuit exercises with left accent rail */}
+                      <div
+                        className={`space-y-2 border-l-2 pl-3 ${
+                          isSuperset ? 'border-[#38BDF8]/60' : 'border-[#C5A059]/60'
+                        }`}
+                      >
+                        {block.entries.map(({ item: te, index: idx, slotLabel }, posInCircuit) => {
+                          const ex = exerciseMap[te.exerciseId];
+                          const isNewExercise =
+                            isViewingDraft && draftNewExerciseIds.has(te.exerciseId);
+                          const isLastInCircuit = posInCircuit === block.entries.length - 1;
 
-                      <div className="sm:col-span-2">
-                        <label className="block font-mono text-[10px] text-[#7A7566]">REPS</label>
-                        <input
-                          type="text"
-                          value={te.targetReps}
-                          onChange={(e) =>
-                            void updateTemplateExercise(te.id, { targetReps: e.target.value })
-                          }
-                          className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
-                        />
-                      </div>
+                          return (
+                            <div
+                              key={te.id}
+                              className="relative grid grid-cols-1 items-center gap-3 rounded-lg border border-[#2E382E] bg-[#121612] p-3 transition hover:border-[#3F4D3F] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.5rem+1px)] sm:grid-cols-12"
+                            >
+                              <div className="flex items-center gap-2 sm:col-span-5">
+                                <div className="flex flex-col">
+                                  <button
+                                    type="button"
+                                    disabled={idx === firstIdx}
+                                    onClick={() =>
+                                      void moveExerciseWithinRange(idx, -1, firstIdx, lastIdx)
+                                    }
+                                    className="text-[#7A7566] hover:text-[#EDE4CE] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                                    title="Move up in circuit"
+                                  >
+                                    <ArrowUp className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === lastIdx}
+                                    onClick={() =>
+                                      void moveExerciseWithinRange(idx, 1, firstIdx, lastIdx)
+                                    }
+                                    className="text-[#7A7566] hover:text-[#EDE4CE] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                                    title="Move down in circuit"
+                                  >
+                                    <ArrowDown className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                                <span
+                                  className={`flex h-6 min-w-7 shrink-0 items-center justify-center rounded px-1.5 font-mono text-[11px] font-bold ${
+                                    isSuperset
+                                      ? 'bg-[#0E3A4D] text-[#67E8F9]'
+                                      : 'bg-[#3D3118] text-[#E2C07A]'
+                                  }`}
+                                >
+                                  {slotLabel}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="truncate font-medium text-[#EDE4CE]">
+                                      {ex?.name ?? te.exerciseId}
+                                    </p>
+                                    {isNewExercise && (
+                                      <span className="shrink-0 rounded bg-[#3D3118] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#E2C07A]">
+                                        New
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="font-mono text-[10px] uppercase text-[#7A7566]">
+                                    {ex?.muscleGroup ?? ''}
+                                  </p>
+                                </div>
+                              </div>
 
-                      <div className="sm:col-span-2">
-                        <label className="block font-mono text-[10px] text-[#7A7566]">
-                          REST (S)
-                        </label>
-                        <input
-                          type="number"
-                          step={15}
-                          min={0}
-                          value={te.restSeconds}
-                          onChange={(e) =>
-                            void updateTemplateExercise(te.id, {
-                              restSeconds: Math.max(0, Number(e.target.value) || 0),
-                            })
-                          }
-                          className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
-                        />
-                      </div>
+                              <div className="sm:col-span-2">
+                                <label className="block font-mono text-[10px] text-[#7A7566]">
+                                  SETS
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={20}
+                                  value={te.targetSets}
+                                  onChange={(e) =>
+                                    void updateTemplateExercise(te.id, {
+                                      targetSets: Number(e.target.value) || 1,
+                                    })
+                                  }
+                                  className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
+                                />
+                              </div>
 
-                      <div className="flex justify-end sm:col-span-1">
-                        <button
-                          type="button"
-                          onClick={() => void removeTemplateExercise(te.id)}
-                          className="rounded p-1.5 text-[#7A7566] hover:text-[#EF4444] cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                              <div className="sm:col-span-2">
+                                <label className="block font-mono text-[10px] text-[#7A7566]">
+                                  REPS
+                                </label>
+                                <input
+                                  type="text"
+                                  value={te.targetReps}
+                                  onChange={(e) =>
+                                    void updateTemplateExercise(te.id, {
+                                      targetReps: e.target.value,
+                                    })
+                                  }
+                                  className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
+                                />
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <label className="block font-mono text-[10px] text-[#7A7566]">
+                                  {isLastInCircuit ? 'ROUND REST (S)' : 'TRANSITION (S)'}
+                                </label>
+                                <input
+                                  type="number"
+                                  step={15}
+                                  min={0}
+                                  value={te.restSeconds}
+                                  onChange={(e) =>
+                                    void updateTemplateExercise(te.id, {
+                                      restSeconds: Math.max(0, Number(e.target.value) || 0),
+                                    })
+                                  }
+                                  className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
+                                />
+                              </div>
+
+                              <div className="flex items-center justify-end gap-1 sm:col-span-1">
+                                <button
+                                  type="button"
+                                  onClick={() => void unlinkExercise(te.id)}
+                                  title="Split out of circuit"
+                                  className="rounded p-1.5 text-[#7A7566] hover:bg-[#1B211B] hover:text-[#E2C07A] transition cursor-pointer"
+                                >
+                                  <Unlink className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void removeTemplateExercise(te.id)}
+                                  title="Remove exercise"
+                                  className="rounded p-1.5 text-[#7A7566] hover:text-[#EF4444] cursor-pointer"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   );
@@ -708,7 +1159,9 @@ export function TemplatesPage() {
                 <code className="text-[#67E8F9]">description</code>, and{' '}
                 <code className="text-[#67E8F9]">exercises[]</code> (matched by{' '}
                 <code className="text-[#67E8F9]">exerciseId</code> or{' '}
-                <code className="text-[#67E8F9]">name</code>).
+                <code className="text-[#67E8F9]">name</code>; group supersets/circuits via{' '}
+                <code className="text-[#67E8F9]">circuitGroup</code> or nested{' '}
+                <code className="text-[#67E8F9]">{"{ type: 'superset', exercises: [...] }"}</code>).
               </p>
               <div className="flex items-center gap-2">
                 <button

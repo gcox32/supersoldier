@@ -72,6 +72,7 @@ const MUSCLE_GROUPS: MuscleGroup[] = [
   'neck',
   'biceps',
   'triceps',
+  'forearms',
   'quads',
   'hamstrings',
   'glutes',
@@ -450,7 +451,12 @@ export const GEMINI_TOOL_DECLARATIONS = [
                   exerciseId: { type: 'STRING', description: 'ID of an existing exercise in `exercises`.' },
                   targetSets: { type: 'INTEGER', description: 'Number of working sets (e.g. 3 or 4).' },
                   targetReps: { type: 'STRING', description: 'Rep target or range (e.g. "8-12", "5").' },
-                  restSeconds: { type: 'INTEGER', description: 'Rest duration in seconds (default 90).' },
+                  restSeconds: { type: 'INTEGER', description: 'Rest duration in seconds (default 90; use 0 for back-to-back superset/circuit transitions).' },
+                  circuitGroup: {
+                    type: 'STRING',
+                    description:
+                      'Optional group key (e.g. "A", "B") shared by 2 contiguous exercises for a Superset or 3+ contiguous exercises for a Circuit. Omit or null for straight sets.',
+                  },
                   notes: { type: 'STRING', description: 'Optional coaching or tempo notes.' },
                 },
                 required: ['exerciseId', 'targetSets', 'targetReps'],
@@ -1392,7 +1398,11 @@ export async function executeAssistantTool(
             orderIndex: idx,
             targetSets: Math.max(1, Math.round(Number(item.targetSets ?? 3))),
             targetReps: String(item.targetReps ?? '8-12').trim(),
-            restSeconds: Math.max(15, Math.round(Number(item.restSeconds ?? 90))),
+            restSeconds: Math.max(0, Math.round(Number(item.restSeconds ?? 90))),
+            circuitGroup:
+              typeof item.circuitGroup === 'string' && item.circuitGroup.trim()
+                ? item.circuitGroup.trim()
+                : null,
             notes: item.notes !== undefined ? String(item.notes) : null,
           }));
 

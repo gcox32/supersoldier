@@ -1,6 +1,7 @@
 import {
   EQUIPMENT_LABELS,
   MUSCLE_GROUP_LABELS,
+  normalizeTemplateExercises,
   type EquipmentType,
   type Exercise,
   type MuscleGroup,
@@ -40,16 +41,21 @@ export const SAMPLE_WORKOUT_JSON = JSON.stringify(
         restSeconds: 120,
       },
       {
-        name: 'Standing Overhead Press',
-        targetSets: 3,
-        targetReps: '6-8',
-        restSeconds: 120,
-      },
-      {
-        name: 'Cable Lateral Raise',
-        targetSets: 4,
-        targetReps: '12-15',
-        restSeconds: 60,
+        type: 'superset',
+        rounds: 4,
+        restSeconds: 90,
+        exercises: [
+          {
+            name: 'Standing Overhead Press',
+            targetReps: '6-8',
+            restSeconds: 0,
+          },
+          {
+            name: 'Cable Lateral Raise',
+            targetReps: '12-15',
+            restSeconds: 90,
+          },
+        ],
       },
     ],
   },
@@ -176,6 +182,91 @@ export function parseWorkoutJsonPayload(
   const newExercises: Exercise[] = [];
   const templateExercises: TemplateExercise[] = [];
 
+  const parseSingleExercise = (
+    entry: Record<string, unknown>,
+    labelPrefix: string,
+    idxKey: string,
+    defaults?: { circuitGroup?: string | null; targetSets?: number; restSeconds?: number }
+  ) => {
+    const rawExerciseId = readString(entry, ['exerciseId', 'exercise_id']);
+    const rawName = readString(entry, ['name', 'exerciseName', 'exercise_name', 'exercise']);
+
+    let matched: Exercise | undefined;
+    if (rawExerciseId) {
+      matched = existingById.get(rawExerciseId);
+    }
+    if (!matched && rawName) {
+      const key = normalizeName(rawName);
+      matched = existingByName.get(key) ?? createdByName.get(key);
+    }
+
+    if (!matched) {
+      if (rawName) {
+        const created: Exercise = {
+          id: `ex-${stamp}-${idxKey}-${Math.random().toString(36).slice(2, 5)}`,
+          name: rawName,
+          muscleGroup: parseMuscleGroup(readString(entry, ['muscleGroup', 'muscle_group'])),
+          equipment: parseEquipment(readString(entry, ['equipment'])),
+          cues: readOptionalString(entry, ['cues']),
+          createdAt: now,
+          updatedAt: now,
+        };
+        createdByName.set(normalizeName(rawName), created);
+        newExercises.push(created);
+        matched = created;
+      } else if (rawExerciseId) {
+        errors.push(
+          `${labelPrefix}: unknown exerciseId "${rawExerciseId}". Provide a valid exerciseId or include a "name" to create it.`
+        );
+        return;
+      } else {
+        errors.push(`${labelPrefix}: missing "exerciseId" or "name".`);
+        return;
+      }
+    }
+
+    const rawSets = readNumber(entry, ['targetSets', 'target_sets', 'sets', 'rounds']);
+    const targetSets =
+      rawSets !== null
+        ? Math.max(1, Math.min(20, Math.round(rawSets)))
+        : (defaults?.targetSets ?? 3);
+
+    const rawRepsVal = entry.targetReps ?? entry.target_reps ?? entry.reps;
+    const targetReps =
+      typeof rawRepsVal === 'string' && rawRepsVal.trim() !== ''
+        ? rawRepsVal.trim()
+        : typeof rawRepsVal === 'number' && Number.isFinite(rawRepsVal)
+          ? String(rawRepsVal)
+          : '8-12';
+
+    const rawRest = readNumber(entry, ['restSeconds', 'rest_seconds', 'rest']);
+    const restSeconds =
+      rawRest !== null ? Math.max(0, Math.round(rawRest)) : (defaults?.restSeconds ?? 90);
+
+    const rawGroup = readString(entry, [
+      'circuitGroup',
+      'circuit_group',
+      'supersetGroup',
+      'superset_group',
+      'group',
+    ]);
+    const circuitGroup = rawGroup ?? defaults?.circuitGroup ?? null;
+
+    const notes = readString(entry, ['notes', 'note']);
+
+    templateExercises.push({
+      id: `te-${stamp}-${idxKey}-${Math.random().toString(36).slice(2, 5)}`,
+      templateId,
+      exerciseId: matched.id,
+      orderIndex: templateExercises.length,
+      targetSets,
+      targetReps,
+      restSeconds,
+      circuitGroup,
+      notes: notes ?? null,
+    });
+  };
+
   if (Array.isArray(rawExercises)) {
     rawExercises.forEach((entry, idx) => {
       if (!isRecord(entry)) {
@@ -183,69 +274,41 @@ export function parseWorkoutJsonPayload(
         return;
       }
 
-      const rawExerciseId = readString(entry, ['exerciseId', 'exercise_id']);
-      const rawName = readString(entry, ['name', 'exerciseName', 'exercise_name', 'exercise']);
-
-      let matched: Exercise | undefined;
-      if (rawExerciseId) {
-        matched = existingById.get(rawExerciseId);
-      }
-      if (!matched && rawName) {
-        const key = normalizeName(rawName);
-        matched = existingByName.get(key) ?? createdByName.get(key);
-      }
-
-      if (!matched) {
-        if (rawName) {
-          const created: Exercise = {
-            id: `ex-${stamp}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
-            name: rawName,
-            muscleGroup: parseMuscleGroup(readString(entry, ['muscleGroup', 'muscle_group'])),
-            equipment: parseEquipment(readString(entry, ['equipment'])),
-            cues: readOptionalString(entry, ['cues']),
-            createdAt: now,
-            updatedAt: now,
-          };
-          createdByName.set(normalizeName(rawName), created);
-          newExercises.push(created);
-          matched = created;
-        } else if (rawExerciseId) {
-          errors.push(
-            `Exercise #${idx + 1}: unknown exerciseId "${rawExerciseId}". Provide a valid exerciseId or include a "name" to create it.`
-          );
-          return;
-        } else {
-          errors.push(`Exercise #${idx + 1}: missing "exerciseId" or "name".`);
+      // Support nested superset/circuit blocks: { type: "superset"|"circuit", rounds?, restSeconds?, exercises: [...] }
+      const nestedList = entry.exercises ?? entry.circuit ?? entry.superset ?? entry.items;
+      if (Array.isArray(nestedList)) {
+        if (nestedList.length === 0) {
+          errors.push(`Circuit/Superset #${idx + 1} must contain at least one exercise.`);
           return;
         }
+        const groupId =
+          readString(entry, ['circuitGroup', 'circuit_group', 'group', 'id']) ??
+          `cg-${stamp}-${idx}`;
+        const rawRounds = readNumber(entry, ['rounds', 'targetSets', 'target_sets', 'sets']);
+        const defaultRounds =
+          rawRounds !== null ? Math.max(1, Math.min(20, Math.round(rawRounds))) : 3;
+        const rawRoundRest = readNumber(entry, ['restSeconds', 'rest_seconds', 'rest', 'roundRest']);
+        const defaultRoundRest = rawRoundRest !== null ? Math.max(0, Math.round(rawRoundRest)) : 90;
+        const rawTransitionRest = readNumber(entry, ['transitionSeconds', 'transition_seconds']);
+        const defaultTransitionRest =
+          rawTransitionRest !== null ? Math.max(0, Math.round(rawTransitionRest)) : 0;
+
+        nestedList.forEach((sub, subIdx) => {
+          if (!isRecord(sub)) {
+            errors.push(`Circuit #${idx + 1}, exercise #${subIdx + 1} must be a JSON object.`);
+            return;
+          }
+          const isLastInGroup = subIdx === nestedList.length - 1;
+          parseSingleExercise(sub, `Circuit #${idx + 1}, exercise #${subIdx + 1}`, `${idx}-${subIdx}`, {
+            circuitGroup: groupId,
+            targetSets: defaultRounds,
+            restSeconds: isLastInGroup ? defaultRoundRest : defaultTransitionRest,
+          });
+        });
+        return;
       }
 
-      const rawSets = readNumber(entry, ['targetSets', 'target_sets', 'sets']);
-      const targetSets = rawSets !== null ? Math.max(1, Math.min(20, Math.round(rawSets))) : 3;
-
-      const rawRepsVal = entry.targetReps ?? entry.target_reps ?? entry.reps;
-      const targetReps =
-        typeof rawRepsVal === 'string' && rawRepsVal.trim() !== ''
-          ? rawRepsVal.trim()
-          : typeof rawRepsVal === 'number' && Number.isFinite(rawRepsVal)
-            ? String(rawRepsVal)
-            : '8-12';
-
-      const rawRest = readNumber(entry, ['restSeconds', 'rest_seconds', 'rest']);
-      const restSeconds = rawRest !== null ? Math.max(0, Math.round(rawRest)) : 90;
-
-      const notes = readString(entry, ['notes', 'note']);
-
-      templateExercises.push({
-        id: `te-${stamp}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
-        templateId,
-        exerciseId: matched.id,
-        orderIndex: templateExercises.length,
-        targetSets,
-        targetReps,
-        restSeconds,
-        notes: notes ?? null,
-      });
+      parseSingleExercise(entry, `Exercise #${idx + 1}`, `${idx}`);
     });
   }
 
@@ -259,7 +322,7 @@ export function parseWorkoutJsonPayload(
     codename: codename || 'CUSTOM',
     description,
     focus: focus || 'Full Body',
-    exercises: templateExercises,
+    exercises: normalizeTemplateExercises(templateExercises),
     createdAt: now,
   };
 

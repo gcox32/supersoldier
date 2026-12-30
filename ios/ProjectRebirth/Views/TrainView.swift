@@ -5,13 +5,39 @@ struct ActiveExerciseBlock: Identifiable {
     let exerciseId: String
     let targetReps: String
     let restSeconds: Int
+    var circuitGroup: String? = nil
     var sets: [WorkoutSet]
+}
+
+struct ActiveTackOnBlock: Identifiable {
+    let id = UUID()
+    let sourceBlockId: String?
+    let name: String
+    let category: TrainingBlockCategory
+    let focusLabel: String
+    var exercises: [ActiveExerciseBlock]
+
+    var bannerTag: String {
+        category.bannerLabel(focusLabel: focusLabel)
+    }
+}
+
+private enum ActiveSessionGroup: Identifiable {
+    case single(blockIndex: Int)
+    case circuit(groupId: String, kindLabel: String, blockIndices: [Int])
+
+    var id: String {
+        switch self {
+        case .single(let idx): return "single-\(idx)"
+        case .circuit(let gid, _, let indices): return "circuit-\(gid)-\(indices.first ?? 0)"
+        }
+    }
 }
 
 struct PRCelebrationPayload: Identifiable {
     let id = UUID()
     let exerciseName: String
-    let weightLbs: Double
+    let weightLabel: String
     let reps: Int
     let e1rm: Int
 }
@@ -52,7 +78,11 @@ struct TrainView: View {
     @State private var templateId: String? = nil
     @State private var sessionName: String? = nil
     @State private var startedAt = ""
+    @State private var sessionBodyweightLbs: Double? = nil
+    @State private var showEditBodyweightAlert = false
+    @State private var bodyweightDraft = ""
     @State private var blocks: [ActiveExerciseBlock] = []
+    @State private var tackOnBlocks: [ActiveTackOnBlock] = []
 
     // Rest timer
     @State private var restSecondsLeft = 0
@@ -66,6 +96,7 @@ struct TrainView: View {
     @State private var showNewTemplateSheet = false
     @State private var showNewExerciseSheet = false
     @State private var showAddExercise = false
+    @State private var showTackOnPicker = false
     @State private var activeCut: FullscreenCutPresentation? = nil
 
     private var exerciseMap: [String: Exercise] {
@@ -91,9 +122,10 @@ struct TrainView: View {
     }
 
     private var completionFraction: Double {
-        let total = blocks.reduce(0) { $0 + $1.sets.count }
+        let allExercises = blocks + tackOnBlocks.flatMap(\.exercises)
+        let total = allExercises.reduce(0) { $0 + $1.sets.count }
         guard total > 0 else { return 0 }
-        let done = blocks.reduce(0) { $0 + $1.sets.filter(\.completed).count }
+        let done = allExercises.reduce(0) { $0 + $1.sets.filter(\.completed).count }
         return Double(done) / Double(total)
     }
 
@@ -132,7 +164,9 @@ struct TrainView: View {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Cancel", role: .destructive) {
                             sessionName = nil
+                            sessionBodyweightLbs = nil
                             blocks = []
+                            tackOnBlocks = []
                             restSecondsLeft = 0
                         }
                         .foregroundStyle(SSRTheme.crimsonBright)
@@ -191,6 +225,15 @@ struct TrainView: View {
             .sheet(isPresented: $showAddExercise) {
                 addExercisePickerSheet
             }
+            .sheet(isPresented: $showTackOnPicker) {
+                TrainingBlockPickerSheet(
+                    trainingPrescriptions: trainingPrescriptions,
+                    alreadyTackedBlockIds: Set(tackOnBlocks.compactMap(\.sourceBlockId)),
+                    onSelect: { selected in
+                        tackOnTrainingBlock(selected)
+                    }
+                )
+            }
             .sheet(isPresented: $showNewTemplateSheet) {
                 WorkoutTemplateEditorSheet(existing: nil)
             }
@@ -214,6 +257,21 @@ struct TrainView: View {
         }
         .fullScreenCover(item: $activeCut) { cut in
             fullscreenCutView(for: cut)
+        }
+        .alert("Session Bodyweight", isPresented: $showEditBodyweightAlert) {
+            TextField("e.g. 180.0", text: $bodyweightDraft)
+                .keyboardType(.decimalPad)
+            Button("Save") {
+                let trimmed = bodyweightDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty {
+                    sessionBodyweightLbs = nil
+                } else if let parsed = Double(trimmed), parsed > 0 {
+                    sessionBodyweightLbs = (parsed * 10).rounded() / 10
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Snapshotted for this workout so bodyweight exercises track true total load and PRs.")
         }
     }
 
@@ -318,15 +376,292 @@ struct TrainView: View {
 
     // MARK: - Active Session
 
+    private func sessionGroups(for exerciseBlocks: [ActiveExerciseBlock]) -> [ActiveSessionGroup] {
+        var groups: [ActiveSessionGroup] = []
+        var i = 0
+        while i < exerciseBlocks.count {
+            if let gid = exerciseBlocks[i].circuitGroup, !gid.isEmpty {
+                var j = i + 1
+                while j < exerciseBlocks.count && exerciseBlocks[j].circuitGroup == gid {
+                    j += 1
+                }
+                if j - i >= 2 {
+                    let indices = Array(i..<j)
+                    groups.append(
+                        .circuit(
+                            groupId: gid,
+                            kindLabel: indices.count == 2 ? "SUPERSET" : "CIRCUIT",
+                            blockIndices: indices
+                        )
+                    )
+                    i = j
+                    continue
+                }
+            }
+            groups.append(.single(blockIndex: i))
+            i += 1
+        }
+        return groups
+    }
+
+    private func exerciseBlockBody(
+        block: Binding<ActiveExerciseBlock>,
+        slotTag: String? = nil,
+        slotAccent: Color = SSRTheme.vitaRayBright,
+        slotAccentDim: Color = SSRTheme.vitaRayDim,
+        isCircuitMember: Bool = false,
+        isLastInCircuit: Bool = true
+    ) -> some View {
+        let blockVal = block.wrappedValue
+        let ex = exerciseMap[blockVal.exerciseId]
+        let isBw = RebirthRanks.isBodyweightExercise(ex)
+        let restCaption: String = {
+            if !isCircuitMember { return "Rest \(blockVal.restSeconds)s" }
+            if isLastInCircuit { return "Round Rest \(blockVal.restSeconds)s" }
+            return blockVal.restSeconds == 0 ? "No rest" : "Transition \(blockVal.restSeconds)s"
+        }()
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                if let slotTag {
+                    Text(slotTag)
+                        .font(.system(size: 11, weight: .black, design: .monospaced))
+                        .foregroundStyle(slotAccent)
+                        .frame(minWidth: 24, minHeight: 24)
+                        .padding(.horizontal, 4)
+                        .background(slotAccentDim)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ex?.name ?? blockVal.exerciseId)
+                        .font(.headline)
+                        .foregroundStyle(SSRTheme.textPrimary)
+                    Text("Target \(blockVal.targetReps) reps · \(restCaption)")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(SSRTheme.textMuted)
+                    if isBw {
+                        Text(
+                            sessionBodyweightLbs.map {
+                                "BW \(RebirthRanks.formatWeightNumber($0)) lb + added load"
+                            } ?? "Tap SET BW above to track bodyweight load"
+                        )
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.brassBright)
+                    }
+                }
+                Spacer()
+                if let ex {
+                    Button {
+                        inspectExercise = ex
+                    } label: {
+                        Label("CLIP", systemImage: "film")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.vitaRayBright)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(SSRTheme.vitaRayDim)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+            }
+
+            // Column labels
+            HStack(spacing: 8) {
+                Text("SET").frame(width: 28)
+                Text(isBw ? "+LBS" : "LBS").frame(maxWidth: .infinity)
+                Text("REPS").frame(maxWidth: .infinity)
+                Text("LOG").frame(width: 48)
+            }
+            .font(.system(size: 10, weight: .bold, design: .monospaced))
+            .foregroundStyle(SSRTheme.textMuted)
+
+            ForEach(block.sets) { $set in
+                HStack(spacing: 8) {
+                    Text("\(set.setNumber)")
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.brassBright)
+                        .frame(width: 28)
+
+                    TextField("0", value: $set.weightLbs, format: .number)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.center)
+                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.textPrimary)
+                        .padding(.vertical, 8)
+                        .background(SSRTheme.bgPrimary)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
+
+                    TextField("0", value: $set.reps, format: .number)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.center)
+                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(SSRTheme.textPrimary)
+                        .padding(.vertical, 8)
+                        .background(SSRTheme.bgPrimary)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
+
+                    Button {
+                        let remainingAfterThis = block.wrappedValue.sets.filter { $0.id != set.id && !$0.completed }.count
+                        toggleComplete(
+                            set: &set,
+                            restSeconds: block.wrappedValue.restSeconds,
+                            exercise: ex,
+                            completesExercise: !set.completed && remainingAfterThis == 0
+                        )
+                    } label: {
+                        Group {
+                            if set.isPr {
+                                Text("PR!")
+                                    .font(.system(size: 11, weight: .black, design: .monospaced))
+                            } else {
+                                Image(systemName: set.completed ? "checkmark" : "circle")
+                                    .font(.system(size: 15, weight: .bold))
+                            }
+                        }
+                        .foregroundStyle(set.completed ? (set.isPr ? .white : SSRTheme.bgPrimary) : SSRTheme.textMuted)
+                        .frame(width: 48, height: 36)
+                        .background(
+                            set.isPr
+                                ? SSRTheme.crimson
+                                : (set.completed ? SSRTheme.vitaRay : SSRTheme.bgPrimary)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(set.completed ? .clear : SSRTheme.borderBright)
+                        )
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            Button {
+                let last = block.wrappedValue.sets.last
+                let nextNum = block.wrappedValue.sets.count + 1
+                block.wrappedValue.sets.append(
+                    WorkoutSet(
+                        id: "set-\(sessionId)-\(blockVal.exerciseId)-\(nextNum)-\(Int(Date().timeIntervalSince1970))",
+                        sessionId: sessionId,
+                        exerciseId: blockVal.exerciseId,
+                        setNumber: nextNum,
+                        weightLbs: last?.weightLbs ?? 0,
+                        reps: last?.reps ?? 0,
+                        rpe: nil,
+                        isWarmup: false,
+                        isPr: false,
+                        completed: false,
+                        completedAt: nil
+                    )
+                )
+            } label: {
+                Text("+ ADD SET")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(SSRTheme.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(SSRTheme.bgPrimary.opacity(0.6))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func exerciseGroupList(blocksBinding: Binding<[ActiveExerciseBlock]>) -> some View {
+        let groups = sessionGroups(for: blocksBinding.wrappedValue)
+        ForEach(groups) { group in
+            switch group {
+            case .single(let blockIndex):
+                exerciseBlockBody(block: blocksBinding[blockIndex])
+                    .ssrCard()
+
+            case .circuit(_, let kindLabel, let blockIndices):
+                let isSuperset = kindLabel == "SUPERSET"
+                let accent = isSuperset ? SSRTheme.vitaRayBright : SSRTheme.brassBright
+                let accentDim = isSuperset ? SSRTheme.vitaRayDim : SSRTheme.brassDim
+
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 6) {
+                        Label(kindLabel, systemImage: "repeat")
+                            .font(.system(size: 10, weight: .black, design: .monospaced))
+                            .tracking(1.1)
+                            .foregroundStyle(accent)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(accentDim)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+
+                        Text("\(blockIndices.count) EXERCISES")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textSecondary)
+                        Spacer()
+                    }
+
+                    VStack(spacing: 12) {
+                        ForEach(Array(blockIndices.enumerated()), id: \.element) { pos, blockIndex in
+                            let letter = String(Character(UnicodeScalar(65 + (pos % 26))!))
+                            exerciseBlockBody(
+                                block: blocksBinding[blockIndex],
+                                slotTag: letter,
+                                slotAccent: accent,
+                                slotAccentDim: accentDim,
+                                isCircuitMember: true,
+                                isLastInCircuit: pos == blockIndices.count - 1
+                            )
+                            .padding(12)
+                            .background(SSRTheme.bgPrimary.opacity(0.55))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .stroke(SSRTheme.border, lineWidth: 1)
+                            )
+                        }
+                    }
+                    .padding(.leading, 8)
+                    .overlay(alignment: .leading) {
+                        Rectangle()
+                            .fill(accent.opacity(0.65))
+                            .frame(width: 2)
+                            .clipShape(Capsule())
+                    }
+                }
+                .ssrCard(highlight: accent.opacity(0.45))
+            }
+        }
+    }
+
     private var activeSessionView: some View {
         VStack(spacing: 0) {
             // Live Vita-Ray Session Charge Bar
             VStack(spacing: 6) {
-                HStack {
+                HStack(spacing: 10) {
                     Label("WORKOUT PROGRESS", systemImage: "bolt.fill")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(SSRTheme.vitaRayBright)
                     Spacer()
+                    Button {
+                        bodyweightDraft = sessionBodyweightLbs.map { RebirthRanks.formatWeightNumber($0) } ?? ""
+                        showEditBodyweightAlert = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "scalemass")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(SSRTheme.brassBright)
+                            Text(
+                                sessionBodyweightLbs.map { "BW \(RebirthRanks.formatWeightNumber($0)) lb" }
+                                    ?? "SET BW"
+                            )
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textPrimary)
+                        }
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(SSRTheme.bgPrimary)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(SSRTheme.border))
+                    }
+                    .buttonStyle(.plain)
                     Text("\(Int((completionFraction * 100).rounded()))%")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundStyle(SSRTheme.textPrimary)
@@ -360,148 +695,102 @@ struct TrainView: View {
 
             ScrollView {
                 VStack(spacing: 14) {
-                    ForEach($blocks) { $block in
-                        let ex = exerciseMap[block.exerciseId]
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(alignment: .top) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(ex?.name ?? block.exerciseId)
-                                        .font(.headline)
-                                        .foregroundStyle(SSRTheme.textPrimary)
-                                    Text("Target \(block.targetReps) reps · Rest \(block.restSeconds)s")
-                                        .font(.system(size: 11, design: .monospaced))
+                    exerciseGroupList(blocksBinding: $blocks)
+
+                    // Tacked-on Training Blocks (distinct labeled sections at end of workout)
+                    ForEach($tackOnBlocks) { $tackOn in
+                        let cat = tackOn.category
+                        let totalSets = tackOn.exercises.reduce(0) { $0 + $1.sets.count }
+                        let doneSets = tackOn.exercises.reduce(0) { $0 + $1.sets.filter(\.completed).count }
+
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 8) {
+                                Label(tackOn.bannerTag, systemImage: cat.iconName)
+                                    .font(.system(size: 10, weight: .black, design: .monospaced))
+                                    .tracking(1.0)
+                                    .foregroundStyle(cat.accentColor)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(cat.accentDim)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                                Spacer()
+
+                                Text("\(doneSets)/\(totalSets) SETS")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(doneSets == totalSets && totalSets > 0 ? SSRTheme.success : SSRTheme.textMuted)
+
+                                Button {
+                                    tackOnBlocks.removeAll { $0.id == tackOn.id }
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 16))
                                         .foregroundStyle(SSRTheme.textMuted)
                                 }
-                                Spacer()
-                                if let ex {
-                                    Button {
-                                        inspectExercise = ex
-                                    } label: {
-                                        Label("CLIP", systemImage: "film")
-                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(SSRTheme.vitaRayBright)
-                                            .padding(.horizontal, 9)
-                                            .padding(.vertical, 5)
-                                            .background(SSRTheme.vitaRayDim)
-                                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                                    }
-                                }
+                                .buttonStyle(.plain)
                             }
 
-                            // Column labels
-                            HStack(spacing: 8) {
-                                Text("SET").frame(width: 28)
-                                Text("LBS").frame(maxWidth: .infinity)
-                                Text("REPS").frame(maxWidth: .infinity)
-                                Text("LOG").frame(width: 48)
-                            }
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(SSRTheme.textMuted)
+                            Text(tackOn.name)
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(SSRTheme.textPrimary)
 
-                            ForEach($block.sets) { $set in
-                                HStack(spacing: 8) {
-                                    Text("\(set.setNumber)")
-                                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(SSRTheme.brassBright)
-                                        .frame(width: 28)
-
-                                    TextField("0", value: $set.weightLbs, format: .number)
-                                        .keyboardType(.decimalPad)
-                                        .multilineTextAlignment(.center)
-                                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                                        .foregroundStyle(SSRTheme.textPrimary)
-                                        .padding(.vertical, 8)
-                                        .background(SSRTheme.bgPrimary)
-                                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
-
-                                    TextField("0", value: $set.reps, format: .number)
-                                        .keyboardType(.numberPad)
-                                        .multilineTextAlignment(.center)
-                                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                                        .foregroundStyle(SSRTheme.textPrimary)
-                                        .padding(.vertical, 8)
-                                        .background(SSRTheme.bgPrimary)
-                                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
-
-                                    Button {
-                                        let remainingAfterThis = block.sets.filter { $0.id != set.id && !$0.completed }.count
-                                        toggleComplete(
-                                            set: &set,
-                                            restSeconds: block.restSeconds,
-                                            exerciseName: ex?.name ?? "Exercise",
-                                            completesExercise: !set.completed && remainingAfterThis == 0
-                                        )
-                                    } label: {
-                                        Group {
-                                            if set.isPr {
-                                                Text("PR!")
-                                                    .font(.system(size: 11, weight: .black, design: .monospaced))
-                                            } else {
-                                                Image(systemName: set.completed ? "checkmark" : "circle")
-                                                    .font(.system(size: 15, weight: .bold))
-                                            }
-                                        }
-                                        .foregroundStyle(set.completed ? (set.isPr ? .white : SSRTheme.bgPrimary) : SSRTheme.textMuted)
-                                        .frame(width: 48, height: 36)
-                                        .background(
-                                            set.isPr
-                                                ? SSRTheme.crimson
-                                                : (set.completed ? SSRTheme.vitaRay : SSRTheme.bgPrimary)
-                                        )
-                                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 8)
-                                                .stroke(set.completed ? .clear : SSRTheme.borderBright)
-                                        )
-                                    }
-                                }
-                                .padding(.vertical, 2)
-                            }
-
-                            Button {
-                                let last = block.sets.last
-                                let nextNum = block.sets.count + 1
-                                block.sets.append(
-                                    WorkoutSet(
-                                        id: "set-\(sessionId)-\(block.exerciseId)-\(nextNum)-\(Int(Date().timeIntervalSince1970))",
-                                        sessionId: sessionId,
-                                        exerciseId: block.exerciseId,
-                                        setNumber: nextNum,
-                                        weightLbs: last?.weightLbs ?? 0,
-                                        reps: last?.reps ?? 0,
-                                        rpe: nil,
-                                        isWarmup: false,
-                                        isPr: false,
-                                        completed: false,
-                                        completedAt: nil
-                                    )
-                                )
-                            } label: {
-                                Text("+ ADD SET")
-                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(SSRTheme.textSecondary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
-                                    .background(SSRTheme.bgPrimary.opacity(0.6))
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                            }
+                            exerciseGroupList(blocksBinding: $tackOn.exercises)
                         }
-                        .ssrCard()
+                        .padding(14)
+                        .background(SSRTheme.bgCard.opacity(0.65))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(cat.borderHighlight, lineWidth: 1.5)
+                        )
                     }
 
-                    Button {
-                        showAddExercise = true
-                    } label: {
-                        Label("ADD EXERCISE", systemImage: "plus.circle.fill")
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                            .foregroundStyle(SSRTheme.brassBright)
+                    // Bottom Action Buttons
+                    VStack(spacing: 10) {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            showTackOnPicker = true
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "plus.square.on.square")
+                                    .font(.system(size: 15, weight: .bold))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("TACK ON TRAINING BLOCK")
+                                        .font(.system(size: 12, weight: .black, design: .monospaced))
+                                        .tracking(0.8)
+                                    Text(
+                                        trainingPrescriptions.first.map {
+                                            "Conditioning · Core · Emphasis (\($0.metricKey.label) priority)"
+                                        } ?? "Conditioning · Direct Core · Lagging Emphasis"
+                                    )
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.textSecondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .bold))
+                            }
+                            .foregroundStyle(SSRTheme.vitaRayBright)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
-                            .background(SSRTheme.brassDim)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(SSRTheme.vitaRayDim.opacity(0.7))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(SSRTheme.brass.opacity(0.5)))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(SSRTheme.vitaRay.opacity(0.55)))
+                        }
+
+                        Button {
+                            showAddExercise = true
+                        } label: {
+                            Label("ADD SINGLE EXERCISE", systemImage: "plus.circle.fill")
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundStyle(SSRTheme.brassBright)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(SSRTheme.brassDim)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(SSRTheme.brass.opacity(0.5)))
+                        }
                     }
                 }
                 .padding(16)
@@ -589,7 +878,7 @@ struct TrainView: View {
                 primaryButtonTitle: "KEEP GOING",
                 onDismiss: { activeCut = nil }
             ) {
-                Text("\(Int(pr.weightLbs)) lb × \(pr.reps) reps  ·  e1RM \(pr.e1rm) lb")
+                Text("\(pr.weightLabel) × \(pr.reps) reps  ·  e1RM \(pr.e1rm) lb")
                     .font(.system(size: 14, weight: .bold, design: .monospaced))
                     .foregroundStyle(SSRTheme.brassBright)
             }
@@ -735,15 +1024,24 @@ struct TrainView: View {
 
     private func startFromTemplate(_ tpl: WorkoutTemplate, deferCutPresentation: Bool = false) {
         let id = "sess-\(Int(Date().timeIntervalSince1970))"
+        let now = nowISO()
         sessionId = id
         templateId = tpl.id
         sessionName = tpl.name
-        startedAt = nowISO()
-        blocks = tpl.exercises.map { te in
+        startedAt = now
+        sessionBodyweightLbs = RebirthRanks.resolveBodyweightAtDate(
+            now,
+            biometricReadings: store.data.biometricReadings,
+            bodyMetrics: store.data.bodyMetrics
+        )
+        let orderedExercises = tpl.exercises.sorted { $0.orderIndex < $1.orderIndex }
+        tackOnBlocks = []
+        blocks = orderedExercises.map { te in
             ActiveExerciseBlock(
                 exerciseId: te.exerciseId,
                 targetReps: te.targetReps,
                 restSeconds: te.restSeconds,
+                circuitGroup: te.circuitGroup,
                 sets: (1...max(1, te.targetSets)).map { num in
                     WorkoutSet(
                         id: "set-\(id)-\(te.exerciseId)-\(num)",
@@ -769,11 +1067,18 @@ struct TrainView: View {
 
     private func startFreestyle() {
         let id = "sess-\(Int(Date().timeIntervalSince1970))"
+        let now = nowISO()
         sessionId = id
         templateId = nil
         sessionName = "Freestyle Workout"
-        startedAt = nowISO()
+        startedAt = now
+        sessionBodyweightLbs = RebirthRanks.resolveBodyweightAtDate(
+            now,
+            biometricReadings: store.data.biometricReadings,
+            bodyMetrics: store.data.bodyMetrics
+        )
         blocks = []
+        tackOnBlocks = []
 
         if let startAsset = store.asset(for: .workout_start),
            let urlStr = startAsset.url,
@@ -795,29 +1100,49 @@ struct TrainView: View {
     private func toggleComplete(
         set: inout WorkoutSet,
         restSeconds: Int,
-        exerciseName: String,
+        exercise: Exercise?,
         completesExercise: Bool
     ) {
+        let exerciseName = exercise?.name ?? "Exercise"
+        let isBw = RebirthRanks.isBodyweightExercise(exercise)
         let nowDone = !set.completed
         set.completed = nowDone
         if nowDone {
             set.completedAt = nowISO()
-            let hitPR = RebirthRanks.isNewPR(candidate: set, historicalSessions: store.data.sessions)
+            let hitPR = RebirthRanks.isNewPR(
+                candidate: set,
+                historicalSessions: store.data.sessions,
+                exercise: exercise,
+                sessionBodyweightLbs: sessionBodyweightLbs,
+                biometricReadings: store.data.biometricReadings,
+                bodyMetrics: store.data.bodyMetrics
+            )
             set.isPr = hitPR
-            restIsBetweenExercises = completesExercise
-            restTimerTotal = restSeconds
-            restSecondsLeft = restSeconds
+            if restSeconds > 0 {
+                restIsBetweenExercises = completesExercise
+                restTimerTotal = restSeconds
+                restSecondsLeft = restSeconds
+            }
 
             if hitPR {
+                let effWeight = RebirthRanks.effectiveWeightLbs(
+                    weightLbs: set.weightLbs,
+                    exercise: exercise,
+                    sessionBodyweightLbs: sessionBodyweightLbs
+                )
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 presentCut(
                     FullscreenCutPresentation(
                         kind: .prCelebration(
                             PRCelebrationPayload(
                                 exerciseName: exerciseName,
-                                weightLbs: set.weightLbs,
+                                weightLabel: RebirthRanks.formatWeightLabel(
+                                    weightLbs: set.weightLbs,
+                                    isBodyweight: isBw,
+                                    bodyweightLbs: sessionBodyweightLbs
+                                ),
                                 reps: set.reps,
-                                e1rm: RebirthRanks.estimated1RM(weightLbs: set.weightLbs, reps: set.reps)
+                                e1rm: RebirthRanks.estimated1RM(weightLbs: effWeight, reps: set.reps)
                             )
                         )
                     )
@@ -846,27 +1171,83 @@ struct TrainView: View {
         }
     }
 
+    private func tackOnTrainingBlock(_ block: TrainingBlock) {
+        let ts = Int(Date().timeIntervalSince1970)
+        let ordered = block.exercises.sorted { $0.orderIndex < $1.orderIndex }
+        let activeExercises = ordered.map { te in
+            ActiveExerciseBlock(
+                exerciseId: te.exerciseId,
+                targetReps: te.targetReps,
+                restSeconds: te.restSeconds,
+                circuitGroup: te.circuitGroup,
+                sets: (1...max(1, te.targetSets)).map { num in
+                    WorkoutSet(
+                        id: "set-\(sessionId)-blk-\(ts)-\(te.exerciseId)-\(num)",
+                        sessionId: sessionId,
+                        exerciseId: te.exerciseId,
+                        setNumber: num,
+                        weightLbs: 0,
+                        reps: 0,
+                        rpe: nil,
+                        isWarmup: false,
+                        isPr: false,
+                        completed: false,
+                        completedAt: nil
+                    )
+                }
+            )
+        }
+        tackOnBlocks.append(
+            ActiveTackOnBlock(
+                sourceBlockId: block.id,
+                name: block.name,
+                category: block.category,
+                focusLabel: block.focusLabel,
+                exercises: activeExercises
+            )
+        )
+    }
+
     private func finishWorkout() async {
         guard let name = sessionName else { return }
-        let completedSets = blocks.flatMap(\.sets).filter(\.completed)
+        let mainCompletedSets = blocks.flatMap(\.sets).filter(\.completed)
+        let tackOnCompletedSets = tackOnBlocks.flatMap(\.exercises).flatMap(\.sets).filter(\.completed)
+        let completedSets = mainCompletedSets + tackOnCompletedSets
         guard !completedSets.isEmpty else { return }
+
+        let completedTackOnLabels = tackOnBlocks.compactMap { blk -> String? in
+            let hasDone = blk.exercises.flatMap(\.sets).contains(where: \.completed)
+            return hasDone ? "\(blk.name) (\(blk.bannerTag))" : nil
+        }
+        let sessionNotes: String? = completedTackOnLabels.isEmpty
+            ? nil
+            : "Tack-on blocks: \(completedTackOnLabels.joined(separator: ", "))"
+
         let session = WorkoutSession(
             id: sessionId,
             templateId: templateId,
             name: name,
             startedAt: startedAt,
             endedAt: nowISO(),
-            notes: nil,
+            bodyweightLbs: sessionBodyweightLbs,
+            notes: sessionNotes,
             sets: completedSets
         )
         await store.saveSession(session)
-        let totalVolume = Int(completedSets.reduce(0.0) { $0 + $1.weightLbs * Double($1.reps) })
+        let totalVolume = RebirthRanks.sessionVolumeLbs(
+            session,
+            exercises: store.data.exercises,
+            biometricReadings: store.data.biometricReadings,
+            bodyMetrics: store.data.bodyMetrics
+        )
         let prCount = completedSets.filter(\.isPr).count
         let rankInfo = RebirthRanks.progress(for: store.data.sessions)
 
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         sessionName = nil
+        sessionBodyweightLbs = nil
         blocks = []
+        tackOnBlocks = []
         restSecondsLeft = 0
         presentCut(
             FullscreenCutPresentation(

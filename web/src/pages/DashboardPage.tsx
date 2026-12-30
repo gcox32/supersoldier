@@ -3,6 +3,7 @@ import {
   calculateNutritionTargets,
   computeBiometricSummary,
   computePersonalRecords,
+  formatSetWeightLabel,
   getRankProgress,
   isDateTrainingDay,
   sumDailyMacros,
@@ -16,7 +17,11 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
 
   const rankInfo = getRankProgress(data.sessions);
   const exerciseNames = Object.fromEntries(data.exercises.map((e) => [e.id, e.name]));
-  const prs = computePersonalRecords(data.sessions, exerciseNames);
+  const prs = computePersonalRecords(data.sessions, exerciseNames, {
+    exercises: data.exercises,
+    biometricReadings: data.biometricReadings,
+    bodyMetrics: data.bodyMetrics,
+  });
   const biometricSummary = computeBiometricSummary(
     data.biometricReadings,
     data.biometricTargets,
@@ -260,7 +265,13 @@ export function DashboardPage({ onNavigate }: { onNavigate: (tab: string) => voi
                   <div>
                     <p className="font-medium text-[#EDE4CE]">{pr.exerciseName}</p>
                     <p className="font-mono text-xs text-[#7A7566]">
-                      Best Set: {pr.bestWeightLbs} lb × {pr.bestReps} reps
+                      Best Set:{' '}
+                      {formatSetWeightLabel(
+                        pr.bestWeightLbs,
+                        Boolean(pr.isBodyweight),
+                        pr.bodyweightLbs
+                      )}{' '}
+                      × {pr.bestReps} reps
                     </p>
                   </div>
                   <div className="text-right">

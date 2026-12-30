@@ -13,7 +13,12 @@ struct HQView: View {
     }
 
     private var prs: [PersonalRecord] {
-        RebirthRanks.personalRecords(sessions: store.data.sessions, exercises: store.data.exercises)
+        RebirthRanks.personalRecords(
+            sessions: store.data.sessions,
+            exercises: store.data.exercises,
+            biometricReadings: store.data.biometricReadings,
+            bodyMetrics: store.data.bodyMetrics
+        )
     }
 
     private var biometricSummary: BiometricSummary {
@@ -147,7 +152,9 @@ struct HQView: View {
                                         Text(pr.exerciseName)
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(SSRTheme.textPrimary)
-                                        Text("\(Int(pr.bestWeightLbs)) lb × \(pr.bestReps) reps")
+                                        Text(
+                                            "\(RebirthRanks.formatWeightLabel(weightLbs: pr.bestWeightLbs, isBodyweight: pr.isBodyweight, bodyweightLbs: pr.bodyweightLbs)) × \(pr.bestReps) reps"
+                                        )
                                             .font(.system(size: 11, design: .monospaced))
                                             .foregroundStyle(SSRTheme.textMuted)
                                     }

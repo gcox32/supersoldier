@@ -6,6 +6,7 @@ import {
   DEFAULT_BIOMETRIC_TARGETS,
   DEFAULT_NUTRITION_PROFILE,
   isDateTrainingDay,
+  resolveBodyweightAtDate,
   SEED_DATASET,
   SEED_FOODS,
   SEED_MEALS,
@@ -22,6 +23,7 @@ import {
   type NutritionProfile,
   type SceneSlotKey,
   type ScheduledWorkout,
+  type TrainingBlock,
   type WorkoutSession,
   type WorkoutTemplate,
 } from '@supersoldier/shared';
@@ -54,6 +56,7 @@ interface StoreContextValue {
   upsertBiometricTargets: (targets: BiometricTargets) => Promise<void>;
   // Sessions
   addSession: (session: WorkoutSession) => Promise<void>;
+  updateSessionBodyweight: (sessionId: string, bodyweightLbs: number | null) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
   // Scheduled Workouts (Calendar)
   upsertScheduledWorkout: (item: ScheduledWorkout) => Promise<void>;
@@ -83,6 +86,10 @@ function loadLocalDataset(): AppDataset {
     const mediaMap = new Map(parsed.mediaAssets.map((m) => [m.slotKey, m]));
     return {
       ...parsed,
+      trainingBlocks:
+        parsed.trainingBlocks && parsed.trainingBlocks.length > 0
+          ? parsed.trainingBlocks
+          : SEED_DATASET.trainingBlocks ?? [],
       mediaAssets: SEED_DATASET.mediaAssets.map((slot) => mediaMap.get(slot.slotKey) ?? slot),
       scheduledWorkouts: parsed.scheduledWorkouts ?? SEED_DATASET.scheduledWorkouts,
       biometricReadings:
@@ -131,6 +138,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         exRes,
         tplRes,
         teRes,
+        tbRes,
+        tbeRes,
         sessRes,
         setRes,
         bmRes,
@@ -149,6 +158,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         supabase.from('exercises').select('*').order('name'),
         supabase.from('workout_templates').select('*').order('created_at'),
         supabase.from('template_exercises').select('*').order('order_index'),
+        supabase.from('training_blocks').select('*').order('created_at'),
+        supabase.from('training_block_exercises').select('*').order('order_index'),
         supabase.from('workout_sessions').select('*').order('started_at', { ascending: false }),
         supabase.from('workout_sets').select('*').order('set_number'),
         supabase.from('body_metrics').select('*').order('logged_at', { ascending: true }),
@@ -192,6 +203,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           targetSets: r.target_sets,
           targetReps: r.target_reps,
           restSeconds: r.rest_seconds,
+          circuitGroup: r.circuit_group ?? null,
           notes: r.notes,
         });
         templateExercisesByTpl.set(r.template_id, list);
@@ -206,6 +218,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         createdAt: r.created_at,
         exercises: templateExercisesByTpl.get(r.id) ?? [],
       }));
+
+      const blockExercisesByBlock = new Map<string, TrainingBlock['exercises']>();
+      for (const r of tbeRes.data ?? []) {
+        const list = blockExercisesByBlock.get(r.block_id) ?? [];
+        list.push({
+          id: r.id,
+          blockId: r.block_id,
+          exerciseId: r.exercise_id,
+          orderIndex: r.order_index,
+          targetSets: r.target_sets,
+          targetReps: r.target_reps,
+          restSeconds: r.rest_seconds,
+          circuitGroup: r.circuit_group ?? null,
+          notes: r.notes,
+        });
+        blockExercisesByBlock.set(r.block_id, list);
+      }
+
+      const dbTrainingBlocks: TrainingBlock[] | null = tbRes.error
+        ? null
+        : (tbRes.data ?? []).map((r) => ({
+            id: r.id,
+            name: r.name,
+            category: (r.category ?? 'emphasis') as TrainingBlock['category'],
+            focusLabel: r.focus_label ?? '',
+            targetMuscleGroups: r.target_muscle_groups ?? [],
+            description: r.description ?? '',
+            estimatedMinutes: Number(r.estimated_minutes ?? 10),
+            createdAt: r.created_at,
+            exercises: blockExercisesByBlock.get(r.id) ?? [],
+          }));
 
       const setsBySess = new Map<string, WorkoutSession['sets']>();
       for (const r of setRes.data ?? []) {
@@ -232,6 +275,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         name: r.name,
         startedAt: r.started_at,
         endedAt: r.ended_at,
+        bodyweightLbs: r.bodyweight_lbs != null ? Number(r.bodyweight_lbs) : null,
         notes: r.notes,
         sets: setsBySess.get(r.id) ?? [],
       }));
@@ -442,6 +486,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setData((prev) => ({
         exercises,
         templates,
+        trainingBlocks:
+          dbTrainingBlocks && dbTrainingBlocks.length > 0
+            ? dbTrainingBlocks
+            : prev.trainingBlocks && prev.trainingBlocks.length > 0
+              ? prev.trainingBlocks
+              : SEED_DATASET.trainingBlocks ?? [],
         sessions,
         bodyMetrics,
         biometricReadings,
@@ -511,11 +561,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             target_sets: te.targetSets,
             target_reps: te.targetReps,
             rest_seconds: te.restSeconds,
+            circuit_group: te.circuitGroup ?? null,
             notes: te.notes ?? null,
           }))
         ),
         { onConflict: 'id', ignoreDuplicates: true }
       );
+      if ((SEED_DATASET.trainingBlocks ?? []).length > 0) {
+        await supabase.from('training_blocks').upsert(
+          (SEED_DATASET.trainingBlocks ?? []).map((b) => ({
+            id: b.id,
+            name: b.name,
+            category: b.category,
+            focus_label: b.focusLabel,
+            target_muscle_groups: b.targetMuscleGroups,
+            description: b.description,
+            estimated_minutes: b.estimatedMinutes,
+            created_at: b.createdAt,
+          })),
+          { onConflict: 'id', ignoreDuplicates: true }
+        );
+        await supabase.from('training_block_exercises').upsert(
+          (SEED_DATASET.trainingBlocks ?? []).flatMap((b) =>
+            b.exercises.map((tbe) => ({
+              id: tbe.id,
+              block_id: b.id,
+              exercise_id: tbe.exerciseId,
+              order_index: tbe.orderIndex,
+              target_sets: tbe.targetSets,
+              target_reps: tbe.targetReps,
+              rest_seconds: tbe.restSeconds,
+              circuit_group: tbe.circuitGroup ?? null,
+              notes: tbe.notes ?? null,
+            }))
+          ),
+          { onConflict: 'id', ignoreDuplicates: true }
+        );
+      }
       await supabase.from('media_assets').upsert(
         SEED_DATASET.mediaAssets.map((m) => ({
           id: m.id,
@@ -568,6 +650,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ),
         { onConflict: 'id', ignoreDuplicates: true }
       );
+      if ((SEED_DATASET.trainingBlocks ?? []).length > 0) {
+        await supabase.from('training_blocks').upsert(
+          (SEED_DATASET.trainingBlocks ?? []).map((b) => ({
+            id: b.id,
+            name: b.name,
+            category: b.category,
+            focus_label: b.focusLabel,
+            target_muscle_groups: b.targetMuscleGroups,
+            description: b.description,
+            estimated_minutes: b.estimatedMinutes,
+            created_at: b.createdAt,
+          })),
+          { onConflict: 'id', ignoreDuplicates: true }
+        );
+        await supabase.from('training_block_exercises').upsert(
+          (SEED_DATASET.trainingBlocks ?? []).flatMap((b) =>
+            b.exercises.map((tbe) => ({
+              id: tbe.id,
+              block_id: b.id,
+              exercise_id: tbe.exerciseId,
+              order_index: tbe.orderIndex,
+              target_sets: tbe.targetSets,
+              target_reps: tbe.targetReps,
+              rest_seconds: tbe.restSeconds,
+              circuit_group: tbe.circuitGroup ?? null,
+              notes: tbe.notes ?? null,
+            }))
+          ),
+          { onConflict: 'id', ignoreDuplicates: true }
+        );
+      }
       await supabase.from('meals').upsert(
         SEED_MEALS.map((m) => ({
           id: m.id,
@@ -595,6 +708,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ),
         { onConflict: 'id', ignoreDuplicates: true }
       );
+      if ((SEED_DATASET.trainingBlocks ?? []).length > 0) {
+        await supabase.from('training_blocks').upsert(
+          (SEED_DATASET.trainingBlocks ?? []).map((b) => ({
+            id: b.id,
+            name: b.name,
+            category: b.category,
+            focus_label: b.focusLabel,
+            target_muscle_groups: b.targetMuscleGroups,
+            description: b.description,
+            estimated_minutes: b.estimatedMinutes,
+            created_at: b.createdAt,
+          })),
+          { onConflict: 'id', ignoreDuplicates: true }
+        );
+        await supabase.from('training_block_exercises').upsert(
+          (SEED_DATASET.trainingBlocks ?? []).flatMap((b) =>
+            b.exercises.map((tbe) => ({
+              id: tbe.id,
+              block_id: b.id,
+              exercise_id: tbe.exerciseId,
+              order_index: tbe.orderIndex,
+              target_sets: tbe.targetSets,
+              target_reps: tbe.targetReps,
+              rest_seconds: tbe.restSeconds,
+              circuit_group: tbe.circuitGroup ?? null,
+              notes: tbe.notes ?? null,
+            }))
+          ),
+          { onConflict: 'id', ignoreDuplicates: true }
+        );
+      }
       await fetchFromSupabase();
       flashStatus('Starter exercises, templates, media & food staples seeded to Supabase.');
     } finally {
@@ -711,6 +855,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               target_sets: te.targetSets,
               target_reps: te.targetReps,
               rest_seconds: te.restSeconds,
+              circuit_group: te.circuitGroup ?? null,
               notes: te.notes ?? null,
             }))
           );
@@ -953,24 +1098,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addSession = useCallback(
     async (session: WorkoutSession) => {
+      const resolvedBw =
+        session.bodyweightLbs != null && session.bodyweightLbs > 0
+          ? session.bodyweightLbs
+          : resolveBodyweightAtDate(session.startedAt, data.biometricReadings, data.bodyMetrics);
+      const sessionWithBw: WorkoutSession = {
+        ...session,
+        bodyweightLbs: resolvedBw,
+      };
       setData((prev) => ({
         ...prev,
-        sessions: [session, ...prev.sessions],
+        sessions: [sessionWithBw, ...prev.sessions],
       }));
       if (supabase) {
         await supabase.from('workout_sessions').upsert({
-          id: session.id,
-          template_id: session.templateId ?? null,
-          name: session.name,
-          started_at: session.startedAt,
-          ended_at: session.endedAt ?? null,
-          notes: session.notes ?? null,
+          id: sessionWithBw.id,
+          template_id: sessionWithBw.templateId ?? null,
+          name: sessionWithBw.name,
+          started_at: sessionWithBw.startedAt,
+          ended_at: sessionWithBw.endedAt ?? null,
+          bodyweight_lbs: sessionWithBw.bodyweightLbs ?? null,
+          notes: sessionWithBw.notes ?? null,
         });
-        if (session.sets.length > 0) {
+        if (sessionWithBw.sets.length > 0) {
           await supabase.from('workout_sets').upsert(
-            session.sets.map((s) => ({
+            sessionWithBw.sets.map((s) => ({
               id: s.id,
-              session_id: session.id,
+              session_id: sessionWithBw.id,
               exercise_id: s.exerciseId,
               set_number: s.setNumber,
               weight_lbs: s.weightLbs,
@@ -984,7 +1138,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           );
         }
       }
-      flashStatus(`Logged workout "${session.name}"`);
+      flashStatus(`Logged workout "${sessionWithBw.name}"`);
+    },
+    [data.biometricReadings, data.bodyMetrics, flashStatus]
+  );
+
+  const updateSessionBodyweight = useCallback(
+    async (sessionId: string, bodyweightLbs: number | null) => {
+      const normalized =
+        bodyweightLbs != null && Number.isFinite(bodyweightLbs) && bodyweightLbs > 0
+          ? Math.round(bodyweightLbs * 10) / 10
+          : null;
+      setData((prev) => ({
+        ...prev,
+        sessions: prev.sessions.map((s) =>
+          s.id === sessionId ? { ...s, bodyweightLbs: normalized } : s
+        ),
+      }));
+      if (supabase) {
+        await supabase
+          .from('workout_sessions')
+          .update({ bodyweight_lbs: normalized })
+          .eq('id', sessionId);
+      }
+      flashStatus(
+        normalized != null
+          ? `Session bodyweight set to ${normalized} lb`
+          : 'Cleared session bodyweight snapshot'
+      );
     },
     [flashStatus]
   );
@@ -1369,6 +1550,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         deleteBiometricReading,
         upsertBiometricTargets,
         addSession,
+        updateSessionBodyweight,
         deleteSession,
         upsertScheduledWorkout,
         deleteScheduledWorkout,

@@ -316,7 +316,17 @@ struct WorkoutCalendarView: View {
 
     private func completedSessionRow(_ session: WorkoutSession) -> some View {
         let completedSets = session.sets.filter(\.completed)
-        let volume = Int(completedSets.reduce(0.0) { $0 + $1.weightLbs * Double($1.reps) })
+        let volume = RebirthRanks.sessionVolumeLbs(
+            session,
+            exercises: store.data.exercises,
+            biometricReadings: store.data.biometricReadings,
+            bodyMetrics: store.data.bodyMetrics
+        )
+        let sessionBw = RebirthRanks.resolveSessionBodyweightLbs(
+            session,
+            biometricReadings: store.data.biometricReadings,
+            bodyMetrics: store.data.bodyMetrics
+        )
         let prCount = completedSets.filter(\.isPr).count
 
         return HStack(spacing: 10) {
@@ -328,7 +338,11 @@ struct WorkoutCalendarView: View {
                 Text(session.name)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(SSRTheme.textPrimary)
-                Text("\(completedSets.count) sets · \(volume.formatted()) lb")
+                Text(
+                    sessionBw.map {
+                        "\(completedSets.count) sets · \(volume.formatted()) lb · BW \(RebirthRanks.formatWeightNumber($0)) lb"
+                    } ?? "\(completedSets.count) sets · \(volume.formatted()) lb"
+                )
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(SSRTheme.textMuted)
             }

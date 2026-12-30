@@ -357,6 +357,9 @@ final class SSRStore: ObservableObject {
         for i in data.templates.indices {
             data.templates[i].exercises.removeAll { $0.exerciseId == id }
         }
+        for i in data.trainingBlocks.indices {
+            data.trainingBlocks[i].exercises.removeAll { $0.exerciseId == id }
+        }
         saveLocalCache()
 
         if canSync {
@@ -411,22 +414,74 @@ final class SSRStore: ObservableObject {
         }
     }
 
+    func upsertTrainingBlock(_ block: TrainingBlock) async {
+        var updated = block
+        updated.exercises = updated.exercises.enumerated().map { idx, tbe in
+            var copy = tbe
+            copy.blockId = updated.id
+            copy.orderIndex = idx
+            return copy
+        }
+        if let idx = data.trainingBlocks.firstIndex(where: { $0.id == updated.id }) {
+            data.trainingBlocks[idx] = updated
+        } else {
+            data.trainingBlocks.insert(updated, at: 0)
+        }
+        saveLocalCache()
+
+        if canSync {
+            let row = TrainingBlockRow(
+                id: updated.id,
+                name: updated.name,
+                category: updated.category.rawValue,
+                focusLabel: updated.focusLabel,
+                targetMuscleGroups: updated.targetMuscleGroups,
+                description: updated.description,
+                estimatedMinutes: updated.estimatedMinutes,
+                createdAt: updated.createdAt
+            )
+            try? await upsertRow(table: "training_blocks", body: row)
+            try? await deleteRows(table: "training_block_exercises", column: "block_id", value: updated.id)
+            if !updated.exercises.isEmpty {
+                try? await upsertRows(table: "training_block_exercises", body: updated.exercises)
+            }
+        }
+    }
+
+    func deleteTrainingBlock(id: String) async {
+        data.trainingBlocks.removeAll { $0.id == id }
+        saveLocalCache()
+
+        if canSync {
+            try? await deleteRow(table: "training_blocks", id: id)
+        }
+    }
+
     func saveSession(_ session: WorkoutSession) async {
-        data.sessions.insert(session, at: 0)
+        var sessionToSave = session
+        if sessionToSave.bodyweightLbs == nil || (sessionToSave.bodyweightLbs ?? 0) <= 0 {
+            sessionToSave.bodyweightLbs = RebirthRanks.resolveBodyweightAtDate(
+                sessionToSave.startedAt,
+                biometricReadings: data.biometricReadings,
+                bodyMetrics: data.bodyMetrics
+            )
+        }
+        data.sessions.insert(sessionToSave, at: 0)
         saveLocalCache()
 
         guard canSync else { return }
         let row = WorkoutSessionRow(
-            id: session.id,
-            templateId: session.templateId,
-            name: session.name,
-            startedAt: session.startedAt,
-            endedAt: session.endedAt,
-            notes: session.notes
+            id: sessionToSave.id,
+            templateId: sessionToSave.templateId,
+            name: sessionToSave.name,
+            startedAt: sessionToSave.startedAt,
+            endedAt: sessionToSave.endedAt,
+            bodyweightLbs: sessionToSave.bodyweightLbs,
+            notes: sessionToSave.notes
         )
         try? await upsertRow(table: "workout_sessions", body: row)
-        if !session.sets.isEmpty {
-            try? await upsertRows(table: "workout_sets", body: session.sets)
+        if !sessionToSave.sets.isEmpty {
+            try? await upsertRows(table: "workout_sets", body: sessionToSave.sets)
         }
     }
 
@@ -810,6 +865,8 @@ final class SSRStore: ObservableObject {
             async let exTask: [Exercise] = fetchTable("exercises?select=*&order=name.asc")
             async let tplTask: [WorkoutTemplateRow] = fetchTable("workout_templates?select=*&order=created_at.asc")
             async let teTask: [TemplateExercise] = fetchTable("template_exercises?select=*&order=order_index.asc")
+            async let tbTask: [TrainingBlockRow]? = try? fetchTable("training_blocks?select=*&order=created_at.asc")
+            async let tbeTask: [TrainingBlockExercise]? = try? fetchTable("training_block_exercises?select=*&order=order_index.asc")
             async let sessTask: [WorkoutSessionRow] = fetchTable("workout_sessions?select=*&order=started_at.desc")
             async let setsTask: [WorkoutSet] = fetchTable("workout_sets?select=*&order=set_number.asc")
             async let bmTask: [BodyMetricLog] = fetchTable("body_metrics?select=*&order=logged_at.asc")
@@ -828,9 +885,29 @@ final class SSRStore: ObservableObject {
             let (exercises, tplRows, teRows, sessRows, setRows, bodyMetrics, dbMedia, dbScheduled, dbReadings, dbTargets) = try await (
                 exTask, tplTask, teTask, sessTask, setsTask, bmTask, mediaTask, schedTask, brTask, btTask
             )
-            let (dbProfiles, dbFoodRows, dbServings, dbMealRows, dbMealIngs, dbFoodLog, dbDailyTargets) = await (
-                npTask, foodTask, fsTask, mealTask, miTask, logTask, dtTask
+            let (dbProfiles, dbFoodRows, dbServings, dbMealRows, dbMealIngs, dbFoodLog, dbDailyTargets, dbBlockRows, dbBlockExRows) = await (
+                npTask, foodTask, fsTask, mealTask, miTask, logTask, dtTask, tbTask, tbeTask
             )
+
+            let tbeByBlock = Dictionary(grouping: dbBlockExRows ?? [], by: { $0.blockId })
+            let resolvedTrainingBlocks: [TrainingBlock] = {
+                guard let rows = dbBlockRows, !rows.isEmpty else {
+                    return self.data.trainingBlocks.isEmpty ? SeedData.trainingBlocks : self.data.trainingBlocks
+                }
+                return rows.map { r in
+                    TrainingBlock(
+                        id: r.id,
+                        name: r.name,
+                        category: TrainingBlockCategory(rawValue: r.category) ?? .emphasis,
+                        focusLabel: r.focusLabel ?? "",
+                        targetMuscleGroups: r.targetMuscleGroups ?? [],
+                        description: r.description ?? "",
+                        estimatedMinutes: r.estimatedMinutes ?? 10,
+                        createdAt: r.createdAt,
+                        exercises: tbeByBlock[r.id] ?? []
+                    )
+                }
+            }()
 
             let teByTemplate = Dictionary(grouping: teRows, by: { $0.templateId })
             let templates = tplRows.map { r in
@@ -853,6 +930,7 @@ final class SSRStore: ObservableObject {
                     name: r.name,
                     startedAt: r.startedAt,
                     endedAt: r.endedAt,
+                    bodyweightLbs: r.bodyweightLbs,
                     notes: r.notes,
                     sets: setsBySession[r.id] ?? []
                 )
@@ -905,6 +983,7 @@ final class SSRStore: ObservableObject {
             self.data = AppDataset(
                 exercises: exercises.isEmpty ? SeedData.dataset.exercises : exercises,
                 templates: templates.isEmpty ? SeedData.dataset.templates : templates,
+                trainingBlocks: resolvedTrainingBlocks,
                 sessions: sessions,
                 bodyMetrics: bodyMetrics,
                 biometricReadings: resolvedReadings,

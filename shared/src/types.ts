@@ -5,6 +5,7 @@ export type MuscleGroup =
   | 'neck'
   | 'biceps'
   | 'triceps'
+  | 'forearms'
   | 'quads'
   | 'hamstrings'
   | 'glutes'
@@ -48,6 +49,7 @@ export interface TemplateExercise {
   targetSets: number;
   targetReps: string; // e.g. "8-10" or "5"
   restSeconds: number;
+  circuitGroup?: string | null;
   notes?: string | null;
 }
 
@@ -58,6 +60,32 @@ export interface WorkoutTemplate {
   description: string;
   focus: string;
   exercises: TemplateExercise[];
+  createdAt: string;
+}
+
+export type TrainingBlockCategory = 'conditioning' | 'core' | 'emphasis';
+
+export interface TrainingBlockExercise {
+  id: string;
+  blockId: string;
+  exerciseId: string;
+  orderIndex: number;
+  targetSets: number;
+  targetReps: string;
+  restSeconds: number;
+  circuitGroup?: string | null;
+  notes?: string | null;
+}
+
+export interface TrainingBlock {
+  id: string;
+  name: string;
+  category: TrainingBlockCategory;
+  focusLabel: string; // e.g. "Shoulders", "Forearms", "Core", "Conditioning"
+  targetMuscleGroups: MuscleGroup[];
+  description: string;
+  estimatedMinutes: number;
+  exercises: TrainingBlockExercise[];
   createdAt: string;
 }
 
@@ -81,6 +109,7 @@ export interface WorkoutSession {
   name: string;
   startedAt: string;
   endedAt?: string | null;
+  bodyweightLbs?: number | null;
   notes?: string | null;
   sets: WorkoutSet[];
 }
@@ -129,6 +158,9 @@ export interface PersonalRecord {
   bestReps: number;
   estimated1RM: number;
   achievedAt: string;
+  isBodyweight?: boolean;
+  bodyweightLbs?: number | null;
+  effectiveWeightLbs?: number;
 }
 
 export interface RankTier {
@@ -363,6 +395,7 @@ export interface BiometricDirective {
 export interface AppDataset {
   exercises: Exercise[];
   templates: WorkoutTemplate[];
+  trainingBlocks?: TrainingBlock[];
   sessions: WorkoutSession[];
   bodyMetrics: BodyMetricLog[];
   biometricReadings: BiometricReading[];

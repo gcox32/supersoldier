@@ -40,6 +40,7 @@ export const MUSCLE_GROUP_LABELS: Record<string, string> = {
   neck: 'Neck',
   biceps: 'Biceps',
   triceps: 'Triceps',
+  forearms: 'Forearms',
   quads: 'Quads',
   hamstrings: 'Hamstrings',
   glutes: 'Glutes',

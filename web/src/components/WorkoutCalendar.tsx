@@ -10,9 +10,11 @@ import {
 } from 'lucide-react';
 import {
   calculateNutritionTargets,
+  calculateSessionVolumeLbs,
   computeBiometricSummary,
   getNutritionAdherence,
   isDateTrainingDay,
+  resolveSessionBodyweightLbs,
   resolveTargetsForDate,
   sumDailyMacros,
   type ScheduledWorkout,
@@ -364,8 +366,16 @@ export function WorkoutCalendar() {
             <div className="space-y-2.5">
               {selectedSessions.map((session) => {
                 const completedSets = session.sets.filter((s) => s.completed);
-                const volume = Math.round(
-                  completedSets.reduce((sum, s) => sum + s.weightLbs * s.reps, 0)
+                const volume = calculateSessionVolumeLbs(
+                  session,
+                  data.exercises,
+                  data.biometricReadings,
+                  data.bodyMetrics
+                );
+                const sessionBw = resolveSessionBodyweightLbs(
+                  session,
+                  data.biometricReadings,
+                  data.bodyMetrics
                 );
                 const prCount = completedSets.filter((s) => s.isPr).length;
                 return (
@@ -380,6 +390,7 @@ export function WorkoutCalendar() {
                           <p className="text-sm font-semibold text-[#EDE4CE]">{session.name}</p>
                           <p className="font-mono text-[11px] text-[#7A7566]">
                             {completedSets.length} sets · {volume.toLocaleString()} lb
+                            {sessionBw != null ? ` · BW ${sessionBw} lb` : ''}
                           </p>
                         </div>
                       </div>

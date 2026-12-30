@@ -405,6 +405,7 @@ export function computeWeeklySetsByMuscle(
     neck: 0,
     biceps: 0,
     triceps: 0,
+    forearms: 0,
     quads: 0,
     hamstrings: 0,
     glutes: 0,

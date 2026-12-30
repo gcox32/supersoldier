@@ -40,6 +40,31 @@ create table if not exists public.template_exercises (
   target_sets integer not null default 3,
   target_reps text not null default '8-12',
   rest_seconds integer not null default 90,
+  circuit_group text,
+  notes text
+);
+
+-- 2b. Reusable Training Blocks (Finishers & Lagging-Part Emphasis Blocks)
+create table if not exists public.training_blocks (
+  id text primary key,
+  name text not null,
+  category text not null default 'emphasis',
+  focus_label text not null default '',
+  target_muscle_groups text[] not null default '{}',
+  description text not null default '',
+  estimated_minutes integer not null default 10,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.training_block_exercises (
+  id text primary key,
+  block_id text not null references public.training_blocks(id) on delete cascade,
+  exercise_id text not null references public.exercises(id) on delete cascade,
+  order_index integer not null default 0,
+  target_sets integer not null default 3,
+  target_reps text not null default '12-15',
+  rest_seconds integer not null default 45,
+  circuit_group text,
   notes text
 );
 
@@ -50,6 +75,7 @@ create table if not exists public.workout_sessions (
   name text not null,
   started_at timestamptz not null default now(),
   ended_at timestamptz,
+  bodyweight_lbs numeric,
   notes text
 );
 
@@ -263,6 +289,8 @@ on conflict (id) do nothing;
 alter table public.exercises enable row level security;
 alter table public.workout_templates enable row level security;
 alter table public.template_exercises enable row level security;
+alter table public.training_blocks enable row level security;
+alter table public.training_block_exercises enable row level security;
 alter table public.workout_sessions enable row level security;
 alter table public.workout_sets enable row level security;
 alter table public.body_metrics enable row level security;
@@ -281,6 +309,8 @@ alter table public.daily_nutrition_targets enable row level security;
 create policy "authenticated_all_exercises" on public.exercises for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 create policy "authenticated_all_templates" on public.workout_templates for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 create policy "authenticated_all_template_exercises" on public.template_exercises for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_training_blocks" on public.training_blocks for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "authenticated_all_training_block_exercises" on public.training_block_exercises for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 create policy "authenticated_all_sessions" on public.workout_sessions for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 create policy "authenticated_all_sets" on public.workout_sets for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
 create policy "authenticated_all_body_metrics" on public.body_metrics for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);

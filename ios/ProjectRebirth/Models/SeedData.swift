@@ -260,6 +260,34 @@ enum SeedData {
                 movieRefQuote: "Posterior neck armor and posture strength.",
                 createdAt: daysAgo(30),
                 updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-reverse-curl",
+                name: "Reverse EZ-Bar Curl",
+                muscleGroup: "forearms",
+                secondaryMuscles: ["biceps"],
+                equipment: "barbell",
+                leverageTier: "high",
+                cues: "Pronated overhand grip, pin elbows to ribs, curl smoothly keeping wrists neutral to load the brachioradialis.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Forearm thickness and grip density.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
+            ),
+            Exercise(
+                id: "ex-db-wrist-curl",
+                name: "Dumbbell Wrist Curl",
+                muscleGroup: "forearms",
+                secondaryMuscles: nil,
+                equipment: "dumbbell",
+                leverageTier: "high",
+                cues: "Rest forearms flat on bench with wrists past edge, let dumbbells roll toward fingertips, flex wrists to full peak contraction.",
+                videoUrl: nil,
+                thumbnailUrl: nil,
+                movieRefQuote: "Direct forearm flexor hypertrophy and crushing grip.",
+                createdAt: daysAgo(30),
+                updatedAt: daysAgo(30)
             )
         ],
         templates: [
@@ -325,6 +353,7 @@ enum SeedData {
                 name: "Upper Push",
                 startedAt: daysAgo(5),
                 endedAt: daysAgo(5),
+                bodyweightLbs: 164.1,
                 notes: "Strong incline press session.",
                 sets: [
                     WorkoutSet(id: "set-1", sessionId: "sess-1", exerciseId: "ex-incline-db-press", setNumber: 1, weightLbs: 65, reps: 10, rpe: 8, isWarmup: false, isPr: false, completed: true, completedAt: daysAgo(5)),
@@ -338,6 +367,7 @@ enum SeedData {
                 name: "Back & Arms",
                 startedAt: daysAgo(2),
                 endedAt: daysAgo(2),
+                bodyweightLbs: 165.8,
                 notes: "Weighted pull-ups felt light.",
                 sets: [
                     WorkoutSet(id: "set-5", sessionId: "sess-2", exerciseId: "ex-weighted-pullup", setNumber: 1, weightLbs: 25, reps: 8, rpe: 8, isWarmup: false, isPr: true, completed: true, completedAt: daysAgo(2)),
@@ -386,4 +416,103 @@ enum SeedData {
             ScheduledWorkout(id: "sched-2", scheduledDate: dayKeyOffset(3), templateId: "tpl-push", title: "Upper Push", notes: nil, createdAt: nowISO())
         ]
     )
+
+    static let trainingBlocks: [TrainingBlock] = [
+        TrainingBlock(
+            id: "blk-shoulders-emphasis",
+            name: "Shoulder Width Pump",
+            category: .emphasis,
+            focusLabel: "Shoulders",
+            targetMuscleGroups: ["shoulders"],
+            description: "Targeted lateral-delt and overhead volume to widen the V-taper silhouette.",
+            estimatedMinutes: 8,
+            createdAt: daysAgo(28),
+            exercises: [
+                TrainingBlockExercise(id: "tbe-1", blockId: "blk-shoulders-emphasis", exerciseId: "ex-lateral-raise", orderIndex: 0, targetSets: 3, targetReps: "15-20", restSeconds: 45),
+                TrainingBlockExercise(id: "tbe-2", blockId: "blk-shoulders-emphasis", exerciseId: "ex-ohp", orderIndex: 1, targetSets: 2, targetReps: "10-12", restSeconds: 60)
+            ]
+        ),
+        TrainingBlock(
+            id: "blk-forearms-emphasis",
+            name: "Forearm & Grip Finisher",
+            category: .emphasis,
+            focusLabel: "Forearms",
+            targetMuscleGroups: ["forearms"],
+            description: "Supersetting brachioradialis and wrist flexors for dense, athletic forearms.",
+            estimatedMinutes: 8,
+            createdAt: daysAgo(28),
+            exercises: [
+                TrainingBlockExercise(id: "tbe-3", blockId: "blk-forearms-emphasis", exerciseId: "ex-reverse-curl", orderIndex: 0, targetSets: 3, targetReps: "12-15", restSeconds: 0, circuitGroup: "cg-blk-forearms"),
+                TrainingBlockExercise(id: "tbe-4", blockId: "blk-forearms-emphasis", exerciseId: "ex-db-wrist-curl", orderIndex: 1, targetSets: 3, targetReps: "15-20", restSeconds: 60, circuitGroup: "cg-blk-forearms")
+            ]
+        ),
+        TrainingBlock(
+            id: "blk-core-finisher",
+            name: "Direct Core Armor",
+            category: .core,
+            focusLabel: "Core",
+            targetMuscleGroups: ["core"],
+            description: "Strict lower-ab and trunk flexion finisher to lock down midline strength.",
+            estimatedMinutes: 6,
+            createdAt: daysAgo(28),
+            exercises: [
+                TrainingBlockExercise(id: "tbe-5", blockId: "blk-core-finisher", exerciseId: "ex-hanging-leg-raise", orderIndex: 0, targetSets: 3, targetReps: "12-15", restSeconds: 45)
+            ]
+        ),
+        TrainingBlock(
+            id: "blk-kb-conditioning",
+            name: "Kettlebell Engine Finisher",
+            category: .conditioning,
+            focusLabel: "Conditioning",
+            targetMuscleGroups: ["full_body"],
+            description: "High-output posterior-chain conditioning block to spike work capacity.",
+            estimatedMinutes: 8,
+            createdAt: daysAgo(28),
+            exercises: [
+                TrainingBlockExercise(id: "tbe-6", blockId: "blk-kb-conditioning", exerciseId: "ex-kb-swing", orderIndex: 0, targetSets: 4, targetReps: "15-20", restSeconds: 45)
+            ]
+        ),
+        TrainingBlock(
+            id: "blk-neck-emphasis",
+            name: "Neck Armor Superset",
+            category: .emphasis,
+            focusLabel: "Neck",
+            targetMuscleGroups: ["neck"],
+            description: "Anterior and posterior neck thickness superset for upper-frame balance.",
+            estimatedMinutes: 6,
+            createdAt: daysAgo(28),
+            exercises: [
+                TrainingBlockExercise(id: "tbe-7", blockId: "blk-neck-emphasis", exerciseId: "ex-plate-neck-curl", orderIndex: 0, targetSets: 3, targetReps: "15-20", restSeconds: 0, circuitGroup: "cg-blk-neck"),
+                TrainingBlockExercise(id: "tbe-8", blockId: "blk-neck-emphasis", exerciseId: "ex-neck-extension", orderIndex: 1, targetSets: 3, targetReps: "15-20", restSeconds: 60, circuitGroup: "cg-blk-neck")
+            ]
+        ),
+        TrainingBlock(
+            id: "blk-calves-emphasis",
+            name: "Calf Volume Finisher",
+            category: .emphasis,
+            focusLabel: "Calves",
+            targetMuscleGroups: ["calves"],
+            description: "Straight-knee gastrocnemius plus bent-knee soleus work with full bottom pauses.",
+            estimatedMinutes: 8,
+            createdAt: daysAgo(28),
+            exercises: [
+                TrainingBlockExercise(id: "tbe-9", blockId: "blk-calves-emphasis", exerciseId: "ex-standing-calf-raise", orderIndex: 0, targetSets: 3, targetReps: "12-15", restSeconds: 45),
+                TrainingBlockExercise(id: "tbe-10", blockId: "blk-calves-emphasis", exerciseId: "ex-seated-calf-raise", orderIndex: 1, targetSets: 3, targetReps: "15-20", restSeconds: 45)
+            ]
+        ),
+        TrainingBlock(
+            id: "blk-arms-emphasis",
+            name: "Arm Pump Superset",
+            category: .emphasis,
+            focusLabel: "Arms",
+            targetMuscleGroups: ["biceps", "triceps"],
+            description: "Antagonist biceps & triceps superset for direct arm hypertrophy.",
+            estimatedMinutes: 8,
+            createdAt: daysAgo(28),
+            exercises: [
+                TrainingBlockExercise(id: "tbe-11", blockId: "blk-arms-emphasis", exerciseId: "ex-incline-curl", orderIndex: 0, targetSets: 3, targetReps: "10-12", restSeconds: 0, circuitGroup: "cg-blk-arms"),
+                TrainingBlockExercise(id: "tbe-12", blockId: "blk-arms-emphasis", exerciseId: "ex-rope-pushdown", orderIndex: 1, targetSets: 3, targetReps: "12-15", restSeconds: 60, circuitGroup: "cg-blk-arms")
+            ]
+        )
+    ]
 }

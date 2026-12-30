@@ -111,39 +111,125 @@ struct WorkoutTemplateDetailView: View {
                                 .ssrCard()
                         } else {
                             let ordered = tpl.exercises.sorted { $0.orderIndex < $1.orderIndex }
-                            VStack(spacing: 8) {
-                                ForEach(Array(ordered.enumerated()), id: \.element.id) { idx, te in
-                                    let ex = exerciseMap[te.exerciseId]
-                                    Button {
-                                        if let ex { inspectExercise = ex }
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            Text("\(idx + 1)")
-                                                .font(.system(size: 12, weight: .black, design: .monospaced))
-                                                .foregroundStyle(SSRTheme.brassBright)
-                                                .frame(width: 24, height: 24)
-                                                .background(SSRTheme.brassDim)
-                                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                            let blocks = groupTemplateExercises(ordered)
+                            VStack(spacing: 10) {
+                                ForEach(blocks) { block in
+                                    switch block {
+                                    case .single(_, let entry):
+                                        let te = entry.item
+                                        let ex = exerciseMap[te.exerciseId]
+                                        Button {
+                                            if let ex { inspectExercise = ex }
+                                        } label: {
+                                            HStack(spacing: 12) {
+                                                Text(entry.slotLabel)
+                                                    .font(.system(size: 12, weight: .black, design: .monospaced))
+                                                    .foregroundStyle(SSRTheme.brassBright)
+                                                    .frame(width: 26, height: 24)
+                                                    .background(SSRTheme.brassDim)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 6))
 
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(ex?.name ?? te.exerciseId)
-                                                    .font(.subheadline.weight(.semibold))
-                                                    .foregroundStyle(SSRTheme.textPrimary)
-                                                    .multilineTextAlignment(.leading)
-                                                Text("\(te.targetSets) sets × \(te.targetReps) reps · Rest \(te.restSeconds)s")
-                                                    .font(.system(size: 10, design: .monospaced))
-                                                    .foregroundStyle(SSRTheme.textSecondary)
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    Text(ex?.name ?? te.exerciseId)
+                                                        .font(.subheadline.weight(.semibold))
+                                                        .foregroundStyle(SSRTheme.textPrimary)
+                                                        .multilineTextAlignment(.leading)
+                                                    Text("\(te.targetSets) sets × \(te.targetReps) reps · Rest \(te.restSeconds)s")
+                                                        .font(.system(size: 10, design: .monospaced))
+                                                        .foregroundStyle(SSRTheme.textSecondary)
+                                                }
+                                                Spacer()
+                                                if ex != nil {
+                                                    Image(systemName: "chevron.right")
+                                                        .font(.caption)
+                                                        .foregroundStyle(SSRTheme.textMuted)
+                                                }
                                             }
-                                            Spacer()
-                                            if ex != nil {
-                                                Image(systemName: "chevron.right")
-                                                    .font(.caption)
-                                                    .foregroundStyle(SSRTheme.textMuted)
+                                            .ssrCard()
+                                        }
+                                        .buttonStyle(.plain)
+
+                                    case .circuit(_, _, let kindLabel, let entries):
+                                        let isSuperset = kindLabel == "SUPERSET"
+                                        let accent = isSuperset ? SSRTheme.vitaRayBright : SSRTheme.brassBright
+                                        let accentDim = isSuperset ? SSRTheme.vitaRayDim : SSRTheme.brassDim
+                                        let rounds = entries.first?.item.targetSets ?? 3
+
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            HStack(spacing: 6) {
+                                                Label(kindLabel, systemImage: "repeat")
+                                                    .font(.system(size: 10, weight: .black, design: .monospaced))
+                                                    .tracking(1.0)
+                                                    .foregroundStyle(accent)
+                                                    .padding(.horizontal, 7)
+                                                    .padding(.vertical, 3)
+                                                    .background(accentDim)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 5))
+
+                                                Text("\(entries.count) EXERCISES · \(rounds) ROUNDS")
+                                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                                    .foregroundStyle(SSRTheme.textSecondary)
+                                                Spacer()
+                                            }
+
+                                            VStack(spacing: 6) {
+                                                ForEach(Array(entries.enumerated()), id: \.element.id) { pos, entry in
+                                                    let te = entry.item
+                                                    let ex = exerciseMap[te.exerciseId]
+                                                    let isLast = pos == entries.count - 1
+                                                    let restLabel = isLast
+                                                        ? "Round Rest \(te.restSeconds)s"
+                                                        : (te.restSeconds == 0 ? "No rest" : "Transition \(te.restSeconds)s")
+
+                                                    Button {
+                                                        if let ex { inspectExercise = ex }
+                                                    } label: {
+                                                        HStack(spacing: 10) {
+                                                            Text(entry.slotLabel)
+                                                                .font(.system(size: 11, weight: .black, design: .monospaced))
+                                                                .foregroundStyle(accent)
+                                                                .frame(minWidth: 28, minHeight: 24)
+                                                                .padding(.horizontal, 4)
+                                                                .background(accentDim)
+                                                                .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                                                            VStack(alignment: .leading, spacing: 2) {
+                                                                Text(ex?.name ?? te.exerciseId)
+                                                                    .font(.subheadline.weight(.semibold))
+                                                                    .foregroundStyle(SSRTheme.textPrimary)
+                                                                    .multilineTextAlignment(.leading)
+                                                                Text("\(te.targetSets) × \(te.targetReps) · \(restLabel)")
+                                                                    .font(.system(size: 10, design: .monospaced))
+                                                                    .foregroundStyle(SSRTheme.textSecondary)
+                                                            }
+                                                            Spacer()
+                                                            if ex != nil {
+                                                                Image(systemName: "chevron.right")
+                                                                    .font(.caption)
+                                                                    .foregroundStyle(SSRTheme.textMuted)
+                                                            }
+                                                        }
+                                                        .padding(10)
+                                                        .background(SSRTheme.bgPrimary.opacity(0.65))
+                                                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                                                        .overlay(
+                                                            RoundedRectangle(cornerRadius: 9)
+                                                                .stroke(SSRTheme.border, lineWidth: 1)
+                                                        )
+                                                    }
+                                                    .buttonStyle(.plain)
+                                                }
+                                            }
+                                            .padding(.leading, 8)
+                                            .overlay(alignment: .leading) {
+                                                Rectangle()
+                                                    .fill(accent.opacity(0.6))
+                                                    .frame(width: 2)
+                                                    .clipShape(Capsule())
                                             }
                                         }
-                                        .ssrCard()
+                                        .ssrCard(highlight: accent.opacity(0.45))
                                     }
-                                    .buttonStyle(.plain)
                                 }
                             }
                         }
@@ -231,6 +317,7 @@ struct WorkoutTemplateEditorSheet: View {
         var targetSets: Int
         var targetReps: String
         var restSeconds: Int
+        var circuitGroup: String?
         var notes: String?
     }
 
@@ -267,14 +354,57 @@ struct WorkoutTemplateEditorSheet: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach($exercises) { $item in
+                        ForEach(Array(exercises.indices), id: \.self) { idx in
+                            let item = exercises[idx]
                             let ex = exerciseMap[item.exerciseId]
+                            let groupSize = item.circuitGroup.map { gid in
+                                exercises.filter { $0.circuitGroup == gid }.count
+                            } ?? 0
+                            let inCircuit = groupSize >= 2
+                            let sameAsAbove = idx > 0
+                                && item.circuitGroup != nil
+                                && exercises[idx - 1].circuitGroup == item.circuitGroup
+
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(ex?.name ?? item.exerciseId)
-                                    .font(.subheadline.weight(.semibold))
+                                HStack(spacing: 6) {
+                                    if inCircuit {
+                                        Text(groupSize == 2 ? "SUPERSET" : "CIRCUIT")
+                                            .font(.system(size: 9, weight: .black, design: .monospaced))
+                                            .foregroundStyle(groupSize == 2 ? SSRTheme.vitaRayBright : SSRTheme.brassBright)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(groupSize == 2 ? SSRTheme.vitaRayDim : SSRTheme.brassDim)
+                                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                                    }
+                                    Text(ex?.name ?? item.exerciseId)
+                                        .font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    if inCircuit {
+                                        Button {
+                                            unlinkDraft(at: idx)
+                                        } label: {
+                                            Label("Unlink", systemImage: "link.badge.minus")
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .foregroundStyle(SSRTheme.brassBright)
+                                        }
+                                        .buttonStyle(.borderless)
+                                    } else if idx > 0 && !sameAsAbove {
+                                        Button {
+                                            linkDraftWithPrevious(at: idx)
+                                        } label: {
+                                            Label(
+                                                exercises[idx - 1].circuitGroup != nil ? "Join Above" : "Superset",
+                                                systemImage: "link"
+                                            )
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(SSRTheme.vitaRayBright)
+                                        }
+                                        .buttonStyle(.borderless)
+                                    }
+                                }
 
                                 HStack(spacing: 10) {
-                                    Stepper("Sets: \(item.targetSets)", value: $item.targetSets, in: 1...12)
+                                    Stepper("Sets: \(exercises[idx].targetSets)", value: $exercises[idx].targetSets, in: 1...20)
                                         .font(.caption)
                                 }
 
@@ -283,7 +413,7 @@ struct WorkoutTemplateEditorSheet: View {
                                         Text("Reps")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
-                                        TextField("8-12", text: $item.targetReps)
+                                        TextField("8-12", text: $exercises[idx].targetReps)
                                             .textFieldStyle(.roundedBorder)
                                             .font(.caption.monospaced())
                                             .frame(width: 72)
@@ -293,7 +423,7 @@ struct WorkoutTemplateEditorSheet: View {
                                         Text("Rest (s)")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
-                                        TextField("90", value: $item.restSeconds, format: .number)
+                                        TextField("90", value: $exercises[idx].restSeconds, format: .number)
                                             .keyboardType(.numberPad)
                                             .textFieldStyle(.roundedBorder)
                                             .font(.caption.monospaced())
@@ -305,9 +435,11 @@ struct WorkoutTemplateEditorSheet: View {
                         }
                         .onDelete { offsets in
                             exercises.remove(atOffsets: offsets)
+                            cleanOrphanDraftCircuits()
                         }
                         .onMove { from, to in
                             exercises.move(fromOffsets: from, toOffset: to)
+                            cleanOrphanDraftCircuits()
                         }
                     }
 
@@ -362,6 +494,7 @@ struct WorkoutTemplateEditorSheet: View {
                                 targetSets: $0.targetSets,
                                 targetReps: $0.targetReps,
                                 restSeconds: $0.restSeconds,
+                                circuitGroup: $0.circuitGroup,
                                 notes: $0.notes
                             )
                         }
@@ -390,6 +523,7 @@ struct WorkoutTemplateEditorSheet: View {
                             targetSets: 3,
                             targetReps: "8-12",
                             restSeconds: 90,
+                            circuitGroup: nil,
                             notes: nil
                         )
                     )
@@ -416,11 +550,45 @@ struct WorkoutTemplateEditorSheet: View {
         }
     }
 
+    private func linkDraftWithPrevious(at idx: Int) {
+        guard idx > 0, idx < exercises.count else { return }
+        let gid = exercises[idx - 1].circuitGroup ?? "cg-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(4))"
+        exercises[idx - 1].circuitGroup = gid
+        if exercises[idx - 1].restSeconds == 90 {
+            exercises[idx - 1].restSeconds = 0
+        }
+        exercises[idx].circuitGroup = gid
+    }
+
+    private func unlinkDraft(at idx: Int) {
+        guard idx >= 0, idx < exercises.count else { return }
+        exercises[idx].circuitGroup = nil
+        cleanOrphanDraftCircuits()
+    }
+
+    private func cleanOrphanDraftCircuits() {
+        var i = 0
+        while i < exercises.count {
+            guard let gid = exercises[i].circuitGroup else {
+                i += 1
+                continue
+            }
+            var j = i + 1
+            while j < exercises.count && exercises[j].circuitGroup == gid {
+                j += 1
+            }
+            if j - i < 2 {
+                exercises[i].circuitGroup = nil
+            }
+            i = j
+        }
+    }
+
     private func save() async {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return }
         let tplId = existing?.id ?? "tpl-user-\(Int(Date().timeIntervalSince1970))"
-        let templateExercises = exercises.enumerated().map { idx, item in
+        let rawExercises = exercises.enumerated().map { idx, item in
             TemplateExercise(
                 id: item.id,
                 templateId: tplId,
@@ -428,10 +596,12 @@ struct WorkoutTemplateEditorSheet: View {
                 orderIndex: idx,
                 targetSets: max(1, item.targetSets),
                 targetReps: item.targetReps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "8-12" : item.targetReps.trimmingCharacters(in: .whitespacesAndNewlines),
-                restSeconds: max(15, item.restSeconds),
+                restSeconds: max(0, item.restSeconds),
+                circuitGroup: item.circuitGroup,
                 notes: item.notes
             )
         }
+        let templateExercises = normalizeTemplateExercises(rawExercises)
         let template = WorkoutTemplate(
             id: tplId,
             name: trimmedName,

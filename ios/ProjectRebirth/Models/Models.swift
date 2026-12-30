@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Enums
 
 enum MuscleGroup: String, Codable, CaseIterable, Identifiable {
-    case chest, back, shoulders, neck, biceps, triceps, quads, hamstrings, glutes, calves, core, full_body
+    case chest, back, shoulders, neck, biceps, triceps, forearms, quads, hamstrings, glutes, calves, core, full_body
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable {
         case .neck: return "Neck"
         case .biceps: return "Biceps"
         case .triceps: return "Triceps"
+        case .forearms: return "Forearms"
         case .quads: return "Quads"
         case .hamstrings: return "Hamstrings"
         case .glutes: return "Glutes"
@@ -126,7 +127,8 @@ struct TemplateExercise: Identifiable, Codable, Hashable {
     var targetSets: Int
     var targetReps: String
     var restSeconds: Int
-    var notes: String?
+    var circuitGroup: String? = nil
+    var notes: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, notes
@@ -136,7 +138,115 @@ struct TemplateExercise: Identifiable, Codable, Hashable {
         case targetSets = "target_sets"
         case targetReps = "target_reps"
         case restSeconds = "rest_seconds"
+        case circuitGroup = "circuit_group"
     }
+}
+
+struct IndexedTemplateExercise: Identifiable {
+    let item: TemplateExercise
+    let index: Int
+    let slotLabel: String
+    var id: String { item.id }
+}
+
+enum TemplateExerciseBlock: Identifiable {
+    case single(blockNumber: Int, entry: IndexedTemplateExercise)
+    case circuit(blockNumber: Int, groupId: String, kindLabel: String, entries: [IndexedTemplateExercise])
+
+    var id: String {
+        switch self {
+        case .single(_, let entry): return "single-\(entry.id)"
+        case .circuit(let num, let gid, _, _): return "circuit-\(num)-\(gid)"
+        }
+    }
+}
+
+private func circuitLetterSuffix(_ pos: Int) -> String {
+    var n = pos
+    var result = ""
+    repeat {
+        let scalar = UnicodeScalar(65 + (n % 26))!
+        result = String(Character(scalar)) + result
+        n = (n / 26) - 1
+    } while n >= 0
+    return result
+}
+
+func groupTemplateExercises(_ exercises: [TemplateExercise]) -> [TemplateExerciseBlock] {
+    var blocks: [TemplateExerciseBlock] = []
+    var blockNumber = 0
+    var i = 0
+
+    while i < exercises.count {
+        let current = exercises[i]
+        let gid = current.circuitGroup?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let gid, !gid.isEmpty {
+            var j = i + 1
+            while j < exercises.count,
+                  exercises[j].circuitGroup?.trimmingCharacters(in: .whitespacesAndNewlines) == gid {
+                j += 1
+            }
+            let runLength = j - i
+            if runLength >= 2 {
+                blockNumber += 1
+                let entries = (i..<j).map { k in
+                    IndexedTemplateExercise(
+                        item: exercises[k],
+                        index: k,
+                        slotLabel: "\(blockNumber)\(circuitLetterSuffix(k - i))"
+                    )
+                }
+                blocks.append(
+                    .circuit(
+                        blockNumber: blockNumber,
+                        groupId: gid,
+                        kindLabel: runLength == 2 ? "SUPERSET" : "CIRCUIT",
+                        entries: entries
+                    )
+                )
+                i = j
+                continue
+            }
+        }
+
+        blockNumber += 1
+        blocks.append(
+            .single(
+                blockNumber: blockNumber,
+                entry: IndexedTemplateExercise(item: current, index: i, slotLabel: "\(blockNumber)")
+            )
+        )
+        i += 1
+    }
+
+    return blocks
+}
+
+func normalizeTemplateExercises(_ exercises: [TemplateExercise]) -> [TemplateExercise] {
+    var result = exercises.enumerated().map { idx, te -> TemplateExercise in
+        var copy = te
+        copy.orderIndex = idx
+        let trimmed = te.circuitGroup?.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.circuitGroup = (trimmed?.isEmpty == false) ? trimmed : nil
+        return copy
+    }
+
+    var i = 0
+    while i < result.count {
+        guard let gid = result[i].circuitGroup else {
+            i += 1
+            continue
+        }
+        var j = i + 1
+        while j < result.count && result[j].circuitGroup == gid {
+            j += 1
+        }
+        if j - i < 2 {
+            result[i].circuitGroup = nil
+        }
+        i = j
+    }
+    return result
 }
 
 struct WorkoutTemplate: Identifiable, Codable, Hashable {
@@ -164,6 +274,114 @@ struct WorkoutTemplateRow: Codable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, codename, description, focus
+        case createdAt = "created_at"
+    }
+}
+
+enum TrainingBlockCategory: String, Codable, CaseIterable, Identifiable {
+    case emphasis
+    case core
+    case conditioning
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .conditioning: return "Conditioning"
+        case .core: return "Core"
+        case .emphasis: return "Emphasis"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .conditioning: return "flame.fill"
+        case .core: return "shield.lefthalf.filled"
+        case .emphasis: return "scope"
+        }
+    }
+
+    func bannerLabel(focusLabel: String) -> String {
+        let trimmed = focusLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch self {
+        case .conditioning:
+            return trimmed.isEmpty || trimmed.caseInsensitiveCompare("Conditioning") == .orderedSame
+                ? "FINISHER // CONDITIONING"
+                : "FINISHER // \(trimmed.uppercased())"
+        case .core:
+            return trimmed.isEmpty || trimmed.caseInsensitiveCompare("Core") == .orderedSame
+                ? "FINISHER // CORE"
+                : "FINISHER // \(trimmed.uppercased())"
+        case .emphasis:
+            return trimmed.isEmpty
+                ? "EMPHASIS // SUPPLEMENTAL"
+                : "EMPHASIS // \(trimmed.uppercased())"
+        }
+    }
+}
+
+struct TrainingBlockExercise: Identifiable, Codable, Hashable {
+    var id: String
+    var blockId: String
+    var exerciseId: String
+    var orderIndex: Int
+    var targetSets: Int
+    var targetReps: String
+    var restSeconds: Int
+    var circuitGroup: String? = nil
+    var notes: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, notes
+        case blockId = "block_id"
+        case exerciseId = "exercise_id"
+        case orderIndex = "order_index"
+        case targetSets = "target_sets"
+        case targetReps = "target_reps"
+        case restSeconds = "rest_seconds"
+        case circuitGroup = "circuit_group"
+    }
+}
+
+struct TrainingBlock: Identifiable, Codable, Hashable {
+    var id: String
+    var name: String
+    var category: TrainingBlockCategory
+    var focusLabel: String
+    var targetMuscleGroups: [String]
+    var description: String
+    var estimatedMinutes: Int
+    var createdAt: String
+    var exercises: [TrainingBlockExercise] = []
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, category, description, exercises
+        case focusLabel = "focus_label"
+        case targetMuscleGroups = "target_muscle_groups"
+        case estimatedMinutes = "estimated_minutes"
+        case createdAt = "created_at"
+    }
+
+    var bannerTag: String {
+        category.bannerLabel(focusLabel: focusLabel)
+    }
+}
+
+struct TrainingBlockRow: Codable {
+    var id: String
+    var name: String
+    var category: String
+    var focusLabel: String?
+    var targetMuscleGroups: [String]?
+    var description: String?
+    var estimatedMinutes: Int?
+    var createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, category, description
+        case focusLabel = "focus_label"
+        case targetMuscleGroups = "target_muscle_groups"
+        case estimatedMinutes = "estimated_minutes"
         case createdAt = "created_at"
     }
 }
@@ -199,6 +417,7 @@ struct WorkoutSession: Identifiable, Codable, Hashable {
     var name: String
     var startedAt: String
     var endedAt: String?
+    var bodyweightLbs: Double? = nil
     var notes: String?
     var sets: [WorkoutSet] = []
 
@@ -207,6 +426,7 @@ struct WorkoutSession: Identifiable, Codable, Hashable {
         case templateId = "template_id"
         case startedAt = "started_at"
         case endedAt = "ended_at"
+        case bodyweightLbs = "bodyweight_lbs"
     }
 
     var parsedStartDate: Date {
@@ -222,6 +442,7 @@ struct WorkoutSessionRow: Codable {
     var name: String
     var startedAt: String
     var endedAt: String?
+    var bodyweightLbs: Double? = nil
     var notes: String?
 
     enum CodingKeys: String, CodingKey {
@@ -229,6 +450,7 @@ struct WorkoutSessionRow: Codable {
         case templateId = "template_id"
         case startedAt = "started_at"
         case endedAt = "ended_at"
+        case bodyweightLbs = "bodyweight_lbs"
     }
 }
 
@@ -297,6 +519,9 @@ struct PersonalRecord: Identifiable {
     let bestReps: Int
     let estimated1RM: Int
     let achievedAt: String
+    var isBodyweight: Bool = false
+    var bodyweightLbs: Double? = nil
+    var effectiveWeightLbs: Double? = nil
 }
 
 struct RankTier: Identifiable {
@@ -493,6 +718,7 @@ struct BiometricTargets: Identifiable, Codable, Hashable {
 struct AppDataset: Codable {
     var exercises: [Exercise]
     var templates: [WorkoutTemplate]
+    var trainingBlocks: [TrainingBlock] = SeedData.trainingBlocks
     var sessions: [WorkoutSession]
     var bodyMetrics: [BodyMetricLog]
     var biometricReadings: [BiometricReading] = []
@@ -506,12 +732,13 @@ struct AppDataset: Codable {
     var scheduledWorkouts: [ScheduledWorkout] = []
 
     enum CodingKeys: String, CodingKey {
-        case exercises, templates, sessions, bodyMetrics, biometricReadings, biometricTargets, nutritionProfile, foods, meals, foodLog, dailyNutritionTargets, mediaAssets, scheduledWorkouts
+        case exercises, templates, trainingBlocks, sessions, bodyMetrics, biometricReadings, biometricTargets, nutritionProfile, foods, meals, foodLog, dailyNutritionTargets, mediaAssets, scheduledWorkouts
     }
 
     init(
         exercises: [Exercise],
         templates: [WorkoutTemplate],
+        trainingBlocks: [TrainingBlock] = SeedData.trainingBlocks,
         sessions: [WorkoutSession],
         bodyMetrics: [BodyMetricLog],
         biometricReadings: [BiometricReading]? = nil,
@@ -526,6 +753,7 @@ struct AppDataset: Codable {
     ) {
         self.exercises = exercises
         self.templates = templates
+        self.trainingBlocks = trainingBlocks
         self.sessions = sessions
         self.bodyMetrics = bodyMetrics
         self.biometricReadings = biometricReadings ?? BiometricsEngine.backfillReadings(from: bodyMetrics)
@@ -543,6 +771,11 @@ struct AppDataset: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         exercises = try c.decode([Exercise].self, forKey: .exercises)
         templates = try c.decode([WorkoutTemplate].self, forKey: .templates)
+        if let decodedBlocks = try? c.decode([TrainingBlock].self, forKey: .trainingBlocks), !decodedBlocks.isEmpty {
+            trainingBlocks = decodedBlocks
+        } else {
+            trainingBlocks = SeedData.trainingBlocks
+        }
         sessions = try c.decode([WorkoutSession].self, forKey: .sessions)
         bodyMetrics = try c.decode([BodyMetricLog].self, forKey: .bodyMetrics)
         mediaAssets = try c.decode([MediaAsset].self, forKey: .mediaAssets)
