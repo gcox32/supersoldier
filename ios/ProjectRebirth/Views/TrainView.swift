@@ -202,13 +202,18 @@ struct TrainView: View {
                     templateId: tpl.id,
                     isPriority: priorityTemplateIds.contains(tpl.id),
                     onStart: { liveTpl in
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            selectedTemplate = nil
+                        }
                         startFromTemplate(liveTpl, deferCutPresentation: true)
                     }
                 )
             }
-            .fullScreenCover(item: $activeCut) { cut in
-                fullscreenCutView(for: cut)
-            }
+        }
+        .fullScreenCover(item: $activeCut) { cut in
+            fullscreenCutView(for: cut)
         }
     }
 

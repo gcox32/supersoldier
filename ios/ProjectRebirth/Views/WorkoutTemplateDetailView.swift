@@ -70,7 +70,6 @@ struct WorkoutTemplateDetailView: View {
                         Button {
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             onStart(tpl)
-                            dismiss()
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: "play.fill")

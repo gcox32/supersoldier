@@ -270,63 +270,75 @@ private struct FullscreenAVPlayerView: UIViewControllerRepresentable {
         let controller = AVPlayerViewController()
         controller.showsPlaybackControls = false
         controller.videoGravity = .resizeAspectFill
+        controller.updatesNowPlayingInfoCenter = false
         controller.view.backgroundColor = .black
 
         let item = AVPlayerItem(url: url)
-        let queuePlayer = AVQueuePlayer(playerItem: item)
-        queuePlayer.isMuted = muted
-        queuePlayer.actionAtItemEnd = loop ? .none : .pause
-
+        let player: AVPlayer
         let coordinator = context.coordinator
-        coordinator.player = queuePlayer
         coordinator.onReady = onReady
         coordinator.onProgress = onProgress
         coordinator.onFinished = onFinished
         coordinator.onFailed = onFailed
 
         if loop {
+            let queuePlayer = AVQueuePlayer(playerItem: item)
+            queuePlayer.actionAtItemEnd = .none
             coordinator.looper = AVPlayerLooper(player: queuePlayer, templateItem: item)
+            player = queuePlayer
         } else {
+            let singlePlayer = AVPlayer(playerItem: item)
+            singlePlayer.actionAtItemEnd = .pause
             coordinator.endObserver = NotificationCenter.default.addObserver(
                 forName: .AVPlayerItemDidPlayToEndTime,
                 object: item,
                 queue: .main
-            ) { _ in
-                coordinator.onProgress?(1.0)
-                coordinator.onFinished?()
+            ) { [weak coordinator] _ in
+                coordinator?.onProgress?(1.0)
+                coordinator?.onFinished?()
             }
+            player = singlePlayer
         }
 
-        coordinator.statusObservation = item.observe(\.status, options: [.new]) { observedItem, _ in
+        player.isMuted = muted
+        coordinator.player = player
+
+        coordinator.statusObservation = item.observe(\.status, options: [.new]) { [weak coordinator] observedItem, _ in
             DispatchQueue.main.async {
                 switch observedItem.status {
                 case .readyToPlay:
-                    coordinator.onReady?()
+                    coordinator?.onReady?()
                 case .failed:
-                    coordinator.onFailed?()
+                    coordinator?.onFailed?()
                 default:
                     break
                 }
             }
         }
 
-        coordinator.timeObserver = queuePlayer.addPeriodicTimeObserver(
+        coordinator.timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.1, preferredTimescale: 600),
             queue: .main
-        ) { time in
-            guard let duration = queuePlayer.currentItem?.duration,
+        ) { [weak coordinator, weak player] time in
+            guard let duration = player?.currentItem?.duration,
                   duration.isNumeric,
                   duration.seconds > 0 else { return }
             let frac = max(0, min(1, time.seconds / duration.seconds))
-            coordinator.onProgress?(frac)
+            coordinator?.onProgress?(frac)
         }
 
-        controller.player = queuePlayer
-        queuePlayer.play()
+        controller.player = player
+        player.play()
         return controller
     }
 
     func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.onReady = onReady
+        coordinator.onProgress = onProgress
+        coordinator.onFinished = onFinished
+        coordinator.onFailed = onFailed
+
         if uiViewController.player?.isMuted != muted {
             uiViewController.player?.isMuted = muted
             configureAudioSession(muted: muted)
@@ -351,7 +363,7 @@ private struct FullscreenAVPlayerView: UIViewControllerRepresentable {
     }
 
     final class Coordinator {
-        var player: AVQueuePlayer?
+        var player: AVPlayer?
         var looper: AVPlayerLooper?
         var endObserver: NSObjectProtocol?
         var statusObservation: NSKeyValueObservation?
