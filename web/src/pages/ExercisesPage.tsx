@@ -266,8 +266,8 @@ export function ExercisesPage() {
         <Suspense
           fallback={
             <div className="space-y-4">
-              <div className="ssr-card h-[62px] rounded-xl" />
-              <div className="ssr-card flex h-[584px] items-center justify-center rounded-xl">
+              <div className="ssr-card h-15.5 rounded-xl" />
+              <div className="ssr-card flex h-146 items-center justify-center rounded-xl">
                 <p className="font-mono text-xs uppercase tracking-widest text-[#67E8F9] animate-pulse">
                   {viewMode === 'compound3d'
                     ? 'Initializing 3D Biomechanical Lattice...'

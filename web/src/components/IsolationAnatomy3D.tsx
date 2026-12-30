@@ -24,11 +24,11 @@ const VIEW_PRESETS: Record<
   AnatomyViewPreset,
   { label: string; pos: [number, number, number]; target: [number, number, number] }
 > = {
-  hero: { label: '3/4 Hero', pos: [2.2, 0.55, 4.3], target: [0, 0.1, 0] },
-  front: { label: 'Front', pos: [0, 0.25, 4.9], target: [0, 0.1, 0] },
-  back: { label: 'Back', pos: [0, 0.25, -4.9], target: [0, 0.1, 0] },
-  upper: { label: 'Upper', pos: [1.2, 1.2, 2.7], target: [0, 0.95, 0] },
-  lower: { label: 'Lower', pos: [1.3, -0.85, 3.0], target: [0, -1.0, 0] },
+  hero: { label: '3/4 Hero', pos: [2.7, 0.45, 7.1], target: [0, 0.08, 0] },
+  front: { label: 'Front', pos: [0, 0.2, 7.6], target: [0, 0.08, 0] },
+  back: { label: 'Back', pos: [0, 0.2, -7.6], target: [0, 0.08, 0] },
+  upper: { label: 'Upper', pos: [1.15, 1.15, 4.15], target: [0, 1.02, 0] },
+  lower: { label: 'Lower', pos: [1.3, -0.85, 4.2], target: [0, -1.0, 0] },
 };
 
 const VIEW_PRESET_OPTIONS: SegmentedOption<AnatomyViewPreset>[] = (
@@ -43,17 +43,25 @@ const FOCUS_TO_CAMERA: Record<
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
   hero: VIEW_PRESETS.hero,
-  front_upper: { pos: [0.85, 1.15, 2.85], target: [0, 0.95, 0] },
-  back_upper: { pos: [-0.85, 1.15, -2.85], target: [0, 0.95, 0] },
-  front_lower: { pos: [0.85, -0.85, 3.0], target: [0, -1.0, 0] },
-  back_lower: { pos: [-0.85, -0.85, -3.0], target: [0, -1.0, 0] },
+  front_upper: { pos: [0.95, 1.15, 4.1], target: [0, 1.02, 0] },
+  back_upper: { pos: [-0.95, 1.15, -4.1], target: [0, 1.02, 0] },
+  front_lower: { pos: [0.95, -0.85, 4.1], target: [0, -1.0, 0] },
+  back_lower: { pos: [-0.95, -0.85, -4.1], target: [0, -1.0, 0] },
 };
+
+/**
+ * Three.js GLTFLoader sanitizes node names (replacing spaces with '_' and stripping '.').
+ * Normalize back to lowercase space-separated text for reliable anatomical matching.
+ */
+function normalizeMeshName(rawName: string): string {
+  return rawName.replace(/_/g, ' ').toLowerCase();
+}
 
 /**
  * Maps Z-Anatomy / BodyParts3D mesh names to our 21 isolation anatomical regions.
  */
 function classifyZAnatomyMeshName(rawName: string): AnatomicalRegionId | null {
-  const n = rawName.toLowerCase();
+  const n = normalizeMeshName(rawName);
 
   // Exclude non-muscle connective overlays (bursae, fascia, sheaths)
   if (n.includes('bursa') || n.includes('fascia') || n.includes('sheath') || n.includes('retinaculum')) {
@@ -141,20 +149,324 @@ function classifyZAnatomyMeshName(rawName: string): AnatomicalRegionId | null {
 }
 
 function shouldHideOverlayMesh(rawName: string): boolean {
-  const n = rawName.toLowerCase();
+  const n = normalizeMeshName(rawName);
+  // Hide Z-Anatomy floating 3D title/label graphics (e.g. "Muscular system.g.001" -> "Muscular_systemg001")
+  if (n.includes('muscular system') || /\.g\.\d+$/i.test(rawName) || /g001$/i.test(rawName)) {
+    return true;
+  }
+  // Hide outer connective tissue overlays & septa
   return (
     n.includes('fascia') ||
     n.includes('bursa') ||
     n.includes('sheath') ||
     n.includes('aponeurosis') ||
-    n.includes('retinaculum')
+    n.includes('retinaculum') ||
+    n.includes('septum') ||
+    n.includes('platysma')
   );
+}
+
+const HEAD_FACE_HIDE_KEYWORDS = [
+  'orbicularis',
+  'frontalis',
+  'occipitalis',
+  'temporoparietalis',
+  'temporalis',
+  'procerus',
+  'corrugator',
+  'nasalis',
+  'zygomaticus',
+  'risorius',
+  'bucinator',
+  'buccinator',
+  'mentalis',
+  'masseter',
+  'pterygoid',
+  'levator palpebrae',
+  'levator labii',
+  'levator anguli',
+  'levator nasolabialis',
+  'depressor anguli',
+  'depressor labii',
+  'depressor septi',
+  'tarsus',
+  'trochlea',
+  'tendinous ring',
+  'superior rectus',
+  'inferior rectus',
+  'medial rectus',
+  'lateral rectus',
+  'superior oblique',
+  'inferior oblique',
+  'glossus',
+  'pharyn',
+  'arytenoid',
+  'crico',
+  'thyro',
+  'hyoid',
+  'digastric',
+  'auricular',
+  'epicran',
+  'palat',
+  'uvul',
+  'stapedius',
+  'salpingo',
+  'vocalis',
+  'tensor veli',
+  'levator veli',
+];
+
+function isSpookyHeadOrFaceMesh(rawName: string, regionId: AnatomicalRegionId | null): boolean {
+  if (regionId !== null) return false;
+  const n = normalizeMeshName(rawName);
+  if (HEAD_FACE_HIDE_KEYWORDS.some((kw) => n.includes(kw))) {
+    return true;
+  }
+  // Hide deep suboccipital/cranial muscles (e.g. rectus/obliquus capitis) while keeping selectable splenius/semispinalis
+  if (n.includes('capitis') && !n.includes('splenius') && !n.includes('semispinalis')) {
+    return true;
+  }
+  return false;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function gaussian(x: number, center: number, width: number): number {
+  const d = (x - center) / width;
+  return Math.exp(-d * d);
+}
+
+/**
+ * Continuous C1 anatomical physique-sculpting field in Z-Anatomy meter space
+ * (X=0 centerline, Y=0 feet..1.70 head, Z+ anterior).
+ * Enhances heroic V-taper, chest/back depth, shoulder breadth, and athletic leg sweep
+ * while keeping adjacent muscle origins and insertions smoothly connected.
+ */
+function sculptHeroicPoint(p: THREE.Vector3): THREE.Vector3 {
+  const x = p.x;
+  const y = p.y;
+  const z = p.z;
+  const absX = Math.abs(x);
+  const signX = x < 0 ? -1 : x > 0 ? 1 : 0;
+
+  const torsoMask = 1 - smoothstep(0.145, 0.215, absX);
+  const armMask =
+    smoothstep(0.15, 0.22, absX) *
+    smoothstep(0.68, 0.88, y) *
+    (1 - smoothstep(1.42, 1.50, y));
+
+  const shoulderEnv = gaussian(y, 1.355, 0.135);
+  const latEnv = gaussian(y, 1.19, 0.15);
+  const waistEnv = gaussian(y, 0.99, 0.095);
+  const chestEnv = gaussian(y, 1.29, 0.125);
+  const backEnv = gaussian(y, 1.28, 0.155);
+  const trapEnv = gaussian(y, 1.41, 0.07) * (1 - smoothstep(0.09, 0.17, absX));
+  const quadEnv = gaussian(y, 0.64, 0.145);
+  const gluteEnv = gaussian(y, 0.85, 0.085);
+  const calfEnv = gaussian(y, 0.35, 0.08);
+
+  // Horizontal heroic V-taper & athletic leg sweep
+  const torsoSx = 1 + 0.16 * shoulderEnv + 0.115 * latEnv - 0.055 * waistEnv;
+  const legSx = 1 + 0.095 * quadEnv + 0.09 * calfEnv;
+  let nx = x * (torsoMask * torsoSx + (1 - torsoMask) * (y < 0.86 ? legSx : 1));
+
+  // Shift hanging arms smoothly outward to follow the broader shoulder girdle
+  if (armMask > 0.001) {
+    nx += signX * 0.028 * armMask;
+  }
+
+  // Slight upward lift on upper traps/collar for heroic silhouette
+  const ny = y + 0.011 * trapEnv * (z < 0.025 ? 1 : 0.35);
+
+  // Anterior chest fullness + posterior back/glute/leg depth
+  let nz = z;
+  if (z > 0) {
+    nz *= 1 + 0.175 * chestEnv * torsoMask + 0.095 * quadEnv + 0.06 * calfEnv;
+  } else {
+    nz *= 1 + 0.125 * backEnv * torsoMask + 0.115 * gluteEnv + 0.09 * quadEnv + 0.11 * calfEnv;
+  }
+
+  return new THREE.Vector3(nx, ny, nz);
+}
+
+function getHypertrophyInflationMeters(
+  regionId: AnatomicalRegionId | null,
+  rawName: string
+): number {
+  if (regionId) {
+    switch (regionId) {
+      case 'front_delt':
+      case 'side_delt':
+      case 'rear_delt':
+        return 0.0085;
+      case 'upper_pec':
+      case 'mid_lower_pec':
+        return 0.008;
+      case 'lats':
+      case 'upper_traps':
+      case 'mid_lower_traps':
+        return 0.0065;
+      case 'biceps_long_head':
+      case 'biceps_short_head':
+      case 'triceps_long_head':
+      case 'triceps_lateral_medial':
+        return 0.0065;
+      case 'brachialis_forearms':
+        return 0.0045;
+      case 'quads_rectus_femoris':
+      case 'hamstrings_knee_flexion':
+      case 'glute_medius':
+        return 0.007;
+      case 'calves_gastrocnemius':
+        return 0.0055;
+      case 'calves_soleus':
+      case 'adductors':
+      case 'neck_anterior':
+      case 'neck_posterior':
+        return 0.0035;
+    }
+  }
+  const n = normalizeMeshName(rawName);
+  if (n.includes('rectus abdominis') || n.includes('external abdominal oblique')) {
+    return 0.0045;
+  }
+  if (n.includes('serratus anterior') || n.includes('infraspinatus') || n.includes('teres minor')) {
+    return 0.004;
+  }
+  return 0;
+}
+
+function applyHeroicPhysiqueToMesh(
+  mesh: THREE.Mesh,
+  regionId: AnatomicalRegionId | null,
+  rawName: string
+) {
+  const srcGeo = mesh.geometry;
+  if (!srcGeo) return;
+  const posAttr = srcGeo.getAttribute('position');
+  if (!posAttr) return;
+
+  // Clone geometry so shared buffers are never double-deformed
+  const geo = srcGeo.clone();
+  mesh.geometry = geo;
+
+  const pos = geo.getAttribute('position');
+  let norm = geo.getAttribute('normal');
+  if (!norm) {
+    geo.computeVertexNormals();
+    norm = geo.getAttribute('normal');
+  }
+
+  const matWorld = mesh.matrixWorld;
+  const invWorld = matWorld.clone().invert();
+  const normalMat = new THREE.Matrix3().getNormalMatrix(matWorld);
+  const inflate = getHypertrophyInflationMeters(regionId, rawName);
+
+  const v = new THREE.Vector3();
+  const nrm = new THREE.Vector3();
+
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).applyMatrix4(matWorld);
+    const sculpted = sculptHeroicPoint(v);
+
+    if (inflate > 0 && norm) {
+      nrm.fromBufferAttribute(norm, i).applyMatrix3(normalMat).normalize();
+      sculpted.addScaledVector(nrm, inflate);
+    }
+
+    sculpted.applyMatrix4(invWorld);
+    pos.setXYZ(i, sculpted.x, sculpted.y, sculpted.z);
+  }
+
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+}
+
+/**
+ * Clean, sculptural heroic mannequin head (no creepy facial muscles or hollow eye sockets)
+ * placed in Z-Anatomy meter coordinates on top of the neck (Y ~ 1.47..1.72).
+ */
+function createHeroicSculptedHead(material: THREE.Material): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'HeroicSculptedHead';
+
+  // Sculpted cranium + strong square jawline from a subdivided unit sphere
+  const headGeo = new THREE.SphereGeometry(1, 44, 32);
+  const pos = headGeo.getAttribute('position');
+  const v = new THREE.Vector3();
+
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    let x = v.x;
+    let y = v.y;
+    let z = v.z;
+
+    // Base heroic male head proportions (half-widths in meters)
+    x *= 0.081;
+    y *= 0.104;
+    z *= 0.095;
+
+    // Narrow lower jaw & taper to a sculpted masculine chin
+    if (y < 0) {
+      const lowerT = Math.min(1, -y / 0.104);
+      // Keep strong gonial jaw width mid-lower, then taper smoothly to chin
+      const jawTaper = 1 - 0.34 * Math.pow(lowerT, 1.75);
+      x *= jawTaper;
+
+      // Subtle forward chin projection on anterior face
+      if (z > 0) {
+        z += 0.01 * smoothstep(0.25, 0.85, lowerT) * (1 - smoothstep(0.88, 1.0, lowerT));
+      } else {
+        // Tuck back of jaw cleanly into the upper neck
+        z *= 1 - 0.45 * Math.pow(lowerT, 1.25);
+      }
+    } else {
+      // Slight temple plane flattening on upper sides for Loomis/Bridgman heroic look
+      const upperT = y / 0.104;
+      if (Math.abs(x) > 0.05 && upperT < 0.7) {
+        x *= 0.96;
+      }
+      // Subtle occipital fullness at back of cranium
+      if (z < 0) {
+        z *= 1 + 0.07 * Math.sin(upperT * Math.PI);
+      }
+    }
+
+    // Gentle brow-plane contour (clean sculptural light catch, no sockets)
+    const browBand = gaussian(y, 0.016, 0.02);
+    if (z > 0.03) {
+      z += 0.005 * browBand * (1 - smoothstep(0.04, 0.074, Math.abs(x)));
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+  pos.needsUpdate = true;
+  headGeo.computeVertexNormals();
+
+  const craniumMesh = new THREE.Mesh(headGeo, material);
+  craniumMesh.position.set(0, 1.594, 0.008);
+  group.add(craniumMesh);
+
+  // Clean muscular internal neck core so there is no hollow gap behind sternocleidomastoid
+  const neckCoreGeo = new THREE.CylinderGeometry(0.053, 0.064, 0.125, 28);
+  const neckCoreMesh = new THREE.Mesh(neckCoreGeo, material);
+  neckCoreMesh.position.set(0, 1.484, -0.006);
+  group.add(neckCoreMesh);
+
+  return group;
 }
 
 function formatCleanMuscleName(rawName: string): string {
   return rawName
+    .replace(/_/g, ' ')
     .replace(/\.[lr]\.\d+$/i, '')
-    .replace(/\.\d+$/i, '')
+    .replace(/[lr]00\d$/i, '')
+    .replace(/\.?\d+$/i, '')
     .replace(/[()]/g, '')
     .trim();
 }
@@ -291,7 +603,7 @@ export function IsolationAnatomy3D() {
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
     controls.minDistance = 1.6;
-    controls.maxDistance = 9.0;
+    controls.maxDistance = 11.0;
     controls.target.set(...VIEW_PRESETS.hero.target);
 
     const onControlStart = () => {
@@ -299,17 +611,20 @@ export function IsolationAnatomy3D() {
     };
     controls.addEventListener('start', onControlStart);
 
-    // Tactical SSR Studio Lighting (reveals anatomical fiber contours cleanly)
-    scene.add(new THREE.AmbientLight('#EDE4CE', 0.65));
-    const keyLight = new THREE.DirectionalLight('#E6F9FF', 1.35);
-    keyLight.position.set(4, 6, 5);
+    // Tactical SSR Studio Lighting (sculptural chiaroscuro reveals heroic muscle separation)
+    scene.add(new THREE.AmbientLight('#EDE4CE', 0.48));
+    const keyLight = new THREE.DirectionalLight('#ECFAFF', 1.65);
+    keyLight.position.set(3.5, 6.5, 5.0);
     scene.add(keyLight);
-    const backRim = new THREE.DirectionalLight('#38BDF8', 0.95);
-    backRim.position.set(-4, 4, -5);
+    const backRim = new THREE.DirectionalLight('#38BDF8', 1.15);
+    backRim.position.set(-4.5, 4.5, -5.0);
     scene.add(backRim);
-    const warmFill = new THREE.DirectionalLight('#C5A059', 0.55);
-    warmFill.position.set(-5, -1, 3);
+    const warmFill = new THREE.DirectionalLight('#C5A059', 0.65);
+    warmFill.position.set(-5.0, -0.5, 3.5);
     scene.add(warmFill);
+    const crownRim = new THREE.DirectionalLight('#94D8F8', 0.55);
+    crownRim.position.set(0, 7.0, -2.5);
+    scene.add(crownRim);
 
     // Pedestal rings under feet
     const pedestalMat = new THREE.LineBasicMaterial({
@@ -337,11 +652,19 @@ export function IsolationAnatomy3D() {
     gltfLoader.setDRACOLoader(dracoLoader);
 
     const baseUnmappedMat = new THREE.MeshStandardMaterial({
-      color: '#1C241E',
+      color: '#1E2720',
       emissive: '#0B100C',
-      emissiveIntensity: 0.2,
-      roughness: 0.62,
-      metalness: 0.15,
+      emissiveIntensity: 0.22,
+      roughness: 0.54,
+      metalness: 0.2,
+    });
+
+    const sculptedHeadMat = new THREE.MeshStandardMaterial({
+      color: '#253028',
+      emissive: '#0B110D',
+      emissiveIntensity: 0.22,
+      roughness: 0.44,
+      metalness: 0.26,
     });
 
     setLoadStatus('loading');
@@ -352,25 +675,54 @@ export function IsolationAnatomy3D() {
       (gltf) => {
         if (cancelled) return;
         const root = gltf.scene;
+        root.updateMatrixWorld(true);
 
-        // Classify meshes & hide outer connective overlays (fascia/bursae/sheaths)
+        const toRemove: THREE.Object3D[] = [];
+        const tmpBox = new THREE.Box3();
+        const tmpCenter = new THREE.Vector3();
+
+        // Classify meshes, strip floating 3D labels + connective overlays + spooky facial muscles,
+        // and apply heroic physique sculpting to visible body anatomy
         root.traverse((obj) => {
           if (!(obj instanceof THREE.Mesh)) return;
           const meshName = obj.name || obj.parent?.name || '';
 
           if (shouldHideOverlayMesh(meshName)) {
             obj.visible = false;
+            toRemove.push(obj);
             return;
           }
 
           const regionId = classifyZAnatomyMeshName(meshName);
+
+          if (isSpookyHeadOrFaceMesh(meshName, regionId)) {
+            obj.visible = false;
+            toRemove.push(obj);
+            return;
+          }
+
+          // Catch any remaining unclassified cranial/facial fragments (Y > 1.485m)
+          // or floating off-body 3D text/legend meshes (|X| > 0.45m)
+          if (!regionId) {
+            tmpBox.setFromObject(obj);
+            tmpBox.getCenter(tmpCenter);
+            if (tmpCenter.y > 1.485 || Math.abs(tmpCenter.x) > 0.45) {
+              obj.visible = false;
+              toRemove.push(obj);
+              return;
+            }
+          }
+
+          // Sculpt average medical proportions into an inspiring heroic athletic physique
+          applyHeroicPhysiqueToMesh(obj, regionId, meshName);
+
           if (regionId) {
             obj.material = new THREE.MeshStandardMaterial({
-              color: '#344237',
+              color: '#38483C',
               emissive: '#101812',
               emissiveIntensity: 0.3,
-              roughness: 0.42,
-              metalness: 0.18,
+              roughness: 0.36,
+              metalness: 0.24,
             });
             obj.userData = {
               regionId,
@@ -385,19 +737,37 @@ export function IsolationAnatomy3D() {
           }
         });
 
-        // Normalize bounding box to fit height ~4.35 units, standing on Y = -2.18
-        const box = new THREE.Box3().setFromObject(root);
+        // Detach hidden labels/overlays/facial scraps so they never pollute bounds or scene graph
+        for (const obj of toRemove) {
+          obj.removeFromParent();
+        }
+
+        // Attach clean, sculptural heroic mannequin head (replaces spooky flayed face)
+        const heroicHead = createHeroicSculptedHead(sculptedHeadMat);
+        root.add(heroicHead);
+
+        // Compute bounding box strictly over visible body meshes
+        const computeVisibleBox = () => {
+          root.updateMatrixWorld(true);
+          const b = new THREE.Box3();
+          root.traverse((obj) => {
+            if (obj instanceof THREE.Mesh && obj.visible) {
+              b.expandByObject(obj);
+            }
+          });
+          return b;
+        };
+
+        // Normalize height to ~4.35 units and dead-center on pedestal (Y = -2.18)
+        const box = computeVisibleBox();
         const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
         box.getSize(size);
-        box.getCenter(center);
 
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
         const scale = 4.35 / maxDim;
         root.scale.setScalar(scale);
 
-        // Recompute bounds after scaling and center cleanly on pedestal
-        const scaledBox = new THREE.Box3().setFromObject(root);
+        const scaledBox = computeVisibleBox();
         const scaledCenter = new THREE.Vector3();
         scaledBox.getCenter(scaledCenter);
         root.position.x -= scaledCenter.x;
