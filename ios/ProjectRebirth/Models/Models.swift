@@ -81,6 +81,7 @@ enum SceneSlotKey: String, Codable, CaseIterable, Identifiable {
 struct Exercise: Identifiable, Codable, Hashable {
     var id: String
     var name: String
+    var aliases: [String]? = nil
     var muscleGroup: String
     var secondaryMuscles: [String]?
     var equipment: String
@@ -93,7 +94,7 @@ struct Exercise: Identifiable, Codable, Hashable {
     var updatedAt: String
 
     enum CodingKeys: String, CodingKey {
-        case id, name, equipment, cues
+        case id, name, aliases, equipment, cues
         case muscleGroup = "muscle_group"
         case secondaryMuscles = "secondary_muscles"
         case leverageTier = "leverage_tier"

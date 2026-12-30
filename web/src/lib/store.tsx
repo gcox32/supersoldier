@@ -168,6 +168,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const exercises: Exercise[] = (exRes.data ?? []).map((r) => ({
         id: r.id,
         name: r.name,
+        aliases: r.aliases ?? [],
         muscleGroup: r.muscle_group,
         secondaryMuscles: r.secondary_muscles ?? [],
         equipment: r.equipment,
@@ -475,6 +476,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         SEED_DATASET.exercises.map((e) => ({
           id: e.id,
           name: e.name,
+          aliases: e.aliases ?? [],
           muscle_group: e.muscleGroup,
           secondary_muscles: e.secondaryMuscles ?? [],
           equipment: e.equipment,
@@ -615,6 +617,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await supabase.from('exercises').upsert({
           id: exercise.id,
           name: exercise.name,
+          aliases: exercise.aliases ?? [],
           muscle_group: exercise.muscleGroup,
           secondary_muscles: exercise.secondaryMuscles ?? [],
           equipment: exercise.equipment,
@@ -644,6 +647,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           exercises.map((e) => ({
             id: e.id,
             name: e.name,
+            aliases: e.aliases ?? [],
             muscle_group: e.muscleGroup,
             secondary_muscles: e.secondaryMuscles ?? [],
             equipment: e.equipment,

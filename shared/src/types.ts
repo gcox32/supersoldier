@@ -27,6 +27,7 @@ export type ExerciseLeverageTier = 'apex' | 'high' | 'standard';
 export interface Exercise {
   id: string;
   name: string;
+  aliases?: string[];
   muscleGroup: MuscleGroup;
   secondaryMuscles?: MuscleGroup[];
   equipment: EquipmentType;

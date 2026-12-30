@@ -164,7 +164,7 @@ function Shell() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto p-5 md:p-8">
+      <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable] p-5 md:p-8">
         <div className="mx-auto max-w-6xl">
           {tab === 'dashboard' && <DashboardPage onNavigate={setTab} />}
           {tab === 'calendar' && <CalendarPage />}

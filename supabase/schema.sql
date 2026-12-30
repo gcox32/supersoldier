@@ -9,6 +9,7 @@ create extension if not exists "pgcrypto";
 create table if not exists public.exercises (
   id text primary key,
   name text not null,
+  aliases text[] not null default '{}',
   muscle_group text not null,
   secondary_muscles text[] default '{}',
   equipment text not null default 'barbell',

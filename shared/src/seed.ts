@@ -19,6 +19,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-incline-db-press',
       name: 'Incline Dumbbell Press',
+      aliases: ['Incline DB Bench', 'DB Incline Press'],
       muscleGroup: 'chest',
       secondaryMuscles: ['shoulders', 'triceps'],
       equipment: 'dumbbell',
@@ -31,6 +32,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-barbell-bench',
       name: 'Barbell Bench Press',
+      aliases: ['Flat Bench', 'BB Bench', 'Bench Press'],
       muscleGroup: 'chest',
       secondaryMuscles: ['triceps', 'shoulders'],
       equipment: 'barbell',
@@ -43,6 +45,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-weighted-pullup',
       name: 'Weighted Pull-Up',
+      aliases: ['Pull-Up', 'Pullup', 'Weighted Pullup'],
       muscleGroup: 'back',
       secondaryMuscles: ['biceps', 'core'],
       equipment: 'bodyweight',
@@ -55,6 +58,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-chest-supported-row',
       name: 'Chest-Supported Dumbbell Row',
+      aliases: ['Incline DB Row', 'Chest Supported Row'],
       muscleGroup: 'back',
       secondaryMuscles: ['biceps'],
       equipment: 'dumbbell',
@@ -67,6 +71,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-ohp',
       name: 'Standing Overhead Press',
+      aliases: ['OHP', 'Military Press', 'Strict Press', 'Barbell OHP'],
       muscleGroup: 'shoulders',
       secondaryMuscles: ['triceps', 'core'],
       equipment: 'barbell',
@@ -79,6 +84,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-lateral-raise',
       name: 'Cable Lateral Raise',
+      aliases: ['Side Delt Raise', 'Cable Side Raise'],
       muscleGroup: 'shoulders',
       equipment: 'cable',
       leverageTier: 'apex',
@@ -90,6 +96,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-barbell-squat',
       name: 'Back Squat',
+      aliases: ['Barbell Squat', 'BB Squat', 'Squat'],
       muscleGroup: 'quads',
       secondaryMuscles: ['glutes', 'core'],
       equipment: 'barbell',
@@ -102,6 +109,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-rdl',
       name: 'Romanian Deadlift',
+      aliases: ['RDL', 'Barbell RDL'],
       muscleGroup: 'hamstrings',
       secondaryMuscles: ['glutes', 'back'],
       equipment: 'barbell',
@@ -114,6 +122,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-incline-curl',
       name: 'Incline Dumbbell Curl',
+      aliases: ['Incline DB Curl'],
       muscleGroup: 'biceps',
       equipment: 'dumbbell',
       leverageTier: 'apex',
@@ -125,6 +134,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-rope-pushdown',
       name: 'Cable Rope Triceps Pushdown',
+      aliases: ['Rope Pushdown', 'Tricep Pushdown'],
       muscleGroup: 'triceps',
       equipment: 'cable',
       leverageTier: 'high',
@@ -136,6 +146,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-hanging-leg-raise',
       name: 'Hanging Leg Raise',
+      aliases: ['HLR'],
       muscleGroup: 'core',
       equipment: 'bodyweight',
       leverageTier: 'high',
@@ -147,6 +158,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-sprint-intervals',
       name: 'Sprint Intervals',
+      aliases: ['Sprints', 'HIIT Sprints'],
       muscleGroup: 'full_body',
       secondaryMuscles: ['quads', 'hamstrings', 'calves'],
       equipment: 'bodyweight',
@@ -159,6 +171,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-tempo-run',
       name: 'Tempo / Zone 2 Run',
+      aliases: ['Zone 2 Run', 'Easy Run', 'Tempo Run'],
       muscleGroup: 'full_body',
       secondaryMuscles: ['quads', 'hamstrings', 'calves'],
       equipment: 'bodyweight',
@@ -171,6 +184,7 @@ export const SEED_DATASET: AppDataset = {
     {
       id: 'ex-kb-swing',
       name: 'Kettlebell Swing',
+      aliases: ['KB Swing'],
       muscleGroup: 'full_body',
       secondaryMuscles: ['glutes', 'hamstrings', 'core'],
       equipment: 'kettlebell',

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { lazy, Suspense, useMemo, useState } from 'react';
 import {
   FileSpreadsheet,
   Film,
@@ -22,6 +22,21 @@ import { uploadMediaFile } from '../lib/supabase';
 import { Dropdown, type DropdownOption } from '../components/Dropdown';
 import { MediaFrame } from '../components/MediaFrame';
 import { ModalDialog } from '../components/ModalDialog';
+import { SegmentedControl, type SegmentedOption } from '../components/SegmentedControl';
+
+const Taxonomy3DExplorer = lazy(() =>
+  import('../components/Taxonomy3DExplorer').then((m) => ({ default: m.Taxonomy3DExplorer }))
+);
+
+const IsolationAnatomy3D = lazy(() =>
+  import('../components/IsolationAnatomy3D').then((m) => ({ default: m.IsolationAnatomy3D }))
+);
+
+const ConditioningCoreExplorer = lazy(() =>
+  import('../components/ConditioningCoreExplorer').then((m) => ({
+    default: m.ConditioningCoreExplorer,
+  }))
+);
 
 const MUSCLE_GROUPS = Object.keys(MUSCLE_GROUP_LABELS) as MuscleGroup[];
 const EQUIPMENT_TYPES = Object.keys(EQUIPMENT_LABELS) as EquipmentType[];
@@ -42,9 +57,19 @@ const LEVERAGE_TIER_OPTIONS: DropdownOption<ExerciseLeverageTier>[] = [
   { value: 'standard', label: LEVERAGE_TIER_LABELS.standard },
 ];
 
+type ExerciseViewMode = 'library' | 'compound3d' | 'isolation3d' | 'condcore';
+
+const VIEW_MODE_OPTIONS: SegmentedOption<ExerciseViewMode>[] = [
+  { value: 'library', label: 'Library' },
+  { value: 'compound3d', label: 'Compound 3D' },
+  { value: 'isolation3d', label: 'Anatomy 3D' },
+  { value: 'condcore', label: 'Cond. & Core' },
+];
+
 export function ExercisesPage() {
   const { data, upsertExercise, bulkAddExercises, deleteExercise } = useStore();
 
+  const [viewMode, setViewMode] = useState<ExerciseViewMode>('library');
   const [search, setSearch] = useState('');
   const [muscleFilter, setMuscleFilter] = useState<string>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -85,6 +110,7 @@ export function ExercisesPage() {
       if (!q) return true;
       return (
         ex.name.toLowerCase().includes(q) ||
+        (ex.aliases ?? []).some((a) => a.toLowerCase().includes(q)) ||
         ex.muscleGroup.toLowerCase().includes(q) ||
         ex.equipment.toLowerCase().includes(q) ||
         ex.cues.toLowerCase().includes(q)
@@ -211,14 +237,58 @@ export function ExercisesPage() {
             RAPID DESKTOP DATABASE EDITOR // ADD EXERCISES, CUES & DEMO VIDEOS
           </p>
         </div>
-        <button
-          onClick={() => setShowBulkModal(true)}
-          className="flex items-center gap-2 rounded-lg border border-[#C5A059]/50 bg-[#3D3118]/60 px-4 py-2 font-[Oswald] text-sm uppercase tracking-wider text-[#E2C07A] hover:bg-[#3D3118] transition cursor-pointer"
-        >
-          <FileSpreadsheet className="h-4 w-4" /> Bulk Import (CSV / JSON)
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setShowBulkModal(true)}
+            tabIndex={viewMode === 'library' ? 0 : -1}
+            aria-hidden={viewMode !== 'library'}
+            className={`flex items-center gap-2 rounded-lg border border-[#C5A059]/50 bg-[#3D3118]/60 px-4 py-2 font-[Oswald] text-sm uppercase tracking-wider text-[#E2C07A] transition ${
+              viewMode === 'library'
+                ? 'hover:bg-[#3D3118] cursor-pointer'
+                : 'invisible pointer-events-none select-none'
+            }`}
+          >
+            <FileSpreadsheet className="h-4 w-4" /> Bulk Import (CSV / JSON)
+          </button>
+
+          {/* View Toggle: Library | Compound 3D | Anatomy 3D | Cond. & Core (pinned on far right so it never shifts) */}
+          <SegmentedControl
+            options={VIEW_MODE_OPTIONS}
+            value={viewMode}
+            onChange={setViewMode}
+            aria-label="Exercise view mode"
+          />
+        </div>
       </div>
 
+      {viewMode !== 'library' ? (
+        <Suspense
+          fallback={
+            <div className="space-y-4">
+              <div className="ssr-card h-[62px] rounded-xl" />
+              <div className="ssr-card flex h-[584px] items-center justify-center rounded-xl">
+                <p className="font-mono text-xs uppercase tracking-widest text-[#67E8F9] animate-pulse">
+                  {viewMode === 'compound3d'
+                    ? 'Initializing 3D Biomechanical Lattice...'
+                    : viewMode === 'isolation3d'
+                      ? 'Initializing 3D Anatomical Telemetry...'
+                      : 'Initializing Conditioning & Trunk Matrix...'}
+                </p>
+              </div>
+            </div>
+          }
+        >
+          {viewMode === 'compound3d' ? (
+            <Taxonomy3DExplorer />
+          ) : viewMode === 'isolation3d' ? (
+            <IsolationAnatomy3D />
+          ) : (
+            <ConditioningCoreExplorer />
+          )}
+        </Suspense>
+      ) : (
+        <>
       {/* Inline Quick-Add Bar */}
       <form
         onSubmit={handleQuickAdd}
@@ -416,6 +486,29 @@ export function ExercisesPage() {
                       })
                     }
                     className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 text-sm text-[#EDE4CE]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
+                    Lookup Aliases (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={(selectedExercise.aliases ?? []).join(', ')}
+                    placeholder="e.g. OHP, Military Press, Strict Press"
+                    onChange={(e) => {
+                      const parsed = e.target.value
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      void upsertExercise({
+                        ...selectedExercise,
+                        aliases: parsed,
+                        updatedAt: new Date().toISOString(),
+                      });
+                    }}
+                    className="mt-1 w-full rounded-lg border border-[#2E382E] bg-[#0E110E] px-3 py-2 font-mono text-xs text-[#EDE4CE] placeholder-[#7A7566]"
                   />
                 </div>
 
@@ -623,6 +716,8 @@ export function ExercisesPage() {
         confirmLabel="OK"
         description={noticeDialog?.message}
       />
+        </>
+      )}
     </div>
   );
 }
