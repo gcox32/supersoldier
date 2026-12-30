@@ -34,15 +34,8 @@ async function readJsonBody(req: VercelRequest): Promise<Record<string, unknown>
 }
 
 async function verifySupabaseAuth(req: VercelRequest): Promise<string | null> {
-  const supabaseUrl =
-    process.env.VITE_PUBLIC_SUPABASE_URL ||
-    process.env.VITE_SUPABASE_URL ||
-    process.env.SUPABASE_URL;
-  const supabaseAnonKey =
-    process.env.VITE_PUBLIC_SUPABASE_ANON_KEY ||
-    process.env.VITE_SUPABASE_ANON_KEY ||
-    process.env.VITE_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.SUPABASE_PUBLISHABLE_KEY;
+  const supabaseUrl = process.env.VITE_PUBLIC_SUPABASE_URL
+  const supabaseAnonKey = process.env.VITE_PUBLIC_SUPABASE_ANON_KEY
 
   if (!supabaseUrl || !supabaseAnonKey) {
     return null;
