@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CalendarDays,
   Cloud,
@@ -44,8 +44,13 @@ const NAV_ITEMS = [
 
 function Shell() {
   const [tab, setTab] = useState<string>('dashboard');
+  const mainRef = useRef<HTMLElement>(null);
   const { data, syncMode, statusMessage, refresh, seedSupabase, resetLocalDemo } = useStore();
   const { user, signOut } = useAuth();
+
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [tab]);
 
   function exportJson() {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -58,9 +63,9 @@ function Shell() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
+    <div className="flex min-h-screen flex-col md:h-screen md:flex-row md:overflow-hidden">
       {/* Sidebar */}
-      <aside className="flex w-full shrink-0 flex-col justify-between border-b border-[#2E382E] bg-[#121612] p-4 md:w-64 md:border-b-0 md:border-r">
+      <aside className="flex w-full shrink-0 flex-col justify-between border-b border-[#2E382E] bg-[#121612] p-4 md:h-full md:w-64 md:overflow-y-auto md:border-b-0 md:border-r">
         <div>
           <div className="flex items-center gap-3 px-2 py-2">
             <SSRShieldCrest className="h-10 w-10 shrink-0" />
@@ -164,7 +169,7 @@ function Shell() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable] p-5 md:p-8">
+      <main ref={mainRef} className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] p-5 md:p-8">
         <div className="mx-auto max-w-6xl">
           {tab === 'dashboard' && <DashboardPage onNavigate={setTab} />}
           {tab === 'calendar' && <CalendarPage />}
