@@ -1,11 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Calculator,
   Camera,
   ChevronLeft,
   ChevronRight,
   Copy,
-  Database,
   Flame,
   Globe,
   Loader2,
@@ -14,7 +12,6 @@ import {
   Search,
   Sparkles,
   Trash2,
-  Utensils,
   Zap,
 } from 'lucide-react';
 import {
@@ -52,9 +49,16 @@ import {
 import { useStore } from '../lib/store';
 import { Dropdown, type DropdownOption } from '../components/Dropdown';
 import { FoodCaptureModal } from '../components/FoodCaptureModal';
+import { SegmentedControl, type SegmentedOption } from '../components/SegmentedControl';
 import { searchOpenFoodFacts } from '../lib/externalFoods';
 
 type SubTab = 'log' | 'library' | 'targets';
+
+const SUB_TAB_OPTIONS: SegmentedOption<SubTab>[] = [
+  { value: 'log', label: 'Daily Log' },
+  { value: 'library', label: 'Food DB & Meals' },
+  { value: 'targets', label: 'Targets & Math' },
+];
 
 const MEAL_SLOT_OPTIONS: DropdownOption<MealSlot>[] = MEAL_SLOT_ORDER.map((slot) => ({
   value: slot,
@@ -568,34 +572,15 @@ export function NutritionPage() {
           </h1>
         </div>
 
-        <div className="flex rounded-lg border border-[#2E382E] bg-[#121612] p-1">
-          {[
-            { id: 'log' as const, label: 'Daily Log', icon: Utensils },
-            { id: 'library' as const, label: 'Food DB & Meals', icon: Database },
-            { id: 'targets' as const, label: 'Targets & Math', icon: Calculator },
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = subTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  if (item.id === 'targets') setProfileDraft(data.nutritionProfile);
-                  setSubTab(item.id);
-                }}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-xs uppercase transition cursor-pointer ${
-                  active
-                    ? 'bg-[#0E3A4D] text-[#67E8F9]'
-                    : 'text-[#B3AA95] hover:text-[#EDE4CE]'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          options={SUB_TAB_OPTIONS}
+          value={subTab}
+          onChange={(next) => {
+            if (next === 'targets') setProfileDraft(data.nutritionProfile);
+            setSubTab(next);
+          }}
+          aria-label="Nutrition section"
+        />
       </div>
 
       {/* ======================== TAB 1: DAILY LOG ======================== */}

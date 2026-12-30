@@ -33,6 +33,14 @@ import {
 import { useStore } from '../lib/store';
 import { uploadMediaFile } from '../lib/supabase';
 import { Dropdown, type DropdownOption } from '../components/Dropdown';
+import { SegmentedControl, type SegmentedOption } from '../components/SegmentedControl';
+
+type BiometricLogMode = 'quick' | 'checkin';
+
+const LOG_MODE_OPTIONS: SegmentedOption<BiometricLogMode>[] = [
+  { value: 'quick', label: 'Quick Measure' },
+  { value: 'checkin', label: 'Full Check-In' },
+];
 
 function toLocalDateTimeInput(date: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -81,7 +89,7 @@ export function RebirthPage() {
   const afterAsset = data.mediaAssets.find((m) => m.slotKey === 'transformation_after');
 
   // Logger mode: single timestamped reading vs. multi-measure check-in
-  const [logMode, setLogMode] = useState<'quick' | 'checkin'>('quick');
+  const [logMode, setLogMode] = useState<BiometricLogMode>('quick');
   const [quickMetric, setQuickMetric] = useState<BiometricKey>('weight');
   const [quickValue, setQuickValue] = useState('');
   const [quickTimestamp, setQuickTimestamp] = useState(() => toLocalDateTimeInput());
@@ -576,30 +584,14 @@ export function RebirthPage() {
             <h2 className="font-[Oswald] text-xl uppercase tracking-wider text-[#EDE4CE]">
               Log Biometric
             </h2>
-            <div className="flex rounded-lg border border-[#2E382E] bg-[#0E110E] p-0.5">
-              <button
-                type="button"
-                onClick={() => setLogMode('quick')}
-                className={`rounded-md px-2.5 py-1 font-mono text-[11px] uppercase transition cursor-pointer ${
-                  logMode === 'quick'
-                    ? 'bg-[#0E3A4D] text-[#67E8F9]'
-                    : 'text-[#7A7566] hover:text-[#EDE4CE]'
-                }`}
-              >
-                Quick Measure
-              </button>
-              <button
-                type="button"
-                onClick={() => setLogMode('checkin')}
-                className={`rounded-md px-2.5 py-1 font-mono text-[11px] uppercase transition cursor-pointer ${
-                  logMode === 'checkin'
-                    ? 'bg-[#0E3A4D] text-[#67E8F9]'
-                    : 'text-[#7A7566] hover:text-[#EDE4CE]'
-                }`}
-              >
-                Full Check-In
-              </button>
-            </div>
+            <SegmentedControl
+              options={LOG_MODE_OPTIONS}
+              value={logMode}
+              onChange={setLogMode}
+              size="sm"
+              surface="inset"
+              aria-label="Biometric logging mode"
+            />
           </div>
 
           {logMode === 'quick' ? (

@@ -20,6 +20,12 @@ import {
 import { useStore } from '../lib/store';
 import { resolveFoodPhoto, resolveFoodText, saveFoodMediaEmbedding } from '../lib/foodCaptureClient';
 import { Dropdown, type DropdownOption } from './Dropdown';
+import { SegmentedControl, type SegmentedOption } from './SegmentedControl';
+
+const CAPTURE_MODE_OPTIONS: SegmentedOption<'dictate' | 'photo'>[] = [
+  { value: 'dictate', label: 'Dictate', icon: <Mic className="h-3 w-3" /> },
+  { value: 'photo', label: 'Photo', icon: <Camera className="h-3 w-3" /> },
+];
 
 const SLOT_OPTIONS: DropdownOption<MealSlot>[] = MEAL_SLOT_ORDER.map((s) => ({
   value: s,
@@ -195,26 +201,14 @@ export function FoodCaptureModal({
             <h2 className="font-[Oswald] text-xl uppercase tracking-wider text-[#EDE4CE]">
               {mode === 'dictate' ? 'Dictate Meal' : 'Snap / Upload Meal Photo'}
             </h2>
-            <div className="flex rounded-lg border border-[#2E382E] bg-[#0E110E] p-0.5">
-              <button
-                type="button"
-                onClick={() => setMode('dictate')}
-                className={`flex items-center gap-1 rounded px-2 py-1 font-mono text-[10px] uppercase cursor-pointer ${
-                  mode === 'dictate' ? 'bg-[#0E3A4D] text-[#67E8F9]' : 'text-[#7A7566]'
-                }`}
-              >
-                <Mic className="h-3 w-3" /> Dictate
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('photo')}
-                className={`flex items-center gap-1 rounded px-2 py-1 font-mono text-[10px] uppercase cursor-pointer ${
-                  mode === 'photo' ? 'bg-[#0E3A4D] text-[#67E8F9]' : 'text-[#7A7566]'
-                }`}
-              >
-                <Camera className="h-3 w-3" /> Photo
-              </button>
-            </div>
+            <SegmentedControl
+              options={CAPTURE_MODE_OPTIONS}
+              value={mode}
+              onChange={setMode}
+              size="sm"
+              surface="inset"
+              aria-label="Food capture mode"
+            />
           </div>
           <button
             type="button"

@@ -145,10 +145,47 @@ import { ModalDialog } from '../components/ModalDialog';
 
 ---
 
+### Principle 4: Shared Segmented Sliders — Always Use `SegmentedControl`
+
+**Rule:** Never build ad-hoc pill bars or toggle button groups for multi-option view, mode, or preset switchers. Always use the shared parent component **`SegmentedControl`** (`web/src/components/SegmentedControl.tsx`).
+
+**Visual Rules:**
+- **Animated sliding thumb:** Switching options smoothly glides and resizes the active thumb (`translate3d` + `width`) across the track—with zero jump on initial mount and `motion-reduce:transition-none` support.
+- **Overflowing thumb:** The elevated Vita-Ray Cyan thumb physically overflows the recessed track both **vertically** (`-top-1 -bottom-1`) and **horizontally** (`4px` past each segment edge, extending `3px` past the track's outer `1px` border on all four sides). Never clip the track with `overflow-hidden`.
+- **Text-first (kill decorative icons):** Omit icons from segmented options unless they provide genuine scannability (e.g., distinct physical input modalities like `Mic` vs `Camera` in `FoodCaptureModal`).
+
+#### Component API (`web/src/components/SegmentedControl.tsx`)
+
+```tsx
+import { SegmentedControl, type SegmentedOption } from '../components/SegmentedControl';
+
+const VIEW_OPTIONS: SegmentedOption<'library' | 'compound3d'>[] = [
+  { value: 'library', label: 'Library' },
+  { value: 'compound3d', label: 'Compound 3D' },
+];
+
+<SegmentedControl
+  options={VIEW_OPTIONS}
+  value={viewMode}
+  onChange={setViewMode}
+  size="md"          // 'md' (Oswald, default) | 'sm' (compact mono)
+  surface="bar"      // 'bar' (page header, default) | 'inset' (inside .ssr-card)
+  aria-label="Exercise view mode"
+/>
+```
+
+#### Built-in Guarantees
+- **ARIA & keyboard navigation:** Uses `role="radiogroup"` and `role="radio"` (`aria-checked`) with roving `tabIndex` and `ArrowLeft` / `ArrowRight` / `Home` / `End` navigation.
+- **Responsive & font-safe measurement:** Re-measures the active thumb via `ResizeObserver` and `document.fonts.ready` so webfont loading (`Oswald` / `JetBrains Mono`) never misaligns the thumb.
+- **Form safety:** Every option button explicitly sets `type="button"`.
+
+---
+
 ## 3. Compliance Checklist for New Web UI Features
 
 Before merging any Web UI change:
 1. Run `grep -rn "<select" web/src/` — must return **0 matches**.
 2. Run `grep -rnE '\b(confirm|alert|prompt)\s*\(' web/src/` — must return **0 matches**.
 3. Inspect every new vertical list of interactive items (nav links, selectable cards, rows, menu options) and confirm each item applies `relative` + `not-first:before:` bridging matching its container gap.
-4. Verify `npm run typecheck` and `npm run build` in `web/` pass cleanly.
+4. Confirm all multi-option view/mode/preset switchers use `SegmentedControl` without unnecessary decorative icons.
+5. Verify `npm run typecheck` and `npm run build` in `web/` pass cleanly.
