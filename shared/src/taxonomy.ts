@@ -576,11 +576,24 @@ function inferModifiers(nameLower: string): string[] | undefined {
   if (nameLower.includes('ring')) mods.push('unstable_rings');
   if (nameLower.includes('pendlay') || nameLower.includes('dead-stop')) mods.push('dead_stop');
   if (nameLower.includes('arnold')) mods.push('rotational');
+  const isOlympic = /\b(clean|snatch|jerk)\b/.test(nameLower);
+  if (isOlympic) {
+    mods.push('olympic');
+    if (nameLower.includes('high hang')) mods.push('high_hang');
+    else if (nameLower.includes('low hang')) mods.push('low_hang');
+    else if (/\bhang\b/.test(nameLower)) mods.push('hang');
+
+    if (/\bpull\b/.test(nameLower)) mods.push('olympic_pull');
+    else if (/\bpower\b/.test(nameLower)) mods.push('power_catch');
+    else if (/\bmuscle\b/.test(nameLower)) mods.push('muscle_catch');
+    else if (/\bsplit\b/.test(nameLower)) mods.push('split_catch');
+    else if (/\bpush jerk\b/.test(nameLower)) mods.push('push_catch');
+    else if (/\b(clean|snatch)\b/.test(nameLower)) mods.push('squat_catch');
+  }
   if (
+    isOlympic ||
     nameLower.includes('swing') ||
-    nameLower.includes('push press') ||
-    nameLower.includes('clean') ||
-    nameLower.includes('snatch')
+    nameLower.includes('push press')
   ) {
     mods.push('ballistic');
   }
@@ -616,6 +629,62 @@ export function classifyExerciseTaxonomy(
         energySystem: 'anaerobic_glycolytic',
         impactLoad: 'moderate_impact',
       },
+      core: null,
+      taxonomySource: 'auto',
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // A2. Olympic Weightlifting (Compound Ballistic — Full Body)
+  // -------------------------------------------------------------------------
+  if (/\b(clean|snatch|jerk)\b/.test(n)) {
+    const isUnilateralOly =
+      n.includes('single-arm') || n.includes('1-arm') || n.includes('single arm');
+    const olympicX: PathFreedomX = isUnilateralOly
+      ? 3
+      : eq === 'dumbbell' || eq === 'kettlebell'
+        ? 2
+        : 1;
+
+    // Pure Jerks (Split / Push / Power Jerk) map to Upper Push Overhead (+2)
+    if (/\bjerk\b/.test(n) && !/\bclean\b/.test(n)) {
+      return {
+        trackingMode: 'weight_reps',
+        domains: ['compound'],
+        compound: {
+          family: 'upper_push',
+          anchorName: 'Overhead Press',
+          vectorY: 2,
+          freedomX: olympicX,
+          stabilizationZ: 1,
+          ...(modifiers ? { modifiers } : {}),
+        },
+        isolation: null,
+        conditioning: null,
+        core: null,
+        taxonomySource: 'auto',
+      };
+    }
+
+    // Cleans, Snatches, Clean & Jerk, and Olympic Pulls map to Lower Body
+    // Full Squat Cleans/Snatches & Clean & Jerk -> Balanced Lower (Y: 0)
+    // Power / Muscle / Pull variations -> Hip-Biased Pull (Y: -1)
+    const isFullSquatCatch =
+      !n.includes('power') && !n.includes('muscle') && !/\bpull\b/.test(n);
+
+    return {
+      trackingMode: 'weight_reps',
+      domains: ['compound'],
+      compound: {
+        family: 'lower_body',
+        anchorName: isFullSquatCatch ? 'Balanced Lower' : 'Deadlift',
+        vectorY: isFullSquatCatch ? 0 : -1,
+        freedomX: olympicX,
+        stabilizationZ: 1,
+        ...(modifiers ? { modifiers } : {}),
+      },
+      isolation: null,
+      conditioning: null,
       core: null,
       taxonomySource: 'auto',
     };
