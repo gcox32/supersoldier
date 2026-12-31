@@ -1,4 +1,5 @@
 export * from './types';
+export * from './taxonomy';
 export * from './circuits';
 export * from './theme';
 export * from './ranks';

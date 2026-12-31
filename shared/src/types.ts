@@ -25,6 +25,91 @@ export type EquipmentType =
 
 export type ExerciseLeverageTier = 'apex' | 'high' | 'standard';
 
+export type ExerciseDomain = 'compound' | 'isolation' | 'core' | 'conditioning';
+export type TaxonomySource = 'auto' | 'verified';
+export type TrackingMode =
+  | 'weight_reps'
+  | 'bodyweight_reps'
+  | 'time_distance'
+  | 'time_only'
+  | 'load_carry';
+
+export type MovementFamily = 'upper_push' | 'upper_pull' | 'lower_body';
+export type VectorY = -2 | -1 | 0 | 1 | 2;
+export type PathFreedomX = 0 | 1 | 2 | 3; // X0 Fixed .. X3 Unilateral
+export type StabilizationZ = 0 | 1 | 2;   // Z0 Braced, Z1 Free-Standing, Z2 Free-Body
+
+export interface CompoundCoordinates {
+  family: MovementFamily;
+  anchorName: string;
+  isAnchor?: boolean;
+  vectorY: VectorY;
+  freedomX: PathFreedomX;
+  stabilizationZ: StabilizationZ;
+  modifiers?: string[];
+}
+
+export type AnatomicalRegionId =
+  | 'neck_anterior'
+  | 'neck_posterior'
+  | 'neck_lateral'
+  | 'upper_traps'
+  | 'mid_lower_traps'
+  | 'front_delt'
+  | 'side_delt'
+  | 'rear_delt'
+  | 'upper_pec'
+  | 'mid_lower_pec'
+  | 'serratus_anterior'
+  | 'rectus_abdominis'
+  | 'obliques'
+  | 'lats'
+  | 'biceps_long_head'
+  | 'biceps_short_head'
+  | 'brachialis_forearms'
+  | 'triceps_long_head'
+  | 'triceps_lateral_medial'
+  | 'quads_rectus_femoris'
+  | 'hamstrings_knee_flexion'
+  | 'adductors'
+  | 'glute_medius'
+  | 'calves_gastrocnemius'
+  | 'calves_soleus'
+  | 'anterior_tibialis';
+
+export type ResistanceProfile = 'lengthened' | 'mid_range' | 'shortened';
+
+export interface IsolationMetadata {
+  primaryRegion: AnatomicalRegionId;
+  secondaryRegions?: AnatomicalRegionId[];
+  resistanceProfile: ResistanceProfile;
+}
+
+export type EnergySystem =
+  | 'aerobic_base'
+  | 'threshold'
+  | 'anaerobic_glycolytic'
+  | 'anaerobic_alactic';
+export type ImpactLoad = 'low_impact' | 'moderate_impact' | 'high_impact';
+
+export interface ConditioningMetadata {
+  energySystem: EnergySystem;
+  impactLoad: ImpactLoad;
+}
+
+export type TrunkFunction =
+  | 'flexion'
+  | 'anti_extension'
+  | 'extension'
+  | 'rotation_control'
+  | 'lateral_carry';
+export type CoreLoadType = 'dynamic' | 'isometric';
+
+export interface CoreMetadata {
+  trunkFunction: TrunkFunction;
+  loadType: CoreLoadType;
+}
+
 export interface Exercise {
   id: string;
   name: string;
@@ -33,6 +118,13 @@ export interface Exercise {
   secondaryMuscles?: MuscleGroup[];
   equipment: EquipmentType;
   leverageTier?: ExerciseLeverageTier | null;
+  trackingMode?: TrackingMode;
+  domains?: ExerciseDomain[];
+  compound?: CompoundCoordinates | null;
+  isolation?: IsolationMetadata | null;
+  conditioning?: ConditioningMetadata | null;
+  core?: CoreMetadata | null;
+  taxonomySource?: TaxonomySource | null;
   cues: string;
   videoUrl?: string | null;
   thumbnailUrl?: string | null;
@@ -96,6 +188,8 @@ export interface WorkoutSet {
   setNumber: number;
   weightLbs: number;
   reps: number;
+  durationSeconds?: number | null;
+  distanceMeters?: number | null;
   rpe?: number | null;
   isWarmup?: boolean;
   isPr?: boolean;
