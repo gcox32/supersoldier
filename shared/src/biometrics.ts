@@ -598,11 +598,18 @@ export function computeBiometricSummary(
   const calvesArms = calvesIn && armsIn ? calvesIn / armsIn : null;
   const neckArms = neckIn && armsIn ? neckIn / armsIn : null;
 
+  const ffmiMin = targets.sex === 'female' ? 18.0 : 22.0;
+  const ffmiMax = targets.sex === 'female' ? 19.5 : 23.5;
+  const ffmiCenter = targets.sex === 'female' ? 18.8 : 22.8;
+  const ffmiKeys: BiometricKey[] =
+    bodyFatSource === 'direct' ? ['weight', 'height', 'body_fat_pct'] : ['weight', 'height', 'waist'];
+
   const ratios: BiometricRatioStatus[] = [
-    makeRatio('whtr', 'Waist-to-Height', 'waist / height', whtr, 0.43, targets.maxWhtr || 0.46, 0.45, [
+    makeRatio('whtr', 'Waist-to-Height', 'waist / height', whtr, 0.43, targets.maxWhtr || 0.47, 0.45, [
       'waist',
       'height',
     ]),
+    makeRatio('ffmi', 'Lean Density (FFMI)', 'LBM / height² (norm)', ffmi, ffmiMin, ffmiMax, ffmiCenter, ffmiKeys),
     makeRatio(
       'v_taper',
       'Shoulder-to-Waist (φ)',
@@ -646,16 +653,25 @@ export function computeBiometricSummary(
   };
 
   // --- 1. Nutrition / Body Composition Directives ---
-  const highBfCutoff = targets.sex === 'female' ? 26 : 18;
-  const leanBfCutoff = targets.sex === 'female' ? 20 : 13;
+  const highBfCutoff = targets.sex === 'female' ? 24 : 16;
+  const leanBfCutoff = targets.sex === 'female' ? 21.5 : 14.5;
+  const maxWhtrCutoff = targets.maxWhtr || 0.47;
   const waistOverTarget =
     waistIn != null && targets.targetWaistIn != null && waistIn > targets.targetWaistIn + 1.5;
-  const highWhtr = whtr != null && whtr > Math.max(0.48, targets.maxWhtr);
+  const highWhtr = whtr != null && whtr > maxWhtrCutoff;
   const highBf = estimatedBodyFatPct != null && estimatedBodyFatPct > highBfCutoff;
+  const needsLeanMassDensity = ffmi != null && ffmi < ffmiMin;
+  const isLeanBase =
+    whtr != null &&
+    whtr <= 0.46 &&
+    (estimatedBodyFatPct == null || estimatedBodyFatPct <= leanBfCutoff);
+  const weightNotGainingEnough =
+    (weightVelocity != null && weightVelocity.ratePerWeek <= 0.05) ||
+    (needsLeanMassDensity && (weightVelocity == null || weightVelocity.ratePerWeek < 0.25));
 
   if (highWhtr || waistOverTarget || highBf) {
     const reasons: string[] = [];
-    if (highWhtr && whtr != null) reasons.push(`WHtR ${whtr.toFixed(2)} (>${targets.maxWhtr.toFixed(2)})`);
+    if (highWhtr && whtr != null) reasons.push(`WHtR ${whtr.toFixed(2)} (>${maxWhtrCutoff.toFixed(2)})`);
     if (waistOverTarget && waistIn != null && targets.targetWaistIn != null) {
       reasons.push(`waist ${waistIn.toFixed(1)}" vs ${targets.targetWaistIn.toFixed(1)}" target`);
     }
@@ -666,9 +682,9 @@ export function computeBiometricSummary(
       id: 'dir-nutrition-cut',
       domain: 'nutrition',
       priority: 'high',
-      title: 'Prioritize Fat Loss (Cut Phase)',
+      title: 'Prioritize Fat Loss (Mini-Cut Phase)',
       action:
-        'Run a -400 to -500 kcal/day deficit with protein at 1.0–1.1 g/lb and maintain heavy compound lifts.',
+        'Run a -400 to -500 kcal/day deficit with protein at 1.0–1.1 g/lb and maintain heavy compound lifts until WHtR returns ≤ 0.45.',
       rationale: `Body composition signal: ${reasons.join(' · ')}.`,
       suggestedGoalMode: 'cut',
       metricKeysUsed: ['waist', 'height', 'neck'].filter((k) => Boolean(latestByKey[k as BiometricKey])) as BiometricKey[],
@@ -691,20 +707,20 @@ export function computeBiometricSummary(
       metricKeysUsed: ['waist', 'weight'],
       confidence: confidenceFor(['waist', 'weight']),
     });
-  } else if (
-    whtr != null &&
-    whtr <= 0.45 &&
-    (estimatedBodyFatPct == null || estimatedBodyFatPct <= leanBfCutoff) &&
-    weightVelocity &&
-    weightVelocity.ratePerWeek <= 0.05
-  ) {
+  } else if (isLeanBase && weightNotGainingEnough) {
+    const signals: string[] = [`WHtR ${whtr!.toFixed(2)}`];
+    if (estimatedBodyFatPct != null) signals.push(`BF ${estimatedBodyFatPct}%`);
+    if (ffmi != null) signals.push(`FFMI ${ffmi.toFixed(1)} vs ${ffmiMin.toFixed(1)}–${ffmiMax.toFixed(1)}`);
+    const trendNote = weightVelocity
+      ? ` with 14-day weight trend (${weightVelocity.ratePerWeek > 0 ? '+' : ''}${weightVelocity.ratePerWeek} lb/wk)`
+      : ' — tissue accretion is the primary bottleneck';
     directives.push({
       id: 'dir-nutrition-lean-bulk',
       domain: 'nutrition',
       priority: 'medium',
       title: 'Prioritize Lean Mass (Lean Bulk)',
-      action: 'Shift into a +200 to +300 kcal/day surplus with 0.9–1.0 g/lb protein to drive hypertrophy.',
-      rationale: `Lean base confirmed (WHtR ${whtr.toFixed(2)}${estimatedBodyFatPct != null ? `, BF ${estimatedBodyFatPct}%` : ''}) with flat/dropping 14-day weight trend (${weightVelocity.ratePerWeek > 0 ? '+' : ''}${weightVelocity.ratePerWeek} lb/wk).`,
+      action: 'Run a controlled +200 to +300 kcal/day surplus (+0.3–0.5 lb/wk) with 0.95–1.0 g/lb protein to build lean density.',
+      rationale: `Lean base confirmed (${signals.join(', ')})${trendNote}.`,
       suggestedGoalMode: 'lean_bulk',
       metricKeysUsed: ['weight', 'waist', 'height'],
       confidence: confidenceFor(['weight', 'waist']),
@@ -756,9 +772,15 @@ export function computeBiometricSummary(
     return ` Recent 14-day volume: ${total.toFixed(1)} sets/wk.`;
   };
 
+  // Frame-anchored reference waist (height * 0.445) keeps structural inch targets honest to
+  // your skeleton so a narrow waist does not under-call needed mass and waist bloat does not
+  // artificially inflate upper-body targets. Falls back to actual waist when height is missing.
+  const referenceWaist = heightIn ? heightIn * 0.445 : waistIn;
+
   // Shoulders / V-Taper
   const targetShoulders =
-    targets.targetShouldersIn ?? (waistIn ? Number((waistIn * vTaperCenter).toFixed(1)) : null);
+    targets.targetShouldersIn ??
+    (referenceWaist ? Number((referenceWaist * vTaperCenter).toFixed(1)) : null);
   const shoulderGap =
     shouldersIn != null && targetShoulders != null
       ? (targetShoulders - shouldersIn) / targetShoulders
@@ -789,7 +811,7 @@ export function computeBiometricSummary(
 
   // Chest
   const targetChest =
-    targets.targetChestIn ?? (waistIn ? Number((waistIn * 1.38).toFixed(1)) : null);
+    targets.targetChestIn ?? (referenceWaist ? Number((referenceWaist * 1.38).toFixed(1)) : null);
   const chestGap =
     chestIn != null && targetChest != null ? (targetChest - chestIn) / targetChest : 0;
   if (
@@ -821,8 +843,8 @@ export function computeBiometricSummary(
     targets.targetArmsIn ??
     (wristIn
       ? Number((wristIn * 2.5).toFixed(1))
-      : waistIn
-        ? Number((waistIn * 0.5).toFixed(1))
+      : referenceWaist
+        ? Number((referenceWaist * 0.5).toFixed(1))
         : null);
   const armGap = armsIn != null && targetArms != null ? (targetArms - armsIn) / targetArms : 0;
   if (
@@ -851,7 +873,7 @@ export function computeBiometricSummary(
 
   // Thighs
   const targetThighs =
-    targets.targetThighsIn ?? (waistIn ? Number((waistIn * 0.75).toFixed(1)) : null);
+    targets.targetThighsIn ?? (referenceWaist ? Number((referenceWaist * 0.75).toFixed(1)) : null);
   const thighGap =
     thighsIn != null && targetThighs != null ? (targetThighs - thighsIn) / targetThighs : 0;
   if (
@@ -883,8 +905,8 @@ export function computeBiometricSummary(
     ? Number((armsIn * 0.98).toFixed(1))
     : wristIn
       ? Number((wristIn * 2.5).toFixed(1))
-      : waistIn
-        ? Number((waistIn * 0.5).toFixed(1))
+      : referenceWaist
+        ? Number((referenceWaist * 0.5).toFixed(1))
         : null;
   const calfGap =
     calvesIn != null && targetCalves != null ? (targetCalves - calvesIn) / targetCalves : 0;

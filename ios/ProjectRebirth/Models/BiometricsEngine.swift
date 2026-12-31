@@ -315,8 +315,14 @@ enum BiometricsEngine {
         let calvesArms = (calvesIn != nil && armsIn != nil) ? calvesIn! / armsIn! : nil
         let neckArms = (neckIn != nil && armsIn != nil) ? neckIn! / armsIn! : nil
 
+        let ffmiMin = targets.sex == "female" ? 18.0 : 22.0
+        let ffmiMax = targets.sex == "female" ? 19.5 : 23.5
+        let ffmiCenter = targets.sex == "female" ? 18.8 : 22.8
+        let ffmiKeys: [BiometricKey] = bfSource == "direct" ? [.weight, .height, .body_fat_pct] : [.weight, .height, .waist]
+
         let ratios: [BiometricRatioStatus] = [
-            makeRatio(id: "whtr", label: "Waist-to-Height", formula: "waist / height", actual: whtr, min: 0.43, max: targets.maxWhtr > 0 ? targets.maxWhtr : 0.46, center: 0.45, keys: [.waist, .height]),
+            makeRatio(id: "whtr", label: "Waist-to-Height", formula: "waist / height", actual: whtr, min: 0.43, max: targets.maxWhtr > 0 ? targets.maxWhtr : 0.47, center: 0.45, keys: [.waist, .height]),
+            makeRatio(id: "ffmi", label: "Lean Density (FFMI)", formula: "LBM / height² (norm)", actual: ffmi, min: ffmiMin, max: ffmiMax, center: ffmiCenter, keys: ffmiKeys),
             makeRatio(id: "v_taper", label: "Shoulder-to-Waist (φ)", formula: "shoulders / waist", actual: vTaper, min: vTaperMin, max: vTaperMax, center: vTaperCenter, keys: [.shoulders, .waist]),
             makeRatio(id: "chest_waist", label: "Chest-to-Waist", formula: "chest / waist", actual: chestWaist, min: 1.35, max: 1.42, center: 1.38, keys: [.chest, .waist]),
             makeRatio(id: "arms_waist", label: "Arms-to-Waist", formula: "arms / waist", actual: armsWaist, min: 0.48, max: 0.52, center: 0.50, keys: [.arms, .waist]),
@@ -336,15 +342,19 @@ enum BiometricsEngine {
         }
 
         // 1. Nutrition / Phase Directives
-        let highBfCutoff = targets.sex == "female" ? 26.0 : 18.0
-        let leanBfCutoff = targets.sex == "female" ? 20.0 : 13.0
+        let highBfCutoff = targets.sex == "female" ? 24.0 : 16.0
+        let leanBfCutoff = targets.sex == "female" ? 21.5 : 14.5
+        let maxWhtrCutoff = targets.maxWhtr > 0 ? targets.maxWhtr : 0.47
         let waistOverTarget = waistIn != nil && targets.targetWaistIn != nil && waistIn! > targets.targetWaistIn! + 1.5
-        let highWhtr = whtr != nil && whtr! > max(0.48, targets.maxWhtr)
+        let highWhtr = whtr != nil && whtr! > maxWhtrCutoff
         let highBf = estimatedBf != nil && estimatedBf! > highBfCutoff
+        let needsLeanMassDensity = ffmi != nil && ffmi! < ffmiMin
+        let isLeanBase = whtr != nil && whtr! <= 0.46 && (estimatedBf == nil || estimatedBf! <= leanBfCutoff)
+        let weightNotGainingEnough = (weightVel != nil && weightVel!.ratePerWeek <= 0.05) || (needsLeanMassDensity && (weightVel == nil || weightVel!.ratePerWeek < 0.25))
 
         if highWhtr || waistOverTarget || highBf {
             var reasons: [String] = []
-            if highWhtr, let whtr { reasons.append(String(format: "WHtR %.2f (>%.2f)", whtr, targets.maxWhtr)) }
+            if highWhtr, let whtr { reasons.append(String(format: "WHtR %.2f (>%.2f)", whtr, maxWhtrCutoff)) }
             if waistOverTarget, let waistIn, let tw = targets.targetWaistIn {
                 reasons.append(String(format: "waist %.1f\" vs %.1f\" target", waistIn, tw))
             }
@@ -355,8 +365,8 @@ enum BiometricsEngine {
                 id: "dir-nutrition-cut",
                 domain: .nutrition,
                 priority: .high,
-                title: "Prioritize Fat Loss (Cut Phase)",
-                action: "Run a -400 to -500 kcal/day deficit with protein at 1.0–1.1 g/lb and maintain heavy compound lifts.",
+                title: "Prioritize Fat Loss (Mini-Cut Phase)",
+                action: "Run a -400 to -500 kcal/day deficit with protein at 1.0–1.1 g/lb and maintain heavy compound lifts until WHtR returns ≤ 0.45.",
                 rationale: "Body composition signal: \(reasons.joined(separator: " · ")).",
                 targetMuscleGroups: [],
                 suggestedGoalMode: "cut",
@@ -376,14 +386,18 @@ enum BiometricsEngine {
                 metricKeysUsed: [.waist, .weight],
                 confidence: confidenceFor([.waist, .weight])
             ))
-        } else if let whtr, whtr <= 0.45, (estimatedBf == nil || estimatedBf! <= leanBfCutoff), let weightVel, weightVel.ratePerWeek <= 0.05 {
+        } else if isLeanBase && weightNotGainingEnough, let whtr {
+            var signals: [String] = [String(format: "WHtR %.2f", whtr)]
+            if let estimatedBf { signals.append(String(format: "BF %.1f%%", estimatedBf)) }
+            if let ffmi { signals.append(String(format: "FFMI %.1f vs %.1f–%.1f", ffmi, ffmiMin, ffmiMax)) }
+            let trendNote = weightVel.map { String(format: " with 14-day weight trend (%+.2f lb/wk)", $0.ratePerWeek) } ?? " — tissue accretion is the primary bottleneck"
             directives.append(BiometricDirective(
                 id: "dir-nutrition-lean-bulk",
                 domain: .nutrition,
                 priority: .medium,
                 title: "Prioritize Lean Mass (Lean Bulk)",
-                action: "Shift into a +200 to +300 kcal/day surplus with 0.9–1.0 g/lb protein to drive hypertrophy.",
-                rationale: String(format: "Lean base confirmed (WHtR %.2f) with flat 14-day weight trend (%+.2f lb/wk).", whtr, weightVel.ratePerWeek),
+                action: "Run a controlled +200 to +300 kcal/day surplus (+0.3–0.5 lb/wk) with 0.95–1.0 g/lb protein to build lean density.",
+                rationale: "Lean base confirmed (\(signals.joined(separator: ", ")))\(trendNote).",
                 targetMuscleGroups: [],
                 suggestedGoalMode: "lean_bulk",
                 metricKeysUsed: [.weight, .waist, .height],
@@ -425,7 +439,12 @@ enum BiometricsEngine {
 
         var trainingCandidates: [(tier: Int, score: Double, directive: BiometricDirective)] = []
 
-        let targetShoulders = targets.targetShouldersIn ?? waistIn.map { round1($0 * vTaperCenter) }
+        // Frame-anchored reference waist (height * 0.445) keeps structural inch targets honest to
+        // your skeleton so a narrow waist does not under-call needed mass and waist bloat does not
+        // artificially inflate upper-body targets. Falls back to actual waist when height is missing.
+        let referenceWaist = heightIn.map { $0 * 0.445 } ?? waistIn
+
+        let targetShoulders = targets.targetShouldersIn ?? referenceWaist.map { round1($0 * vTaperCenter) }
         if (vTaper != nil && vTaper! < 1.50) || (shouldersIn != nil && targetShoulders != nil && shouldersIn! < targetShoulders! - 1.0) {
             let gap = max(
                 (shouldersIn != nil && targetShoulders != nil) ? (targetShoulders! - shouldersIn!) / targetShoulders! : 0,
@@ -446,7 +465,7 @@ enum BiometricsEngine {
             )))
         }
 
-        let targetChest = targets.targetChestIn ?? waistIn.map { round1($0 * 1.38) }
+        let targetChest = targets.targetChestIn ?? referenceWaist.map { round1($0 * 1.38) }
         if (chestWaist != nil && chestWaist! < 1.30) || (chestIn != nil && targetChest != nil && chestIn! < targetChest! - 1.0) {
             let gap = max(
                 (chestIn != nil && targetChest != nil) ? (targetChest! - chestIn!) / targetChest! : 0,
@@ -466,7 +485,7 @@ enum BiometricsEngine {
             )))
         }
 
-        let targetArms = targets.targetArmsIn ?? wristIn.map { round1($0 * 2.5) } ?? waistIn.map { round1($0 * 0.5) }
+        let targetArms = targets.targetArmsIn ?? wristIn.map { round1($0 * 2.5) } ?? referenceWaist.map { round1($0 * 0.5) }
         if (armsWaist != nil && armsWaist! < 0.46) || (armsIn != nil && targetArms != nil && armsIn! < targetArms! - 0.5) {
             let gap = max(
                 (armsIn != nil && targetArms != nil) ? (targetArms! - armsIn!) / targetArms! : 0,
@@ -486,7 +505,7 @@ enum BiometricsEngine {
             )))
         }
 
-        let targetThighs = targets.targetThighsIn ?? waistIn.map { round1($0 * 0.75) }
+        let targetThighs = targets.targetThighsIn ?? referenceWaist.map { round1($0 * 0.75) }
         if (thighsWaist != nil && thighsWaist! < 0.70) || (thighsIn != nil && targetThighs != nil && thighsIn! < targetThighs! - 1.0) {
             let gap = max(
                 (thighsIn != nil && targetThighs != nil) ? (targetThighs! - thighsIn!) / targetThighs! : 0,
@@ -506,7 +525,7 @@ enum BiometricsEngine {
             )))
         }
 
-        let targetCalves = armsIn.map { round1($0 * 0.98) } ?? wristIn.map { round1($0 * 2.5) } ?? waistIn.map { round1($0 * 0.5) }
+        let targetCalves = armsIn.map { round1($0 * 0.98) } ?? wristIn.map { round1($0 * 2.5) } ?? referenceWaist.map { round1($0 * 0.5) }
         if (calvesArms != nil && calvesArms! < 0.92) || (calvesIn != nil && targetCalves != nil && calvesIn! < targetCalves! - 0.5) {
             let gap = max(
                 (calvesIn != nil && targetCalves != nil) ? (targetCalves! - calvesIn!) / targetCalves! : 0,

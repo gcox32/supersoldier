@@ -1,6 +1,6 @@
 # Project: Rebirth — Biometric Training Direction & Leverage Logic
 
-This document summarizes how **Project: Rebirth** translates body measurements into ranked training priorities, matches them against recent workout volume, and selects the highest-leverage exercises from the Armory.
+This document summarizes how **Project: Rebirth** translates body measurements into ranked training priorities, matches them against recent workout volume, and selects the highest-leverage exercises from the Armory—serving the north-star standard defined in [`PHILOSOPHY.md`](./PHILOSOPHY.md).
 
 All logic runs identically in TypeScript ([`shared/src/biometrics.ts`](../shared/src/biometrics.ts)) and Swift ([`ios/ProjectRebirth/Models/BiometricsEngine.swift`](../ios/ProjectRebirth/Models/BiometricsEngine.swift)).
 
@@ -18,11 +18,12 @@ Armory Exercises     ──► Leverage-Ranked Matching ──► Training Presc
 
 ---
 
-## 2. Proportion Ratios Tracked
+## 2. Proportion & Density Gauges Tracked
 
-| Ratio | Formula | Optimal Band | Center Target | Notes |
+| Ratio / Gauge | Formula | Optimal Band | Center Target | Notes |
 | --- | --- | --- | --- | --- |
-| **Waist-to-Height (WHtR)** | `waist / height` | `0.43 – 0.46` *(or `maxWhtr`)* | `0.45` | Primary leanness gauge (`> 0.48` triggers Nutrition `cut` directive) |
+| **Waist-to-Height (WHtR)** | `waist / height` | `0.43 – 0.47` *(or `maxWhtr`)* | `0.45` | Primary leanness gauge (`> maxWhtr` / `0.47` or `BF% > 16%` triggers mini-cut) |
+| **Lean Density (FFMI)** | `LBM / height²` *(norm 1.80m)* | `22.0 – 23.5` *(male)*<br>`18.0 – 19.5` *(female)* | `22.8` *(M)*<br>`18.8` *(F)* | Prevents the "skinny-proportional" blind spot; low FFMI on a lean waist (`WHtR ≤ 0.46`, `BF% ≤ 14.5%`) triggers `lean_bulk` |
 | **Shoulder-to-Waist (φ)** | `shoulders / waist` | `1.60 – 1.64` | `1.618` | Heroic V-taper anchor |
 | **Chest-to-Waist** | `chest / waist` | `1.35 – 1.42` | `1.38` | Upper-torso fullness |
 | **Arms-to-Waist** | `arms / waist` | `0.48 – 0.52` | `0.50` | Upper-arm balance |
@@ -45,14 +46,16 @@ Not all lagging measurements carry equal visual leverage for a superhero silhoue
 
 ### Directive Rules & Weights
 
+Fallback structural inch targets anchor to your **frame's reference waist** (`referenceWaist = height × 0.445`, falling back to current `waist` only if height is missing). This prevents a very slim waist from under-calling needed muscle mass on a taller frame, and prevents temporary waist bloat from inflating upper-body targets, while live proportion ratios still divide by your actual waist.
+
 | Tier | Biometric | Visual Weight | Target Fallback (if no custom target) | Trigger Condition | Mapped `MuscleGroup`s |
 | --- | --- | --- | --- | --- | --- |
-| **Tier 1** | **Shoulders** | `1.50×` | `waist × 1.618` | `shoulders / waist < 1.50` OR `> 1.0"` below target | `shoulders`, `back` |
-| **Tier 1** | **Chest** | `1.25×` | `waist × 1.38` | `chest / waist < 1.30` OR `> 1.0"` below target | `chest` |
-| **Tier 1** | **Thighs** | `1.10×` | `waist × 0.75` | `thighs / waist < 0.70` OR `> 1.0"` below target | `quads`, `hamstrings`, `glutes` |
-| **Tier 1** | **Arms** | `1.00×` | `wrist × 2.5` → `waist × 0.50` | `arms / waist < 0.46` OR `> 0.5"` below target | `biceps`, `triceps` |
+| **Tier 1** | **Shoulders** | `1.50×` | `referenceWaist × 1.618` | `shoulders / waist < 1.50` OR `> 1.0"` below target | `shoulders`, `back` |
+| **Tier 1** | **Chest** | `1.25×` | `referenceWaist × 1.38` | `chest / waist < 1.30` OR `> 1.0"` below target | `chest` |
+| **Tier 1** | **Thighs** | `1.10×` | `referenceWaist × 0.75` | `thighs / waist < 0.70` OR `> 1.0"` below target | `quads`, `hamstrings`, `glutes` |
+| **Tier 1** | **Arms** | `1.00×` | `wrist × 2.5` → `referenceWaist × 0.50` | `arms / waist < 0.46` OR `> 0.5"` below target | `biceps`, `triceps` |
 | **Tier 2** | **Neck** | `0.65×` | `arms × 0.98` → `wrist × 2.45` | `neck / arms < 0.92` OR `> 0.5"` below target | `neck` |
-| **Tier 2** | **Calves** | `0.45×` | `arms × 0.98` → `wrist × 2.5` → `waist × 0.50` | `calves / arms < 0.92` OR `> 0.5"` below target | `calves` |
+| **Tier 2** | **Calves** | `0.45×` | `arms × 0.98` → `wrist × 2.5` → `referenceWaist × 0.50` | `calves / arms < 0.92` OR `> 0.5"` below target | `calves` |
 
 ---
 
