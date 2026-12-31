@@ -1,0 +1,53 @@
+-- ============================================================================
+-- 007: Expand Exercise Armory (+34 Exercises Across All 4 Taxonomy Domains)
+-- Idempotent insert: preserves any existing rows/customizations via ON CONFLICT DO NOTHING.
+-- ============================================================================
+
+insert into public.exercises (id, name, aliases, muscle_group, secondary_muscles, equipment, leverage_tier, cues, movie_ref_quote)
+values
+  -- Compound: Upper Push
+  ('ex-incline-bb-bench', 'Incline Barbell Bench Press', array['Incline Bench', 'Incline BB Bench'], 'chest', array['shoulders', 'triceps'], 'barbell', 'apex', '30–45° incline. Retract shoulder blades, lower bar to upper chest below clavicles, drive straight up.', 'Heavy clavicular pec overload.'),
+  ('ex-flat-db-bench', 'Flat Dumbbell Bench Press', array['DB Bench', 'Dumbbell Bench Press'], 'chest', array['triceps', 'shoulders'], 'dumbbell', 'high', 'Deep controlled stretch at chest level, slight arc inward at top without banging bells together.', 'Joint-friendly horizontal pressing hypertrophy.'),
+  ('ex-pushup', 'Push-Up', array['Pushup', 'Push-Ups'], 'chest', array['triceps', 'shoulders', 'core'], 'bodyweight', 'standard', 'Rigid hollow-body plank, elbows ~45° from ribs, chest to floor, protract scapulae cleanly at lockout.', 'Closed-chain pressing and scapular control.'),
+  ('ex-weighted-dip', 'Weighted Parallel Bar Dip', array['Dips', 'Weighted Dips', 'Chest Dips'], 'chest', array['triceps', 'shoulders'], 'bodyweight', 'apex', 'Slight forward torso lean, descend until shoulders sit just below elbows, drive smoothly to full lockout.', 'Lower-pec sweep and heavy lockout power.'),
+  ('ex-seated-db-ohp', 'Seated Dumbbell Shoulder Press', array['Seated DB OHP', 'DB Shoulder Press'], 'shoulders', array['triceps'], 'dumbbell', 'high', 'Back pad upright, elbows ~30° forward in scapular plane, press overhead without arching lower back.', 'Strict overhead hypertrophy with zero lower-back tax.'),
+  ('ex-close-grip-bench', 'Close-Grip Bench Press', array['CGBP', 'Close Grip Bench'], 'triceps', array['chest', 'shoulders'], 'barbell', 'high', 'Shoulder-width grip, tuck elbows close to ribs, touch lower sternum, lock out powerfully through triceps.', 'Compound triceps mass and pressing lockout.'),
+
+  -- Compound: Upper Pull
+  ('ex-weighted-chinup', 'Weighted Chin-Up', array['Chin-Up', 'Chinup'], 'back', array['biceps', 'core'], 'bodyweight', 'apex', 'Supinated shoulder-width grip, full dead hang at bottom, pull collarbone to bar under strict control.', 'Lower-lat sweep and heavy compound biceps builder.'),
+  ('ex-lat-pulldown', 'Lat Pulldown', array['Cable Pulldown', 'Wide-Grip Pulldown'], 'back', array['biceps'], 'cable', 'high', 'Lock knees under pad, depress shoulders first, drive elbows down toward hips to upper chest.', 'Braced vertical pull for controlled lat volume.'),
+  ('ex-bb-row', 'Bent-Over Barbell Row', array['Barbell Row', 'BB Row', 'Pendlay Row'], 'back', array['biceps', 'core'], 'barbell', 'high', 'Hinge torso to ~30–45°, brace trunk hard, row bar explosively to lower ribs with zero hip heave.', 'Raw upper-back thickness and posterior chain bracing.'),
+  ('ex-single-arm-db-row', 'Single-Arm Dumbbell Row', array['1-Arm DB Row', 'One-Arm DB Row'], 'back', array['biceps', 'core'], 'dumbbell', 'high', 'Brace hand on bench, let shoulder protract into full lat stretch, sweep elbow back toward hip pocket.', 'Unilateral back balance and lat stretch.'),
+  ('ex-inverted-row', 'Inverted Ring Row', array['Inverted Row', 'Bodyweight Row', 'Australian Pull-Up'], 'back', array['biceps', 'core'], 'bodyweight', 'standard', 'Rigid body line from heels to head, pull rings to ribs, squeeze shoulder blades together at top.', 'Closed-chain horizontal pulling counterpart to the push-up.'),
+
+  -- Compound: Lower Body
+  ('ex-front-squat', 'Barbell Front Squat', array['Front Squat'], 'quads', array['glutes', 'core'], 'barbell', 'apex', 'High elbows in front rack, upright torso, knees track forward over toes into full depth.', 'Pure quad dominance and upper-back posture under load.'),
+  ('ex-hack-squat', 'Hack Squat Machine', array['Hack Squat'], 'quads', array['glutes'], 'machine', 'apex', 'Feet low-to-mid on sled, slow 3-second descent into deep knee flexion, drive smoothly without locking knees hard.', 'Maximum quad tension with zero lower-back bottleneck.'),
+  ('ex-leg-press', '45° Leg Press', array['Leg Press'], 'quads', array['glutes'], 'machine', 'high', 'Keep lower back glued to pad throughout, lower sled to deep hip/knee bend, press through full foot.', 'High-volume lower-body overload without axial fatigue.'),
+  ('ex-bulgarian-split-squat', 'Bulgarian Split Squat', array['RFESS', 'Rear-Foot-Elevated Split Squat', 'Split Squat'], 'quads', array['glutes', 'core'], 'dumbbell', 'apex', 'Rear laces on bench, slight forward torso lean, drop back knee straight down and drive through front mid-foot.', 'Unilateral lower-body armor and hip stability.'),
+  ('ex-walking-lunge', 'Dumbbell Walking Lunge', array['Walking Lunges', 'DB Lunge'], 'quads', array['glutes', 'hamstrings'], 'dumbbell', 'high', 'Controlled stride length, gently kiss back knee to floor, drive cleanly into next step without wobbling.', 'Dynamic athletic leg strength and hip locomotion.'),
+  ('ex-trap-bar-dl', 'Trap Bar Deadlift', array['Hex Bar Deadlift', 'Trap Bar DL'], 'quads', array['hamstrings', 'glutes', 'back'], 'barbell', 'apex', 'Center feet inside handles, pack lats, push floor away with balanced knee and hip extension.', 'Balanced total-body force production.'),
+  ('ex-conv-deadlift', 'Conventional Deadlift', array['Deadlift', 'Barbell Deadlift'], 'hamstrings', array['glutes', 'back', 'core'], 'barbell', 'apex', 'Bar over mid-foot, pull slack out of bar before liftoff, wedge hips in and lock out glutes tall.', 'Foundational floor-pulling strength.'),
+
+  -- Isolations (3D Anatomy Coverage)
+  ('ex-overhead-tri-ext', 'Overhead Cable Triceps Extension', array['Overhead Tricep Extension', 'Cable French Press'], 'triceps', '{}', 'cable', 'apex', 'Face away from stack, keep elbows fixed high overhead, allow full stretch behind head before extending smoothly.', 'Lengthened long-head triceps mass.'),
+  ('ex-rear-delt-fly', 'Reverse Pec Deck / Rear Delt Fly', array['Rear Delt Fly', 'Reverse Pec Deck'], 'shoulders', array['back'], 'machine', 'apex', 'Keep chest pressed to pad, sweep handles out wide rather than pinching shoulder blades hard together.', '3D posterior deltoid cap and shoulder balance.'),
+  ('ex-face-pull', 'Cable Face Pull', array['Face Pull', 'Rope Face Pull'], 'shoulders', array['back'], 'cable', 'high', 'Pull rope toward forehead while externally rotating thumbs behind ears; hold 1-second peak contraction.', 'Rear delts, mid-traps, and rotator-cuff armor.'),
+  ('ex-hammer-curl', 'Dumbbell Hammer Curl', array['Hammer Curl', 'Hammer Curls'], 'biceps', array['forearms'], 'dumbbell', 'high', 'Neutral thumbs-up grip, pin elbows to ribs, curl smoothly to target brachialis and brachioradialis.', 'Upper-arm thickness and forearm tie-in.'),
+  ('ex-preacher-curl', 'Preacher Curl', array['EZ-Bar Preacher Curl'], 'biceps', '{}', 'barbell', 'high', 'Lock backs of upper arms flat on pad, control bottom stretch without hyperextending elbows, curl smoothly.', 'Strict short-head biceps tension with zero body English.'),
+  ('ex-leg-extension', 'Seated Leg Extension', array['Leg Extension'], 'quads', '{}', 'machine', 'high', 'Pull hips firmly into seat, drive shins to full lockout with a brief pause, lower with 2-second control.', 'Direct rectus femoris isolation.'),
+  ('ex-seated-leg-curl', 'Seated Leg Curl', array['Seated Hamstring Curl'], 'hamstrings', '{}', 'machine', 'apex', 'Lock lap pad tight over thighs, drive heels back under seat, control full stretched return.', 'Lengthened knee-flexion hamstring hypertrophy.'),
+  ('ex-pec-deck', 'Pec Deck Machine Fly', array['Pec Deck', 'Machine Chest Fly'], 'chest', '{}', 'machine', 'high', 'Chest tall on pad, soft bend in elbows, sweep arms together across sternum with controlled deep stretch.', 'Constant-tension chest adduction.'),
+
+  -- Conditioning (Low-Impact Recovery Swaps)
+  ('ex-incline-walk', 'Incline Treadmill Walk', array['Zone 2 Walk', 'Incline Walk'], 'full_body', array['calves', 'glutes'], 'machine', 'standard', '10–12% incline at brisk conversational pace (Zone 2 HR). Avoid gripping handrails.', 'Zero-pounding aerobic base and recovery engine.'),
+  ('ex-assault-bike', 'Assault Bike 60s Repeats', array['Air Bike Intervals', 'Echo Bike'], 'full_body', array['quads', 'shoulders'], 'machine', 'standard', 'Push and pull arms aggressively in sync with leg drive; sustain hard glycolytic pace for full 60s.', 'Concentric-only anaerobic conditioning without leg pounding.'),
+  ('ex-sled-push', 'Heavy Sled Push Sprint', array['Prowler Push', 'Sled Push'], 'full_body', array['quads', 'glutes', 'calves'], 'other', 'high', '45° forward body lean, arms locked out or bent tight, drive forcefully through balls of feet in crisp bursts.', 'Explosive horizontal acceleration with minimal soreness.'),
+
+  -- Core (All 5 Spokes of Trunk Armor Compass)
+  ('ex-ab-wheel', 'Ab Wheel Rollout', array['Ab Wheel', 'Ab Rollout'], 'core', '{}', 'other', 'apex', 'Posterior pelvic tilt before rolling out, keep ribs tucked down and glutes squeezed—never let lower back sag.', 'Anti-extension trunk armor.'),
+  ('ex-back-extension', '45° Back Extension', array['Back Extension', 'Hyperextension'], 'core', array['glutes', 'hamstrings'], 'bodyweight', 'high', 'Set pad at hip crease, hinge cleanly down, extend up to neutral spine without hyperextending lower back.', 'Posterior spinal erector armor and lower-back durability.'),
+  ('ex-jefferson-curl', 'Jefferson Curl', array['Loaded Jefferson Curl'], 'core', array['hamstrings'], 'barbell', 'high', 'Light load on elevated platform. Tuck chin and articulate slowly vertebra-by-vertebra down and back up.', 'Segmental spinal strength through full flexion-extension.'),
+  ('ex-pallof-press', 'Cable Pallof Press', array['Pallof Press', 'Anti-Rotation Press'], 'core', '{}', 'cable', 'high', 'Stand sideways to chest-height cable, press handle straight out, hold 2 seconds resisting torso rotation.', 'Rotational spine stability under asymmetric tension.'),
+  ('ex-suitcase-carry', 'Heavy Suitcase Carry', array['Suitcase Carry', 'Single-Arm Farmer Carry'], 'core', array['back', 'forearms'], 'dumbbell', 'high', 'Heavy weight in one hand only. Walk tall with level shoulders and zero lean toward or away from the load.', 'Lateral trunk bracing and crushing grip endurance.')
+on conflict (id) do nothing;

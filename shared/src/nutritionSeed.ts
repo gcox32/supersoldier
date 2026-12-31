@@ -234,7 +234,7 @@ export const SEED_MEALS: CompositeMeal[] = [
   },
   {
     id: 'meal-chicken-rice-bowl',
-    name: 'Camp Lehigh Chicken & Rice Bowl',
+    name: 'Chicken & Rice Bowl',
     notes: '6 oz cooked chicken breast, 1.5 cups rice, broccoli, and olive oil.',
     servingsYield: 1,
     isFavorite: true,
