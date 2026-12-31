@@ -5,29 +5,28 @@ import {
   Box,
   Compass,
   Crosshair,
-  Eye,
-  Layers,
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
-import { useStore } from '../lib/store';
-import { SegmentedControl, type SegmentedOption } from './SegmentedControl';
 import {
-  computeNodeRelations,
+  computeCompoundRelations,
   computeRecentSetsByExerciseId,
   FAMILY_META,
-  matchArmoryExercise,
+  makeShortExerciseLabel,
   RELATION_STYLE,
-  TAXONOMY_CATALOG,
+  resolveExerciseTaxonomy,
+  TRACKING_MODE_META,
   X_AXIS_LABELS,
   Z_AXIS_LABELS,
+  type CompoundNodeEntry,
   type MovementFamily,
   type PathFreedomX,
-  type RelatedNode,
+  type RelatedCompoundNode,
   type StabilizationZ,
-  type TaxonomyNode,
   type VectorY,
-} from '../lib/taxonomyPrototype';
+} from '@supersoldier/shared';
+import { useStore } from '../lib/store';
+import { SegmentedControl, type SegmentedOption } from './SegmentedControl';
 
 type CameraPreset = 'iso' | 'xy' | 'yz' | 'xz';
 
@@ -56,22 +55,32 @@ const CAMERA_PRESET_OPTIONS: SegmentedOption<CameraPreset>[] = (
   title: CAMERA_PRESETS[preset].subtitle,
 }));
 
-function nodeToWorldPos(node: TaxonomyNode, allInFamily: TaxonomyNode[]): THREE.Vector3 {
-  const baseX = (node.freedomX - 1.5) * 2.05; // X0..-3.075, X1..-1.025, X2..+1.025, X3..+3.075
-  const baseY = node.vectorY * 1.55; // -3.1 .. +3.1
-  const baseZ = (node.stabilizationZ - 1) * 2.25; // -2.25, 0, +2.25
+function entryToWorldPos(
+  entry: CompoundNodeEntry,
+  allInFamily: CompoundNodeEntry[]
+): THREE.Vector3 {
+  const c = entry.compound;
+  const baseX = (c.freedomX - 1.5) * 2.05;
+  const baseY = c.vectorY * 1.55;
+  const baseZ = (c.stabilizationZ - 1) * 2.25;
 
-  // Offset co-located modifier variants slightly so both nodes remain individually clickable
+  // Fan out co-located exercises cleanly in a small local ring so every node is individually clickable
   const sameCoord = allInFamily.filter(
     (n) =>
-      n.vectorY === node.vectorY &&
-      n.freedomX === node.freedomX &&
-      n.stabilizationZ === node.stabilizationZ
+      n.compound.vectorY === c.vectorY &&
+      n.compound.freedomX === c.freedomX &&
+      n.compound.stabilizationZ === c.stabilizationZ
   );
   if (sameCoord.length > 1) {
-    const idx = sameCoord.findIndex((n) => n.id === node.id);
+    const idx = sameCoord.findIndex((n) => n.exercise.id === entry.exercise.id);
     if (idx > 0) {
-      return new THREE.Vector3(baseX + 0.55 * idx, baseY - 0.24 * idx, baseZ + 0.48 * idx);
+      const angle = ((idx - 1) / Math.max(1, sameCoord.length - 1)) * Math.PI * 1.35 + 0.35;
+      const r = 0.56;
+      return new THREE.Vector3(
+        baseX + Math.cos(angle) * r,
+        baseY - 0.16 * (idx % 2 === 1 ? 1 : -1),
+        baseZ + Math.sin(angle) * r
+      );
     }
   }
   return new THREE.Vector3(baseX, baseY, baseZ);
@@ -81,10 +90,9 @@ export function Taxonomy3DExplorer() {
   const { data } = useStore();
 
   const [family, setFamily] = useState<MovementFamily>('upper_push');
-  const [armoryOnly, setArmoryOnly] = useState(false);
-  const [showAllLabels, setShowAllLabels] = useState(true);
+  const [showAllLabels, setShowAllLabels] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('iso');
-  const [selectedId, setSelectedId] = useState<string>('up-flat-bb');
+  const [selectedId, setSelectedId] = useState<string>('ex-barbell-bench');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -96,49 +104,48 @@ export function Taxonomy3DExplorer() {
     [data.sessions]
   );
 
-  const familyNodes = useMemo(() => {
-    const all = TAXONOMY_CATALOG.filter((n) => n.family === family);
-    if (!armoryOnly) return all;
-    return all.filter((n) => matchArmoryExercise(n, data.exercises) !== null);
-  }, [family, armoryOnly, data.exercises]);
-
-  // Keep selectedId valid when switching family or filter
-  const selectedNode = useMemo(() => {
-    const found = familyNodes.find((n) => n.id === selectedId);
-    if (found) return found;
-    return familyNodes.find((n) => n.isAnchor) ?? familyNodes[0] ?? null;
-  }, [familyNodes, selectedId]);
-
-  useEffect(() => {
-    if (selectedNode && selectedNode.id !== selectedId) {
-      setSelectedId(selectedNode.id);
-    }
-  }, [selectedNode, selectedId]);
-
-  const relations = useMemo<RelatedNode[]>(() => {
-    if (!selectedNode) return [];
-    return computeNodeRelations(selectedNode, familyNodes);
-  }, [selectedNode, familyNodes]);
-
-  const relationById = useMemo(() => {
-    const map = new Map<string, RelatedNode>();
-    for (const rel of relations) map.set(rel.node.id, rel);
-    return map;
-  }, [relations]);
-
-  const armoryMatchMap = useMemo(() => {
-    const map = new Map<string, { exerciseId: string; recentSets: number }>();
-    for (const node of familyNodes) {
-      const matched = matchArmoryExercise(node, data.exercises);
-      if (matched) {
-        map.set(node.id, {
-          exerciseId: matched.id,
-          recentSets: recentSetsByExId.get(matched.id) ?? 0,
+  // Live Armory exercises classified into the 3-plane compound lattice
+  const familyEntries = useMemo<CompoundNodeEntry[]>(() => {
+    const list: CompoundNodeEntry[] = [];
+    for (const ex of data.exercises) {
+      const resolved = resolveExerciseTaxonomy(ex);
+      if (resolved.domains.includes('compound') && resolved.compound?.family === family) {
+        list.push({
+          exercise: ex,
+          shortLabel: makeShortExerciseLabel(ex.name),
+          domains: resolved.domains,
+          compound: resolved.compound,
+          taxonomySource: resolved.taxonomySource,
+          trackingMode: resolved.trackingMode,
         });
       }
     }
+    // Anchors first so anchor always sits at the exact coordinate center
+    return list.sort((a, b) => Number(Boolean(b.compound.isAnchor)) - Number(Boolean(a.compound.isAnchor)));
+  }, [data.exercises, family]);
+
+  const selectedEntry = useMemo(() => {
+    const found = familyEntries.find((n) => n.exercise.id === selectedId);
+    if (found) return found;
+    return familyEntries.find((n) => n.compound.isAnchor) ?? familyEntries[0] ?? null;
+  }, [familyEntries, selectedId]);
+
+  useEffect(() => {
+    if (selectedEntry && selectedEntry.exercise.id !== selectedId) {
+      setSelectedId(selectedEntry.exercise.id);
+    }
+  }, [selectedEntry, selectedId]);
+
+  const relations = useMemo<RelatedCompoundNode[]>(() => {
+    if (!selectedEntry) return [];
+    return computeCompoundRelations(selectedEntry, familyEntries);
+  }, [selectedEntry, familyEntries]);
+
+  const relationById = useMemo(() => {
+    const map = new Map<string, RelatedCompoundNode>();
+    for (const rel of relations) map.set(rel.entry.exercise.id, rel);
     return map;
-  }, [familyNodes, data.exercises, recentSetsByExId]);
+  }, [relations]);
 
   function triggerPreset(preset: CameraPreset) {
     setCameraPreset(preset);
@@ -149,15 +156,13 @@ export function Taxonomy3DExplorer() {
     };
   }
 
-  // Refs so the Three.js scene loop always reads fresh state without tearing down WebGL on click
-  const selectedIdRef = useRef<string | null>(selectedNode?.id ?? null);
+  const selectedIdRef = useRef<string | null>(selectedEntry?.exercise.id ?? null);
   const hoveredIdRef = useRef<string | null>(hoveredId);
   const showAllLabelsRef = useRef<boolean>(showAllLabels);
-  selectedIdRef.current = selectedNode?.id ?? null;
+  selectedIdRef.current = selectedEntry?.exercise.id ?? null;
   hoveredIdRef.current = hoveredId;
   showAllLabelsRef.current = showAllLabels;
 
-  // Build / rebuild Three.js scene when familyNodes or relations change
   useEffect(() => {
     const container = mountRef.current;
     const labelLayer = labelLayerRef.current;
@@ -190,15 +195,12 @@ export function Taxonomy3DExplorer() {
     controls.maxDistance = 20;
     controls.target.set(0, 0, 0);
 
-    // Cancel camera preset animation if user drags manually
     const onControlStart = () => {
       cameraGoalRef.current = null;
     };
     controls.addEventListener('start', onControlStart);
 
-    // Lighting
-    const ambient = new THREE.AmbientLight('#EDE4CE', 0.85);
-    scene.add(ambient);
+    scene.add(new THREE.AmbientLight('#EDE4CE', 0.85));
     const keyLight = new THREE.DirectionalLight('#67E8F9', 1.1);
     keyLight.position.set(8, 12, 10);
     scene.add(keyLight);
@@ -206,25 +208,14 @@ export function Taxonomy3DExplorer() {
     rimLight.position.set(-10, -4, -8);
     scene.add(rimLight);
 
-    // -----------------------------------------------------------------------
-    // 1. Tactical 3D Lattice & Color-Coded Axis Rails
-    // -----------------------------------------------------------------------
+    // 3D Lattice & Axis Rails
     const xCoords = [-3.075, -1.025, 1.025, 3.075];
     const yCoords = [-3.1, -1.55, 0, 1.55, 3.1];
     const zCoords = [-2.25, 0, 2.25];
 
-    const gridMat = new THREE.LineBasicMaterial({
-      color: '#2A362A',
-      transparent: true,
-      opacity: 0.45,
-    });
-    const zeroPlaneMat = new THREE.LineBasicMaterial({
-      color: '#38BDF8',
-      transparent: true,
-      opacity: 0.22,
-    });
+    const gridMat = new THREE.LineBasicMaterial({ color: '#2A362A', transparent: true, opacity: 0.45 });
+    const zeroPlaneMat = new THREE.LineBasicMaterial({ color: '#38BDF8', transparent: true, opacity: 0.22 });
 
-    // Horizontal Y=0 reference plane + floor Y=-3.1 grid
     const buildGridPlane = (yVal: number, mat: THREE.LineBasicMaterial) => {
       const pts: THREE.Vector3[] = [];
       for (const x of xCoords) {
@@ -233,74 +224,67 @@ export function Taxonomy3DExplorer() {
       for (const z of zCoords) {
         pts.push(new THREE.Vector3(xCoords[0], yVal, z), new THREE.Vector3(xCoords[3], yVal, z));
       }
-      const geom = new THREE.BufferGeometry().setFromPoints(pts);
-      scene.add(new THREE.LineSegments(geom, mat));
+      scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), mat));
     };
 
     buildGridPlane(-3.1, gridMat);
     buildGridPlane(0, zeroPlaneMat);
     buildGridPlane(3.1, gridMat);
 
-    // Vertical lattice pillars at corners and center
     const pillarPts: THREE.Vector3[] = [];
     for (const x of [xCoords[0], xCoords[3]]) {
       for (const z of [zCoords[0], zCoords[2]]) {
         pillarPts.push(new THREE.Vector3(x, yCoords[0], z), new THREE.Vector3(x, yCoords[4], z));
       }
     }
-    scene.add(
-      new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pillarPts), gridMat)
-    );
+    scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pillarPts), gridMat));
 
-    // Primary color-coded axis edges along the outer corner (-X, -Y, -Z)
     const addAxisRail = (from: THREE.Vector3, to: THREE.Vector3, hex: string) => {
-      const geom = new THREE.BufferGeometry().setFromPoints([from, to]);
-      const mat = new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity: 0.85 });
-      scene.add(new THREE.Line(geom, mat));
+      scene.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([from, to]),
+          new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity: 0.85 })
+        )
+      );
     };
-    // Y-axis (Emerald)
     addAxisRail(
       new THREE.Vector3(xCoords[0] - 0.35, yCoords[0], zCoords[0] - 0.35),
       new THREE.Vector3(xCoords[0] - 0.35, yCoords[4] + 0.3, zCoords[0] - 0.35),
       '#4ADE80'
     );
-    // X-axis (Vita-Ray Cyan)
     addAxisRail(
       new THREE.Vector3(xCoords[0], yCoords[0] - 0.25, zCoords[2] + 0.35),
       new THREE.Vector3(xCoords[3] + 0.35, yCoords[0] - 0.25, zCoords[2] + 0.35),
       '#38BDF8'
     );
-    // Z-axis (Tarnished Brass)
     addAxisRail(
       new THREE.Vector3(xCoords[3] + 0.35, yCoords[0] - 0.25, zCoords[0]),
       new THREE.Vector3(xCoords[3] + 0.35, yCoords[0] - 0.25, zCoords[2] + 0.35),
       '#C5A059'
     );
 
-    // -----------------------------------------------------------------------
-    // 2. Exercise Nodes + Canonical Anchor Rings + Relationship Edges
-    // -----------------------------------------------------------------------
+    // Live Armory Compound Nodes
     const nodePositions = new Map<string, THREE.Vector3>();
     const pickableMeshes: THREE.Mesh[] = [];
     let pulseAura: THREE.Mesh | null = null;
 
-    for (const node of familyNodes) {
-      const pos = nodeToWorldPos(node, familyNodes);
-      nodePositions.set(node.id, pos);
+    for (const entry of familyEntries) {
+      const id = entry.exercise.id;
+      const pos = entryToWorldPos(entry, familyEntries);
+      nodePositions.set(id, pos);
 
-      const isSelected = node.id === selectedNode?.id;
-      const relation = relationById.get(node.id);
-      const armoryInfo = armoryMatchMap.get(node.id);
-      const inArmory = Boolean(armoryInfo);
+      const isSelected = id === selectedEntry?.exercise.id;
+      const relation = relationById.get(id);
+      const recentSets = recentSetsByExId.get(id) ?? 0;
 
-      const radius = isSelected ? 0.26 : node.isAnchor ? 0.21 : 0.16;
-      const geom = node.isAnchor
+      const radius = isSelected ? 0.26 : entry.compound.isAnchor ? 0.21 : 0.16;
+      const geom = entry.compound.isAnchor
         ? new THREE.OctahedronGeometry(radius * 1.15, 0)
         : new THREE.SphereGeometry(radius, 20, 20);
 
-      let color = '#6E7A6E';
-      let emissive = '#182018';
-      let emissiveIntensity = 0.35;
+      let color = recentSets > 0 ? '#38BDF8' : '#7C8E7E';
+      let emissive = recentSets > 0 ? '#0E3A4D' : '#182018';
+      let emissiveIntensity = recentSets > 0 ? 0.6 : 0.35;
 
       if (isSelected) {
         color = '#67E8F9';
@@ -310,92 +294,89 @@ export function Taxonomy3DExplorer() {
         color = RELATION_STYLE[relation.kind].colorHex;
         emissive = color;
         emissiveIntensity = 0.55;
-      } else if (inArmory) {
-        color = '#38BDF8';
-        emissive = '#0E3A4D';
-        emissiveIntensity = 0.65;
-      } else if (node.isAnchor) {
+      } else if (entry.compound.isAnchor) {
         color = '#C5A059';
         emissive = '#3D3118';
-        emissiveIntensity = 0.45;
+        emissiveIntensity = 0.5;
       }
 
-      const mat = new THREE.MeshStandardMaterial({
-        color,
-        emissive,
-        emissiveIntensity,
-        roughness: 0.3,
-        metalness: 0.25,
-      });
-
-      const mesh = new THREE.Mesh(geom, mat);
+      const mesh = new THREE.Mesh(
+        geom,
+        new THREE.MeshStandardMaterial({
+          color,
+          emissive,
+          emissiveIntensity,
+          roughness: 0.3,
+          metalness: 0.25,
+        })
+      );
       mesh.position.copy(pos);
-      mesh.userData = { nodeId: node.id };
+      mesh.userData = { nodeId: id };
       scene.add(mesh);
       pickableMeshes.push(mesh);
 
-      // Subtle vertical drop-line to Y=0 plane for spatial depth perception
-      const dropGeom = new THREE.BufferGeometry().setFromPoints([
-        pos,
-        new THREE.Vector3(pos.x, 0, pos.z),
-      ]);
-      const dropMat = new THREE.LineBasicMaterial({
-        color: isSelected ? '#38BDF8' : '#2E382E',
-        transparent: true,
-        opacity: isSelected ? 0.55 : 0.25,
-      });
-      scene.add(new THREE.Line(dropGeom, dropMat));
+      // Vertical drop-line to Y=0 plane
+      scene.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([pos, new THREE.Vector3(pos.x, 0, pos.z)]),
+          new THREE.LineBasicMaterial({
+            color: isSelected ? '#38BDF8' : '#2E382E',
+            transparent: true,
+            opacity: isSelected ? 0.55 : 0.22,
+          })
+        )
+      );
 
-      // Canonical Anchor brass halo ring
-      if (node.isAnchor) {
-        const ringGeom = new THREE.TorusGeometry(radius * 1.65, 0.018, 10, 32);
-        const ringMat = new THREE.MeshBasicMaterial({
-          color: isSelected ? '#67E8F9' : '#C5A059',
-          transparent: true,
-          opacity: isSelected ? 0.9 : 0.6,
-        });
-        const ring = new THREE.Mesh(ringGeom, ringMat);
+      if (entry.compound.isAnchor) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(radius * 1.65, 0.018, 10, 32),
+          new THREE.MeshBasicMaterial({
+            color: isSelected ? '#67E8F9' : '#C5A059',
+            transparent: true,
+            opacity: isSelected ? 0.9 : 0.6,
+          })
+        );
         ring.position.copy(pos);
         ring.rotation.x = Math.PI / 2;
         scene.add(ring);
       }
 
-      // Selected pulsing glow sphere
       if (isSelected) {
-        const auraGeom = new THREE.SphereGeometry(radius * 1.85, 20, 20);
-        const auraMat = new THREE.MeshBasicMaterial({
-          color: '#38BDF8',
-          transparent: true,
-          opacity: 0.16,
-          wireframe: true,
-        });
-        pulseAura = new THREE.Mesh(auraGeom, auraMat);
+        pulseAura = new THREE.Mesh(
+          new THREE.SphereGeometry(radius * 1.85, 20, 20),
+          new THREE.MeshBasicMaterial({
+            color: '#38BDF8',
+            transparent: true,
+            opacity: 0.16,
+            wireframe: true,
+          })
+        );
         pulseAura.position.copy(pos);
         scene.add(pulseAura);
       }
     }
 
-    // Draw edges from selectedNode to related nodes
-    if (selectedNode) {
-      const origin = nodePositions.get(selectedNode.id);
+    if (selectedEntry) {
+      const origin = nodePositions.get(selectedEntry.exercise.id);
       if (origin) {
         for (const rel of relations) {
-          const dest = nodePositions.get(rel.node.id);
+          const dest = nodePositions.get(rel.entry.exercise.id);
           if (!dest) continue;
-          const edgeGeom = new THREE.BufferGeometry().setFromPoints([origin, dest]);
-          const edgeMat = new THREE.LineBasicMaterial({
-            color: RELATION_STYLE[rel.kind].colorHex,
-            transparent: true,
-            opacity: rel.kind === 'direct_swap' || rel.kind === 'stabilization_swap' ? 0.9 : 0.65,
-          });
-          scene.add(new THREE.Line(edgeGeom, edgeMat));
+          scene.add(
+            new THREE.Line(
+              new THREE.BufferGeometry().setFromPoints([origin, dest]),
+              new THREE.LineBasicMaterial({
+                color: RELATION_STYLE[rel.kind].colorHex,
+                transparent: true,
+                opacity: rel.kind === 'direct_swap' || rel.kind === 'stabilization_swap' ? 0.9 : 0.65,
+              })
+            )
+          );
         }
       }
     }
 
-    // -----------------------------------------------------------------------
-    // 3. Projected HTML Labels (Nodes + Axis Ticks)
-    // -----------------------------------------------------------------------
+    // Projected HTML Labels
     labelLayer.innerHTML = '';
     const projectedItems: Array<{
       el: HTMLElement;
@@ -404,7 +385,6 @@ export function Taxonomy3DExplorer() {
       nodeId?: string;
     }> = [];
 
-    // Axis end labels
     const axisLabels: Array<{ text: string; pos: THREE.Vector3; colorClass: string }> = [
       {
         text: `▲ Y: ${FAMILY_META[family].yAxisTitle}`,
@@ -431,7 +411,6 @@ export function Taxonomy3DExplorer() {
       projectedItems.push({ el, worldPos: ax.pos, alwaysVisible: true });
     }
 
-    // Y-axis tick labels
     ([-2, -1, 0, 1, 2] as VectorY[]).forEach((yVal) => {
       const info = FAMILY_META[family].yLabels[yVal];
       const el = document.createElement('div');
@@ -446,7 +425,6 @@ export function Taxonomy3DExplorer() {
       });
     });
 
-    // X-axis tick labels
     ([0, 1, 2, 3] as PathFreedomX[]).forEach((xVal) => {
       const el = document.createElement('div');
       el.className =
@@ -460,7 +438,6 @@ export function Taxonomy3DExplorer() {
       });
     });
 
-    // Z-axis tick labels
     ([0, 1, 2] as StabilizationZ[]).forEach((zVal) => {
       const el = document.createElement('div');
       el.className =
@@ -474,13 +451,12 @@ export function Taxonomy3DExplorer() {
       });
     });
 
-    // Exercise node labels (clickable!)
-    for (const node of familyNodes) {
-      const pos = nodePositions.get(node.id);
+    for (const entry of familyEntries) {
+      const id = entry.exercise.id;
+      const pos = nodePositions.get(id);
       if (!pos) continue;
-      const isSelected = node.id === selectedNode?.id;
-      const rel = relationById.get(node.id);
-      const inArmory = armoryMatchMap.has(node.id);
+      const isSelected = id === selectedEntry?.exercise.id;
+      const rel = relationById.get(id);
 
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -489,30 +465,26 @@ export function Taxonomy3DExplorer() {
           ? 'z-20 border border-[#38BDF8] bg-[#0E3A4D]/95 font-semibold text-[#67E8F9] shadow-lg'
           : rel
             ? 'z-10 border border-[#2E382E] bg-[#121612]/90 text-[#EDE4CE] hover:border-[#38BDF8]/60'
-            : inArmory
-              ? 'border border-[#38BDF8]/30 bg-[#121612]/80 text-[#B3AA95] hover:text-[#EDE4CE]'
-              : 'border border-transparent bg-[#0E110E]/70 text-[#7A7566] hover:text-[#EDE4CE]'
+            : 'border border-[#2E382E]/60 bg-[#0E110E]/75 text-[#B3AA95] hover:text-[#EDE4CE]'
       }`;
-      btn.textContent = node.shortLabel;
+      btn.textContent = entry.shortLabel;
       btn.onclick = (e) => {
         e.stopPropagation();
-        setSelectedId(node.id);
+        setSelectedId(id);
       };
-      btn.onmouseenter = () => setHoveredId(node.id);
-      btn.onmouseleave = () => setHoveredId((prev) => (prev === node.id ? null : prev));
+      btn.onmouseenter = () => setHoveredId(id);
+      btn.onmouseleave = () => setHoveredId((prev) => (prev === id ? null : prev));
 
       labelLayer.appendChild(btn);
       projectedItems.push({
         el: btn,
         worldPos: pos.clone(),
         alwaysVisible: isSelected || Boolean(rel),
-        nodeId: node.id,
+        nodeId: id,
       });
     }
 
-    // -----------------------------------------------------------------------
-    // 4. Raycasting for 3D Mesh Hover & Click
-    // -----------------------------------------------------------------------
+    // Raycasting
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
@@ -543,13 +515,12 @@ export function Taxonomy3DExplorer() {
 
     const onPointerUp = (ev: PointerEvent) => {
       const moved = Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y);
-      if (moved > 6) return; // Ignore drag-orbit releases
+      if (moved > 6) return;
       updatePointer(ev);
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(pickableMeshes, false);
       if (hits.length > 0) {
-        const hitId = hits[0].object.userData.nodeId as string;
-        setSelectedId(hitId);
+        setSelectedId(hits[0].object.userData.nodeId as string);
       }
     };
 
@@ -557,7 +528,6 @@ export function Taxonomy3DExplorer() {
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    // Resize observer
     const resizeObserver = new ResizeObserver(() => {
       if (!container) return;
       const w = container.clientWidth || 720;
@@ -568,16 +538,12 @@ export function Taxonomy3DExplorer() {
     });
     resizeObserver.observe(container);
 
-    // -----------------------------------------------------------------------
-    // 5. Render Loop
-    // -----------------------------------------------------------------------
     let rafId = 0;
     const tempVec = new THREE.Vector3();
 
     const animate = (timeMs: number) => {
       rafId = requestAnimationFrame(animate);
 
-      // Smooth camera preset lerp
       if (cameraGoalRef.current) {
         camera.position.lerp(cameraGoalRef.current.pos, 0.1);
         controls.target.lerp(cameraGoalRef.current.target, 0.1);
@@ -597,7 +563,6 @@ export function Taxonomy3DExplorer() {
       controls.update();
       renderer.render(scene, camera);
 
-      // Update projected HTML labels
       const w = renderer.domElement.clientWidth;
       const h = renderer.domElement.clientHeight;
       for (const item of projectedItems) {
@@ -635,7 +600,7 @@ export function Taxonomy3DExplorer() {
       controls.dispose();
       renderer.dispose();
     };
-  }, [family, familyNodes, selectedNode, relations, relationById, armoryMatchMap]);
+  }, [family, familyEntries, selectedEntry, relations, relationById, recentSetsByExId]);
 
   const groupedRelations = useMemo(() => {
     return {
@@ -646,75 +611,63 @@ export function Taxonomy3DExplorer() {
     };
   }, [relations]);
 
-  const selectedArmoryInfo = selectedNode ? armoryMatchMap.get(selectedNode.id) : undefined;
+  const selectedRecentSets = selectedEntry ? (recentSetsByExId.get(selectedEntry.exercise.id) ?? 0) : 0;
 
   return (
     <div className="space-y-4">
       {/* Top Control Bar */}
-      <div className="ssr-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-3.5">
-        {/* Movement Family Switcher */}
+      <div className="ssr-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-3.5 py-2.5">
         <SegmentedControl
           options={FAMILY_OPTIONS}
           value={family}
           onChange={setFamily}
+          size="md"
           surface="inset"
           aria-label="Movement family"
         />
 
-        {/* Camera Presets + Filters */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <SegmentedControl
             options={CAMERA_PRESET_OPTIONS}
             value={cameraPreset}
             onChange={triggerPreset}
             size="sm"
             surface="inset"
-            aria-label="Camera preset"
+            aria-label="3D camera plane preset"
           />
 
           <button
             type="button"
-            onClick={() => setArmoryOnly((v) => !v)}
-            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[10px] uppercase transition cursor-pointer ${
-              armoryOnly
-                ? 'border-[#C5A059]/50 bg-[#3D3118]/70 text-[#E2C07A]'
-                : 'border-[#2E382E] bg-[#0E110E] text-[#B3AA95] hover:text-[#EDE4CE]'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" />
-            {armoryOnly ? 'Armory Only' : 'Full Catalog'}
-          </button>
-
-          <button
-            type="button"
+            role="switch"
+            aria-checked={showAllLabels}
             onClick={() => setShowAllLabels((v) => !v)}
-            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[10px] uppercase transition cursor-pointer ${
-              showAllLabels
-                ? 'border-[#38BDF8]/40 bg-[#0E3A4D]/40 text-[#67E8F9]'
-                : 'border-[#2E382E] bg-[#0E110E] text-[#7A7566] hover:text-[#EDE4CE]'
-            }`}
+            className="flex items-center gap-2 pl-1 cursor-pointer group"
           >
-            <Eye className="h-3.5 w-3.5" />
-            Labels
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#B3AA95] transition group-hover:text-[#EDE4CE]">
+              Labels
+            </span>
+            <span
+              className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors ${
+                showAllLabels
+                  ? 'border-[#38BDF8]/60 bg-[#0E3A4D]'
+                  : 'border-[#2E382E] bg-[#0E110E]'
+              }`}
+            >
+              <span
+                className={`inline-block h-2.5 w-2.5 rounded-full transition-transform ${
+                  showAllLabels
+                    ? 'translate-x-3.5 bg-[#67E8F9]'
+                    : 'translate-x-0.5 bg-[#7A7566]'
+                }`}
+              />
+            </span>
           </button>
         </div>
       </div>
 
       {/* Main 3D Viewport + Tactical Dossier Inspector */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* 3D Canvas Viewport */}
         <div className="ssr-card relative min-w-0 overflow-hidden rounded-xl lg:col-span-8">
-          {/* HUD Top-Left Overlay */}
-          <div className="pointer-events-none absolute left-3.5 top-3 z-20 flex items-center gap-2">
-            <span className="rounded border border-[#38BDF8]/35 bg-[#0E110E]/85 px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-[#67E8F9]">
-              {FAMILY_META[family].codename}
-            </span>
-            <span className="rounded border border-[#2E382E] bg-[#0E110E]/80 px-2 py-0.5 font-mono text-[10px] text-[#7A7566]">
-              DRAG TO ORBIT // SCROLL TO ZOOM // CLICK NODE
-            </span>
-          </div>
-
-          {/* Reset Camera Button */}
           <button
             type="button"
             onClick={() => triggerPreset('iso')}
@@ -724,13 +677,14 @@ export function Taxonomy3DExplorer() {
             <RotateCcw className="h-3 w-3" /> Reset
           </button>
 
-          {/* WebGL Canvas + Projected Label Layer */}
           <div className="relative h-[540px] w-full select-none">
             <div ref={mountRef} className="h-full w-full" />
-            <div ref={labelLayerRef} className="pointer-events-none absolute inset-0 overflow-hidden [&>button]:pointer-events-auto" />
+            <div
+              ref={labelLayerRef}
+              className="pointer-events-none absolute inset-0 overflow-hidden [&>button]:pointer-events-auto"
+            />
           </div>
 
-          {/* Bottom Legend Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2E382E] bg-[#0E110E]/90 px-4 py-2.5 font-mono text-[10px] text-[#B3AA95]">
             <div className="flex flex-wrap items-center gap-4">
               <span className="flex items-center gap-1.5">
@@ -755,78 +709,67 @@ export function Taxonomy3DExplorer() {
               </span>
             </div>
             <span className="text-[#7A7566]">
-              {familyNodes.length} nodes ({armoryMatchMap.size} in Armory)
+              Drag to orbit · Scroll to zoom · Click node · {familyEntries.length} lifts
             </span>
           </div>
         </div>
 
         {/* Right Dossier Inspector */}
         <div className="ssr-card flex h-[584px] min-w-0 flex-col rounded-xl p-4 lg:col-span-4">
-          {selectedNode ? (
+          {selectedEntry ? (
             <>
-              {/* Selected Header */}
               <div className="border-b border-[#2E382E] pb-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {selectedNode.isAnchor && (
-                        <span className="inline-flex items-center gap-1 rounded border border-[#C5A059]/50 bg-[#3D3118]/70 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#E2C07A]">
-                          <Compass className="h-2.5 w-2.5" /> Canonical Anchor
-                        </span>
-                      )}
-                      {selectedArmoryInfo ? (
-                        <span className="inline-flex items-center gap-1 rounded border border-[#38BDF8]/40 bg-[#0E3A4D]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#67E8F9]">
-                          <Sparkles className="h-2.5 w-2.5" /> In Armory
-                          {selectedArmoryInfo.recentSets > 0
-                            ? ` · ${selectedArmoryInfo.recentSets} sets / 14d`
-                            : ''}
-                        </span>
-                      ) : (
-                        <span className="rounded border border-[#2E382E] bg-[#0E110E] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#7A7566]">
-                          Catalog Reference
-                        </span>
-                      )}
-                    </div>
-                    <h2 className="mt-1.5 font-[Oswald] text-xl font-bold uppercase tracking-wide text-[#EDE4CE]">
-                      {selectedNode.name}
-                    </h2>
-                  </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {selectedEntry.compound.isAnchor && (
+                    <span className="inline-flex items-center gap-1 rounded border border-[#C5A059]/50 bg-[#3D3118]/70 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#E2C07A]">
+                      <Compass className="h-2.5 w-2.5" /> Canonical Anchor
+                    </span>
+                  )}
+                  <span className="rounded border border-[#2E382E] bg-[#0E110E] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#B3AA95]">
+                    {selectedEntry.taxonomySource}
+                  </span>
+                  {selectedRecentSets > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded border border-[#38BDF8]/40 bg-[#0E3A4D]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#67E8F9]">
+                      <Sparkles className="h-2.5 w-2.5" /> {selectedRecentSets} sets / 14d
+                    </span>
+                  )}
                 </div>
+                <h2 className="mt-1.5 font-[Oswald] text-xl font-bold uppercase tracking-wide text-[#EDE4CE]">
+                  {selectedEntry.exercise.name}
+                </h2>
 
-                {/* Coordinate Readout */}
                 <div className="mt-2.5 grid grid-cols-3 gap-1.5">
                   <div className="rounded-lg border border-[#2E382E] bg-[#0E110E] p-2">
                     <p className="font-mono text-[9px] uppercase text-[#4ADE80]">Plane Y</p>
                     <p className="mt-0.5 font-mono text-xs font-semibold text-[#EDE4CE]">
-                      {FAMILY_META[family].yLabels[selectedNode.vectorY].angle}
+                      {FAMILY_META[family].yLabels[selectedEntry.compound.vectorY].angle}
                     </p>
                     <p className="truncate font-mono text-[9px] text-[#7A7566]">
-                      {FAMILY_META[family].yLabels[selectedNode.vectorY].short}
+                      {FAMILY_META[family].yLabels[selectedEntry.compound.vectorY].short}
                     </p>
                   </div>
                   <div className="rounded-lg border border-[#2E382E] bg-[#0E110E] p-2">
                     <p className="font-mono text-[9px] uppercase text-[#38BDF8]">Plane X</p>
                     <p className="mt-0.5 font-mono text-xs font-semibold text-[#EDE4CE]">
-                      {X_AXIS_LABELS[selectedNode.freedomX].short}
+                      {X_AXIS_LABELS[selectedEntry.compound.freedomX].short}
                     </p>
                     <p className="truncate font-mono text-[9px] text-[#7A7566]">
-                      {selectedNode.equipment}
+                      {selectedEntry.exercise.equipment}
                     </p>
                   </div>
                   <div className="rounded-lg border border-[#2E382E] bg-[#0E110E] p-2">
                     <p className="font-mono text-[9px] uppercase text-[#C5A059]">Plane Z</p>
                     <p className="mt-0.5 font-mono text-xs font-semibold text-[#EDE4CE]">
-                      {Z_AXIS_LABELS[selectedNode.stabilizationZ].short}
+                      {Z_AXIS_LABELS[selectedEntry.compound.stabilizationZ].short}
                     </p>
                     <p className="truncate font-mono text-[9px] text-[#7A7566]">
-                      {selectedNode.anchorName}
+                      {selectedEntry.compound.anchorName}
                     </p>
                   </div>
                 </div>
 
-                {/* Domains & Modifiers */}
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  {selectedNode.domains.map((dom) => (
+                  {selectedEntry.domains.map((dom) => (
                     <span
                       key={dom}
                       className="rounded border border-[#2E382E] bg-[#121612] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#B3AA95]"
@@ -834,7 +777,10 @@ export function Taxonomy3DExplorer() {
                       domain:{dom}
                     </span>
                   ))}
-                  {selectedNode.modifiers?.map((mod) => (
+                  <span className="rounded border border-[#38BDF8]/30 bg-[#0E3A4D]/35 px-1.5 py-0.5 font-mono text-[9px] text-[#67E8F9]">
+                    {TRACKING_MODE_META[selectedEntry.trackingMode].label}
+                  </span>
+                  {selectedEntry.compound.modifiers?.map((mod) => (
                     <span
                       key={mod}
                       className="rounded border border-[#F472B6]/40 bg-[#3B182C]/50 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#F9A8D4]"
@@ -844,10 +790,11 @@ export function Taxonomy3DExplorer() {
                   ))}
                 </div>
 
-                <p className="mt-2 text-xs leading-relaxed text-[#B3AA95]">{selectedNode.notes}</p>
+                <p className="mt-2 text-xs leading-relaxed text-[#B3AA95]">
+                  {selectedEntry.exercise.movieRefQuote || selectedEntry.exercise.cues}
+                </p>
               </div>
 
-              {/* Related Nodes List (Zero Hover Deadspace per DESIGN.md) */}
               <div className="mt-3 flex-1 space-y-3 overflow-y-auto pr-1">
                 {(
                   [
@@ -871,14 +818,14 @@ export function Taxonomy3DExplorer() {
                       <div className="space-y-1.5">
                         {items.map((rel) => (
                           <button
-                            key={rel.node.id}
+                            key={rel.entry.exercise.id}
                             type="button"
-                            onClick={() => setSelectedId(rel.node.id)}
+                            onClick={() => setSelectedId(rel.entry.exercise.id)}
                             className="relative flex w-full flex-col rounded-lg border border-[#2E382E] bg-[#0E110E] px-2.5 py-2 text-left transition cursor-pointer hover:border-[#3F4D3F] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.375rem+1px)]"
                           >
                             <div className="flex w-full items-center justify-between gap-2">
                               <span className="truncate text-xs font-medium text-[#EDE4CE]">
-                                {rel.node.name}
+                                {rel.entry.exercise.name}
                               </span>
                               <span
                                 className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] ${style.badgeClass}`}
@@ -900,8 +847,7 @@ export function Taxonomy3DExplorer() {
                   <div className="rounded-lg border border-dashed border-[#2E382E] p-4 text-center">
                     <Crosshair className="mx-auto h-5 w-5 text-[#7A7566]" />
                     <p className="mt-1.5 font-mono text-[11px] text-[#7A7566]">
-                      No neighboring nodes in the current filter. Toggle &ldquo;Full Catalog&rdquo;
-                      to see all biomechanical swaps.
+                      No adjacent Armory lifts in this coordinate neighborhood yet.
                     </p>
                   </div>
                 )}
@@ -911,7 +857,7 @@ export function Taxonomy3DExplorer() {
             <div className="flex flex-1 flex-col items-center justify-center text-center">
               <Box className="h-8 w-8 text-[#7A7566]" />
               <p className="mt-2 font-mono text-xs text-[#7A7566]">
-                Select any exercise node in the 3D lattice.
+                No compound exercises in this movement family yet.
               </p>
             </div>
           )}

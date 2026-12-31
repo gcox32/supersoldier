@@ -1,27 +1,33 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Compass,
   Flame,
   Gauge,
   Sparkles,
 } from 'lucide-react';
-import { useStore } from '../lib/store';
-import { SegmentedControl, type SegmentedOption } from './SegmentedControl';
-import { computeRecentSetsByExerciseId } from '../lib/taxonomyPrototype';
 import {
-  CONDITIONING_CATALOG,
-  CORE_CATALOG,
+  computeRecentSetsByExerciseId,
   ENERGY_SYSTEM_META,
   IMPACT_LOAD_META,
-  matchCatalogArmory,
+  makeShortExerciseLabel,
+  resolveExerciseTaxonomy,
   TRACKING_MODE_META,
   TRUNK_FUNCTION_META,
-  type ConditioningItem,
-  type CoreItem,
+  type ConditioningMetadata,
+  type CoreMetadata,
   type EnergySystem,
+  type Exercise,
   type ImpactLoad,
+  type TrackingMode,
   type TrunkFunction,
-} from '../lib/conditioningCorePrototype';
+} from '@supersoldier/shared';
+import { useStore } from '../lib/store';
+import { SegmentedControl, type SegmentedOption } from './SegmentedControl';
+
+const SUB_VIEW_OPTIONS: SegmentedOption<'conditioning' | 'core'>[] = [
+  { value: 'conditioning', label: 'Conditioning Matrix' },
+  { value: 'core', label: 'Core Armor Compass' },
+];
 
 const ENERGY_ORDER: EnergySystem[] = [
   'aerobic_base',
@@ -40,82 +46,120 @@ const TRUNK_ORDER: TrunkFunction[] = [
   'lateral_carry',
 ];
 
-type CondCoreSubView = 'conditioning' | 'core';
+interface LiveConditioningEntry {
+  exercise: Exercise;
+  shortLabel: string;
+  conditioning: ConditioningMetadata;
+  trackingMode: TrackingMode;
+  alsoCompound: boolean;
+  recentSets: number;
+}
 
-const SUB_VIEW_OPTIONS: SegmentedOption<CondCoreSubView>[] = [
-  { value: 'conditioning', label: 'Conditioning Matrix' },
-  { value: 'core', label: 'Core Armor Compass' },
-];
+interface LiveCoreEntry {
+  exercise: Exercise;
+  shortLabel: string;
+  core: CoreMetadata;
+  trackingMode: TrackingMode;
+  recentSets: number;
+}
 
 export function ConditioningCoreExplorer() {
   const { data } = useStore();
 
-  const [subView, setSubView] = useState<CondCoreSubView>('conditioning');
-  const [selectedCondId, setSelectedCondId] = useState<string>('cond-sprint-intervals');
-  const [selectedCoreId, setSelectedCoreId] = useState<string>('core-hanging-leg-raise');
+  const [subView, setSubView] = useState<'conditioning' | 'core'>('conditioning');
+  const [selectedCondId, setSelectedCondId] = useState<string>('ex-sprint-intervals');
+  const [selectedCoreId, setSelectedCoreId] = useState<string>('ex-hanging-leg-raise');
 
   const recentSetsByExId = useMemo(
     () => computeRecentSetsByExerciseId(data.sessions, 14),
     [data.sessions]
   );
 
-  // Match Armory exercises for Conditioning & Core
-  const condArmoryMap = useMemo(() => {
-    const map = new Map<string, { exerciseId: string; recentSets: number }>();
-    for (const item of CONDITIONING_CATALOG) {
-      const m = matchCatalogArmory(item, data.exercises);
-      if (m) map.set(item.id, { exerciseId: m.id, recentSets: recentSetsByExId.get(m.id) ?? 0 });
+  // Live Armory Conditioning & Core lists
+  const liveConditioning = useMemo<LiveConditioningEntry[]>(() => {
+    const list: LiveConditioningEntry[] = [];
+    for (const ex of data.exercises) {
+      const resolved = resolveExerciseTaxonomy(ex);
+      if (resolved.domains.includes('conditioning') && resolved.conditioning) {
+        list.push({
+          exercise: ex,
+          shortLabel: makeShortExerciseLabel(ex.name),
+          conditioning: resolved.conditioning,
+          trackingMode: resolved.trackingMode,
+          alsoCompound: resolved.domains.includes('compound'),
+          recentSets: recentSetsByExId.get(ex.id) ?? 0,
+        });
+      }
     }
-    return map;
+    return list;
   }, [data.exercises, recentSetsByExId]);
 
-  const coreArmoryMap = useMemo(() => {
-    const map = new Map<string, { exerciseId: string; recentSets: number }>();
-    for (const item of CORE_CATALOG) {
-      const m = matchCatalogArmory(item, data.exercises);
-      if (m) map.set(item.id, { exerciseId: m.id, recentSets: recentSetsByExId.get(m.id) ?? 0 });
+  const liveCore = useMemo<LiveCoreEntry[]>(() => {
+    const list: LiveCoreEntry[] = [];
+    for (const ex of data.exercises) {
+      const resolved = resolveExerciseTaxonomy(ex);
+      if (resolved.domains.includes('core') && resolved.core) {
+        list.push({
+          exercise: ex,
+          shortLabel: makeShortExerciseLabel(ex.name),
+          core: resolved.core,
+          trackingMode: resolved.trackingMode,
+          recentSets: recentSetsByExId.get(ex.id) ?? 0,
+        });
+      }
     }
-    return map;
+    return list;
   }, [data.exercises, recentSetsByExId]);
 
   const selectedCond = useMemo(
-    () => CONDITIONING_CATALOG.find((c) => c.id === selectedCondId) ?? CONDITIONING_CATALOG[0],
-    [selectedCondId]
+    () => liveConditioning.find((c) => c.exercise.id === selectedCondId) ?? liveConditioning[0] ?? null,
+    [liveConditioning, selectedCondId]
   );
 
   const selectedCore = useMemo(
-    () => CORE_CATALOG.find((c) => c.id === selectedCoreId) ?? CORE_CATALOG[0],
-    [selectedCoreId]
+    () => liveCore.find((c) => c.exercise.id === selectedCoreId) ?? liveCore[0] ?? null,
+    [liveCore, selectedCoreId]
   );
 
-  // Recovery-safe swaps: same energySystem, lower impactLoad
+  useEffect(() => {
+    if (selectedCond && selectedCond.exercise.id !== selectedCondId) {
+      setSelectedCondId(selectedCond.exercise.id);
+    }
+  }, [selectedCond, selectedCondId]);
+
+  useEffect(() => {
+    if (selectedCore && selectedCore.exercise.id !== selectedCoreId) {
+      setSelectedCoreId(selectedCore.exercise.id);
+    }
+  }, [selectedCore, selectedCoreId]);
+
   const recoverySafeSwaps = useMemo(() => {
-    const curRank = IMPACT_LOAD_META[selectedCond.impactLoad].rank;
-    return CONDITIONING_CATALOG.filter(
+    if (!selectedCond) return [];
+    const curRank = IMPACT_LOAD_META[selectedCond.conditioning.impactLoad].rank;
+    return liveConditioning.filter(
       (c) =>
-        c.id !== selectedCond.id &&
-        c.energySystem === selectedCond.energySystem &&
-        IMPACT_LOAD_META[c.impactLoad].rank < curRank
+        c.exercise.id !== selectedCond.exercise.id &&
+        c.conditioning.energySystem === selectedCond.conditioning.energySystem &&
+        IMPACT_LOAD_META[c.conditioning.impactLoad].rank < curRank
     );
-  }, [selectedCond]);
+  }, [liveConditioning, selectedCond]);
 
   const recoverySafeIds = useMemo(
-    () => new Set(recoverySafeSwaps.map((s) => s.id)),
+    () => new Set(recoverySafeSwaps.map((s) => s.exercise.id)),
     [recoverySafeSwaps]
   );
 
-  // Complementary conditioning zones (same or lower impact, different energySystem)
   const zoneShiftOptions = useMemo(() => {
-    return CONDITIONING_CATALOG.filter(
+    if (!selectedCond) return [];
+    return liveConditioning.filter(
       (c) =>
-        c.id !== selectedCond.id &&
-        c.energySystem !== selectedCond.energySystem &&
-        c.impactLoad === selectedCond.impactLoad
+        c.exercise.id !== selectedCond.exercise.id &&
+        c.conditioning.energySystem !== selectedCond.conditioning.energySystem &&
+        c.conditioning.impactLoad === selectedCond.conditioning.impactLoad
     );
-  }, [selectedCond]);
+  }, [liveConditioning, selectedCond]);
 
-  // Core spoke Armory coverage
-  const coreCoverageByQuadrant = useMemo(() => {
+  const coreCoverageBySpoke = useMemo(() => {
     const res: Record<TrunkFunction, number> = {
       flexion: 0,
       anti_extension: 0,
@@ -123,37 +167,33 @@ export function ConditioningCoreExplorer() {
       rotation_control: 0,
       lateral_carry: 0,
     };
-    for (const item of CORE_CATALOG) {
-      if (coreArmoryMap.has(item.id)) {
-        res[item.trunkFunction] += 1;
-      }
+    for (const item of liveCore) {
+      res[item.core.trunkFunction] += 1;
     }
     return res;
-  }, [coreArmoryMap]);
+  }, [liveCore]);
 
   const coveredEnergyZones = useMemo(() => {
     const set = new Set<EnergySystem>();
-    for (const item of CONDITIONING_CATALOG) {
-      if (condArmoryMap.has(item.id)) set.add(item.energySystem);
-    }
+    for (const item of liveConditioning) set.add(item.conditioning.energySystem);
     return set;
-  }, [condArmoryMap]);
+  }, [liveConditioning]);
 
-  const coveredCoreQuadrants = useMemo(
-    () => TRUNK_ORDER.filter((q) => coreCoverageByQuadrant[q] > 0).length,
-    [coreCoverageByQuadrant]
+  const coveredCoreSpokes = useMemo(
+    () => TRUNK_ORDER.filter((q) => coreCoverageBySpoke[q] > 0).length,
+    [coreCoverageBySpoke]
   );
 
   return (
     <div className="space-y-4">
-      {/* Top Control Bar (matches 62px height of 3D views for zero layout shift) */}
-      <div className="ssr-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-3.5">
+      <div className="ssr-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-3.5 py-2.5">
         <SegmentedControl
           options={SUB_VIEW_OPTIONS}
           value={subView}
           onChange={setSubView}
+          size="md"
           surface="inset"
-          aria-label="Conditioning and core view"
+          aria-label="Conditioning or Core view"
         />
 
         <div className="flex items-center gap-2 font-mono text-[10px] uppercase text-[#B3AA95]">
@@ -165,33 +205,18 @@ export function ConditioningCoreExplorer() {
           ) : (
             <span className="rounded-lg border border-[#2E382E] bg-[#0E110E] px-2.5 py-1.5">
               Trunk Vectors Covered:{' '}
-              <span className="text-[#67E8F9]">{coveredCoreQuadrants}/5</span>
+              <span className="text-[#67E8F9]">{coveredCoreSpokes}/5</span>
             </span>
           )}
         </div>
       </div>
 
-      {/* Main Viewport + Right Tactical Dossier (584px matched height) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {subView === 'conditioning' ? (
           <>
-            {/* Conditioning 4 x 3 Energy-System x Impact Matrix */}
             <div className="ssr-card flex h-[584px] min-w-0 flex-col overflow-hidden rounded-xl lg:col-span-8">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2E382E] px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <span className="rounded border border-[#38BDF8]/35 bg-[#0E110E] px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-[#67E8F9]">
-                    SECTOR // ENERGY SYSTEM × IMPACT
-                  </span>
-                  <span className="font-mono text-[10px] text-[#7A7566]">
-                    CLICK ANY MODALITY TO INSPECT TRACKING MODE & RECOVERY SWAPS
-                  </span>
-                </div>
-              </div>
-
-              {/* Matrix Grid */}
               <div className="flex-1 overflow-auto p-4">
                 <div className="grid min-w-[600px] grid-cols-[96px_repeat(4,minmax(0,1fr))] gap-2">
-                  {/* Top-left corner */}
                   <div className="flex items-end pb-1 font-mono text-[9px] uppercase tracking-wider text-[#7A7566]">
                     Impact ↓ / Zone →
                   </div>
@@ -215,12 +240,10 @@ export function ConditioningCoreExplorer() {
                     );
                   })}
 
-                  {/* Matrix Rows */}
                   {IMPACT_ORDER.map((impact) => {
                     const impMeta = IMPACT_LOAD_META[impact];
                     return (
                       <React.Fragment key={impact}>
-                        {/* Row Header */}
                         <div className="flex flex-col justify-center rounded-lg border border-[#2E382E] bg-[#0E110E] px-2.5 py-2">
                           <span
                             className={`inline-block w-fit rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase ${impMeta.badgeClass}`}
@@ -230,10 +253,11 @@ export function ConditioningCoreExplorer() {
                           <span className="mt-1 font-mono text-[9px] text-[#7A7566]">Impact</span>
                         </div>
 
-                        {/* 4 Cells */}
                         {ENERGY_ORDER.map((zone) => {
-                          const cellItems = CONDITIONING_CATALOG.filter(
-                            (c) => c.energySystem === zone && c.impactLoad === impact
+                          const cellItems = liveConditioning.filter(
+                            (c) =>
+                              c.conditioning.energySystem === zone &&
+                              c.conditioning.impactLoad === impact
                           );
                           return (
                             <div
@@ -245,49 +269,41 @@ export function ConditioningCoreExplorer() {
                                   Open Slot
                                 </div>
                               ) : (
-                                cellItems.map((item: ConditioningItem) => {
-                                  const isSelected = item.id === selectedCond.id;
-                                  const isSafeSwap = recoverySafeIds.has(item.id);
-                                  const inArmory = condArmoryMap.has(item.id);
+                                cellItems.map((item) => {
+                                  const isSelected = selectedCond?.exercise.id === item.exercise.id;
+                                  const isSafeSwap = recoverySafeIds.has(item.exercise.id);
                                   const tm = TRACKING_MODE_META[item.trackingMode];
 
                                   return (
                                     <button
-                                      key={item.id}
+                                      key={item.exercise.id}
                                       type="button"
-                                      onClick={() => setSelectedCondId(item.id)}
+                                      onClick={() => setSelectedCondId(item.exercise.id)}
                                       className={`flex flex-1 flex-col justify-between rounded-lg border p-2 text-left transition cursor-pointer ${
                                         isSelected
                                           ? 'border-[#38BDF8] bg-[#0E3A4D]/65 shadow-[0_0_16px_rgba(56,189,248,0.2)]'
                                           : isSafeSwap
                                             ? 'border-[#4ADE80]/60 bg-[#143322]/55 hover:bg-[#143322]/80'
-                                            : inArmory
-                                              ? 'border-[#38BDF8]/35 bg-[#121815] hover:border-[#38BDF8]/70'
-                                              : 'border-[#2E382E] bg-[#121612] hover:border-[#3F4D3F] hover:bg-[#1C221C]'
+                                            : 'border-[#2E382E] bg-[#121612] hover:border-[#3F4D3F] hover:bg-[#1C221C]'
                                       }`}
                                     >
                                       <div>
-                                        <div className="flex items-start justify-between gap-1">
-                                          <span className="text-xs font-semibold leading-tight text-[#EDE4CE]">
-                                            {item.shortLabel}
-                                          </span>
-                                          {inArmory && (
-                                            <Sparkles className="h-3 w-3 shrink-0 text-[#67E8F9]" />
-                                          )}
-                                        </div>
+                                        <span className="text-xs font-semibold leading-tight text-[#EDE4CE]">
+                                          {item.shortLabel}
+                                        </span>
                                         {item.alsoCompound && (
-                                          <span className="mt-1 inline-block rounded border border-[#C5A059]/45 bg-[#3D3118]/60 px-1 py-0.2 font-mono text-[8px] uppercase text-[#E2C07A]">
+                                          <span className="mt-1 inline-block rounded border border-[#C5A059]/45 bg-[#3D3118]/60 px-1 font-mono text-[8px] uppercase text-[#E2C07A]">
                                             + Compound Hinge
                                           </span>
                                         )}
                                         {isSafeSwap && (
-                                          <span className="mt-1 inline-block rounded border border-[#4ADE80]/45 bg-[#143322]/80 px-1 py-0.2 font-mono text-[8px] uppercase text-[#86EFAC]">
+                                          <span className="mt-1 inline-block rounded border border-[#4ADE80]/45 bg-[#143322]/80 px-1 font-mono text-[8px] uppercase text-[#86EFAC]">
                                             Recovery Swap
                                           </span>
                                         )}
                                       </div>
 
-                                      <span className="mt-2 truncate font-mono text-[9px] text-[#7A7566]">
+                                      <span className="mt-1.5 truncate font-mono text-[9px] text-[#7A7566]">
                                         {tm.label}
                                       </span>
                                     </button>
@@ -303,7 +319,6 @@ export function ConditioningCoreExplorer() {
                 </div>
               </div>
 
-              {/* Bottom Legend */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2E382E] bg-[#0E110E]/90 px-4 py-2.5 font-mono text-[10px] text-[#B3AA95]">
                 <div className="flex flex-wrap items-center gap-4">
                   <span className="flex items-center gap-1.5">
@@ -314,159 +329,149 @@ export function ConditioningCoreExplorer() {
                     <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#4ADE80]" />
                     Recovery-Safe Swap (Lower Impact)
                   </span>
-                  <span className="flex items-center gap-1.5">
-                    <Sparkles className="h-3 w-3 text-[#67E8F9]" />
-                    In Armory
-                  </span>
                 </div>
                 <span className="text-[#7A7566]">
-                  {CONDITIONING_CATALOG.length} modalities ({condArmoryMap.size} in Armory)
+                  Click any modality for tracking mode & swaps · {liveConditioning.length} modalities
                 </span>
               </div>
             </div>
 
-            {/* Conditioning Right Dossier */}
             <div className="ssr-card flex h-[584px] min-w-0 flex-col rounded-xl p-4 lg:col-span-4">
-              <div className="border-b border-[#2E382E] pb-3">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded border border-[#38BDF8]/40 bg-[#0E3A4D]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#67E8F9]">
-                    {ENERGY_SYSTEM_META[selectedCond.energySystem].label}
-                  </span>
-                  <span
-                    className={`rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase ${
-                      IMPACT_LOAD_META[selectedCond.impactLoad].badgeClass
-                    }`}
-                  >
-                    {IMPACT_LOAD_META[selectedCond.impactLoad].label}
-                  </span>
-                  {selectedCond.alsoCompound && (
-                    <span className="rounded border border-[#C5A059]/45 bg-[#3D3118]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#E2C07A]">
-                      Multi-Domain: Compound
-                    </span>
-                  )}
-                </div>
-
-                <h2 className="mt-1.5 font-[Oswald] text-xl font-bold uppercase tracking-wide text-[#EDE4CE]">
-                  {selectedCond.name}
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-[#B3AA95]">{selectedCond.notes}</p>
-
-                {/* Tracking Mode / Logger Input Preview */}
-                <div className="mt-3 rounded-lg border border-[#38BDF8]/30 bg-[#0E110E] p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[#67E8F9]">
-                      <Gauge className="h-3 w-3" /> Logger Tracking Mode
-                    </span>
-                    <span className="font-mono text-[9px] text-[#B3AA95]">
-                      {TRACKING_MODE_META[selectedCond.trackingMode].label}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {TRACKING_MODE_META[selectedCond.trackingMode].inputs.map((inp) => (
+              {selectedCond ? (
+                <>
+                  <div className="border-b border-[#2E382E] pb-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded border border-[#38BDF8]/40 bg-[#0E3A4D]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#67E8F9]">
+                        {ENERGY_SYSTEM_META[selectedCond.conditioning.energySystem].label}
+                      </span>
                       <span
-                        key={inp}
-                        className="rounded border border-[#2E382E] bg-[#151A15] px-2 py-0.5 font-mono text-[10px] text-[#EDE4CE]"
+                        className={`rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                          IMPACT_LOAD_META[selectedCond.conditioning.impactLoad].badgeClass
+                        }`}
                       >
-                        {inp}
+                        {IMPACT_LOAD_META[selectedCond.conditioning.impactLoad].label}
                       </span>
-                    ))}
+                      {selectedCond.alsoCompound && (
+                        <span className="rounded border border-[#C5A059]/45 bg-[#3D3118]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#E2C07A]">
+                          Multi-Domain: Compound
+                        </span>
+                      )}
+                    </div>
+
+                    <h2 className="mt-1.5 font-[Oswald] text-xl font-bold uppercase tracking-wide text-[#EDE4CE]">
+                      {selectedCond.exercise.name}
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-[#B3AA95]">
+                      {selectedCond.exercise.movieRefQuote || selectedCond.exercise.cues}
+                    </p>
+
+                    <div className="mt-3 rounded-lg border border-[#38BDF8]/30 bg-[#0E110E] p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[#67E8F9]">
+                          <Gauge className="h-3 w-3" /> Logger Tracking Mode
+                        </span>
+                        <span className="font-mono text-[9px] text-[#B3AA95]">
+                          {TRACKING_MODE_META[selectedCond.trackingMode].label}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {TRACKING_MODE_META[selectedCond.trackingMode].inputs.map((inp) => (
+                          <span
+                            key={inp}
+                            className="rounded border border-[#2E382E] bg-[#151A15] px-2 py-0.5 font-mono text-[10px] text-[#EDE4CE]"
+                          >
+                            {inp}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="mt-1.5 font-mono text-[10px] text-[#7A7566]">
+                        {IMPACT_LOAD_META[selectedCond.conditioning.impactLoad].recoveryNote}
+                      </p>
+                    </div>
                   </div>
-                  <p className="mt-1.5 font-mono text-[10px] text-[#7A7566]">
-                    Target: {selectedCond.samplePrescription}
-                  </p>
+
+                  <div className="mt-3 flex-1 space-y-3 overflow-y-auto pr-1">
+                    {recoverySafeSwaps.length > 0 && (
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between">
+                          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#86EFAC]">
+                            Recovery-Safe Swaps (Same Zone)
+                          </span>
+                          <span className="font-mono text-[10px] text-[#7A7566]">
+                            {recoverySafeSwaps.length}
+                          </span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {recoverySafeSwaps.map((swap) => (
+                            <button
+                              key={swap.exercise.id}
+                              type="button"
+                              onClick={() => setSelectedCondId(swap.exercise.id)}
+                              className="relative flex w-full flex-col rounded-lg border border-[#4ADE80]/35 bg-[#0E110E] px-2.5 py-2 text-left transition cursor-pointer hover:bg-[#143322]/45 not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.375rem+1px)]"
+                            >
+                              <div className="flex w-full items-center justify-between gap-2">
+                                <span className="truncate text-xs font-medium text-[#EDE4CE]">
+                                  {swap.exercise.name}
+                                </span>
+                                <span className="shrink-0 rounded border border-[#4ADE80]/40 bg-[#143322]/60 px-1.5 py-0.5 font-mono text-[9px] text-[#86EFAC]">
+                                  {IMPACT_LOAD_META[swap.conditioning.impactLoad].short} Impact
+                                </span>
+                              </div>
+                              <span className="mt-0.5 font-mono text-[10px] text-[#7A7566]">
+                                {TRACKING_MODE_META[swap.trackingMode].label}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {zoneShiftOptions.length > 0 && (
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between">
+                          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#B3AA95]">
+                            Other Energy Zones (Same Impact)
+                          </span>
+                          <span className="font-mono text-[10px] text-[#7A7566]">
+                            {zoneShiftOptions.length}
+                          </span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {zoneShiftOptions.map((alt) => (
+                            <button
+                              key={alt.exercise.id}
+                              type="button"
+                              onClick={() => setSelectedCondId(alt.exercise.id)}
+                              className="relative flex w-full flex-col rounded-lg border border-[#2E382E] bg-[#0E110E] px-2.5 py-2 text-left transition cursor-pointer hover:border-[#3F4D3F] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.375rem+1px)]"
+                            >
+                              <div className="flex w-full items-center justify-between gap-2">
+                                <span className="truncate text-xs font-medium text-[#EDE4CE]">
+                                  {alt.exercise.name}
+                                </span>
+                                <span className="shrink-0 rounded border border-[#38BDF8]/35 bg-[#0E3A4D]/50 px-1.5 py-0.5 font-mono text-[9px] text-[#67E8F9]">
+                                  {ENERGY_SYSTEM_META[alt.conditioning.energySystem].short}
+                                </span>
+                              </div>
+                              <span className="mt-0.5 font-mono text-[10px] text-[#7A7566]">
+                                {TRACKING_MODE_META[alt.trackingMode].label}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-1 items-center justify-center font-mono text-xs text-[#7A7566]">
+                  No conditioning exercises in Armory yet.
                 </div>
-              </div>
-
-              {/* Swaps & Polarization */}
-              <div className="mt-3 flex-1 space-y-3 overflow-y-auto pr-1">
-                {recoverySafeSwaps.length > 0 && (
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#86EFAC]">
-                        Recovery-Safe Swaps (Same Zone)
-                      </span>
-                      <span className="font-mono text-[10px] text-[#7A7566]">
-                        {recoverySafeSwaps.length}
-                      </span>
-                    </div>
-                    <div className="space-y-1.5">
-                      {recoverySafeSwaps.map((swap) => (
-                        <button
-                          key={swap.id}
-                          type="button"
-                          onClick={() => setSelectedCondId(swap.id)}
-                          className="relative flex w-full flex-col rounded-lg border border-[#4ADE80]/35 bg-[#0E110E] px-2.5 py-2 text-left transition cursor-pointer hover:bg-[#143322]/45 not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.375rem+1px)]"
-                        >
-                          <div className="flex w-full items-center justify-between gap-2">
-                            <span className="truncate text-xs font-medium text-[#EDE4CE]">
-                              {swap.name}
-                            </span>
-                            <span className="shrink-0 rounded border border-[#4ADE80]/40 bg-[#143322]/60 px-1.5 py-0.5 font-mono text-[9px] text-[#86EFAC]">
-                              {IMPACT_LOAD_META[swap.impactLoad].short} Impact
-                            </span>
-                          </div>
-                          <span className="mt-0.5 font-mono text-[10px] text-[#7A7566]">
-                            {TRACKING_MODE_META[swap.trackingMode].label} · {swap.samplePrescription}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {zoneShiftOptions.length > 0 && (
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#B3AA95]">
-                        Other Energy Zones (Same Impact)
-                      </span>
-                      <span className="font-mono text-[10px] text-[#7A7566]">
-                        {zoneShiftOptions.length}
-                      </span>
-                    </div>
-                    <div className="space-y-1.5">
-                      {zoneShiftOptions.map((alt) => (
-                        <button
-                          key={alt.id}
-                          type="button"
-                          onClick={() => setSelectedCondId(alt.id)}
-                          className="relative flex w-full flex-col rounded-lg border border-[#2E382E] bg-[#0E110E] px-2.5 py-2 text-left transition cursor-pointer hover:border-[#3F4D3F] hover:bg-[#1C221C] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.375rem+1px)]"
-                        >
-                          <div className="flex w-full items-center justify-between gap-2">
-                            <span className="truncate text-xs font-medium text-[#EDE4CE]">
-                              {alt.name}
-                            </span>
-                            <span className="shrink-0 rounded border border-[#38BDF8]/35 bg-[#0E3A4D]/50 px-1.5 py-0.5 font-mono text-[9px] text-[#67E8F9]">
-                              {ENERGY_SYSTEM_META[alt.energySystem].short}
-                            </span>
-                          </div>
-                          <span className="mt-0.5 text-[11px] text-[#7A7566]">
-                            {alt.samplePrescription}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+              )}
             </div>
           </>
         ) : (
           <>
-            {/* Core 360° Trunk Armor Compass */}
             <div className="ssr-card flex h-[584px] min-w-0 flex-col overflow-hidden rounded-xl lg:col-span-8">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2E382E] px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <span className="rounded border border-[#38BDF8]/35 bg-[#0E110E] px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-[#67E8F9]">
-                    SECTOR // 360° TRUNK ARMOR COMPASS
-                  </span>
-                  <span className="font-mono text-[10px] text-[#7A7566]">
-                    INNER RING: ISOMETRIC // OUTER RING: DYNAMIC
-                  </span>
-                </div>
-              </div>
-
-              {/* SVG Radar Compass */}
               <div className="relative flex flex-1 items-center justify-center bg-[#0B0E0B] p-4">
                 <svg
                   viewBox="-260 -230 520 460"
@@ -474,7 +479,6 @@ export function ConditioningCoreExplorer() {
                   role="img"
                   aria-label="360-degree Trunk Armor Compass"
                 >
-                  {/* Concentric radar rings */}
                   <circle cx={0} cy={0} r={175} fill="none" stroke="#263026" strokeWidth={1} />
                   <circle
                     cx={0}
@@ -487,7 +491,6 @@ export function ConditioningCoreExplorer() {
                   />
                   <circle cx={0} cy={0} r={55} fill="none" stroke="#222B22" strokeWidth={1} />
 
-                  {/* 5 Radial spoke axes */}
                   {TRUNK_ORDER.map((q) => {
                     const rad = (TRUNK_FUNCTION_META[q].angleDeg * Math.PI) / 180;
                     return (
@@ -503,31 +506,17 @@ export function ConditioningCoreExplorer() {
                     );
                   })}
 
-                  {/* Ring labels */}
-                  <text
-                    x={8}
-                    y={-105}
-                    fill="#7A7566"
-                    fontSize={9}
-                    fontFamily="JetBrains Mono, monospace"
-                  >
+                  <text x={8} y={-105} fill="#7A7566" fontSize={9} fontFamily="JetBrains Mono, monospace">
                     ISOMETRIC
                   </text>
-                  <text
-                    x={8}
-                    y={-165}
-                    fill="#7A7566"
-                    fontSize={9}
-                    fontFamily="JetBrains Mono, monospace"
-                  >
+                  <text x={8} y={-165} fill="#7A7566" fontSize={9} fontFamily="JetBrains Mono, monospace">
                     DYNAMIC
                   </text>
 
-                  {/* Live Armory Coverage Polygon */}
                   {(() => {
                     const pts = TRUNK_ORDER.map((q) => {
                       const rad = (TRUNK_FUNCTION_META[q].angleDeg * Math.PI) / 180;
-                      const dist = coreCoverageByQuadrant[q] > 0 ? 145 : 32;
+                      const dist = coreCoverageBySpoke[q] > 0 ? 145 : 32;
                       return `${Math.cos(rad) * dist},${Math.sin(rad) * dist}`;
                     }).join(' ');
                     return (
@@ -540,14 +529,13 @@ export function ConditioningCoreExplorer() {
                     );
                   })()}
 
-                  {/* Cardinal Quadrant Headers */}
                   {TRUNK_ORDER.map((q) => {
                     const meta = TRUNK_FUNCTION_META[q];
                     const rad = (meta.angleDeg * Math.PI) / 180;
                     const lx = Math.cos(rad) * 204;
                     const ly = Math.sin(rad) * 204;
-                    const activeQuad = selectedCore.trunkFunction === q;
-                    const covered = coreCoverageByQuadrant[q] > 0;
+                    const activeSpoke = selectedCore?.core.trunkFunction === q;
+                    const count = coreCoverageBySpoke[q];
                     return (
                       <g key={q}>
                         <text
@@ -555,7 +543,7 @@ export function ConditioningCoreExplorer() {
                           y={ly}
                           textAnchor="middle"
                           dominantBaseline="middle"
-                          fill={activeQuad ? '#67E8F9' : covered ? '#EDE4CE' : '#C5A059'}
+                          fill={activeSpoke ? '#67E8F9' : count > 0 ? '#EDE4CE' : '#C5A059'}
                           fontSize={11}
                           fontWeight={700}
                           fontFamily="Oswald, sans-serif"
@@ -568,33 +556,31 @@ export function ConditioningCoreExplorer() {
                           y={ly + 14}
                           textAnchor="middle"
                           dominantBaseline="middle"
-                          fill={covered ? '#4ADE80' : '#7A7566'}
+                          fill={count > 0 ? '#4ADE80' : '#7A7566'}
                           fontSize={8.5}
                           fontFamily="JetBrains Mono, monospace"
                         >
-                          {covered ? 'ARMORY ✓' : 'GAP'}
+                          {count > 0 ? `${count} IN ARMORY` : 'GAP'}
                         </text>
                       </g>
                     );
                   })}
 
-                  {/* Plotted Core Exercise Nodes */}
                   {TRUNK_ORDER.flatMap((q) => {
-                    const items = CORE_CATALOG.filter((c) => c.trunkFunction === q);
+                    const items = liveCore.filter((c) => c.core.trunkFunction === q);
                     const baseAngle = TRUNK_FUNCTION_META[q].angleDeg;
                     return items.map((item, idx) => {
-                      const spread = items.length === 1 ? 0 : (idx - (items.length - 1) / 2) * 20;
+                      const spread = items.length === 1 ? 0 : (idx - (items.length - 1) / 2) * 18;
                       const rad = ((baseAngle + spread) * Math.PI) / 180;
-                      const r = item.loadType === 'dynamic' ? 148 : 88;
+                      const r = item.core.loadType === 'dynamic' ? 148 : 88;
                       const x = Math.cos(rad) * r;
                       const y = Math.sin(rad) * r;
-                      const isSelected = item.id === selectedCore.id;
-                      const inArmory = coreArmoryMap.has(item.id);
+                      const isSelected = selectedCore?.exercise.id === item.exercise.id;
 
                       return (
                         <g
-                          key={item.id}
-                          onClick={() => setSelectedCoreId(item.id)}
+                          key={item.exercise.id}
+                          onClick={() => setSelectedCoreId(item.exercise.id)}
                           className="cursor-pointer"
                         >
                           {isSelected && (
@@ -610,8 +596,8 @@ export function ConditioningCoreExplorer() {
                           <circle
                             cx={x}
                             cy={y}
-                            r={isSelected ? 7.5 : inArmory ? 6.5 : 5.5}
-                            fill={isSelected ? '#67E8F9' : inArmory ? '#38BDF8' : '#C5A059'}
+                            r={isSelected ? 7.5 : 6}
+                            fill={isSelected ? '#67E8F9' : '#38BDF8'}
                             stroke="#0E110E"
                             strokeWidth={1.5}
                           />
@@ -620,7 +606,7 @@ export function ConditioningCoreExplorer() {
                             y={y + (y >= 0 ? 18 : -13)}
                             textAnchor="middle"
                             fill={isSelected ? '#67E8F9' : '#EDE4CE'}
-                            fontSize={9.5}
+                            fontSize={9}
                             fontWeight={isSelected ? 700 : 500}
                             fontFamily="JetBrains Mono, monospace"
                           >
@@ -633,112 +619,105 @@ export function ConditioningCoreExplorer() {
                 </svg>
               </div>
 
-              {/* Bottom Legend */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2E382E] bg-[#0E110E]/90 px-4 py-2.5 font-mono text-[10px] text-[#B3AA95]">
-                <div className="flex flex-wrap items-center gap-4">
-                  <span className="flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#38BDF8]" />
-                    In Armory
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#C5A059]" />
-                    Catalog Recommendation
-                  </span>
-                </div>
+                <span className="flex items-center gap-1.5">
+                  <Sparkles className="h-3 w-3 text-[#67E8F9]" />
+                  Live Armory Trunk Coverage
+                </span>
                 <span className="text-[#7A7566]">
-                  {CORE_CATALOG.length} movements ({coreArmoryMap.size} in Armory)
+                  Inner: Isometric · Outer: Dynamic · Click node · {liveCore.length} movements
                 </span>
               </div>
             </div>
 
-            {/* Core Right Dossier */}
             <div className="ssr-card flex h-[584px] min-w-0 flex-col rounded-xl p-4 lg:col-span-4">
-              <div className="border-b border-[#2E382E] pb-3">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded border border-[#38BDF8]/40 bg-[#0E3A4D]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#67E8F9]">
-                    {TRUNK_FUNCTION_META[selectedCore.trunkFunction].label}
-                  </span>
-                  <span className="rounded border border-[#C5A059]/45 bg-[#3D3118]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#E2C07A]">
-                    {selectedCore.loadType}
-                  </span>
-                  {coreArmoryMap.has(selectedCore.id) && (
-                    <span className="inline-flex items-center gap-1 font-mono text-[9px] text-[#4ADE80]">
-                      <Sparkles className="h-2.5 w-2.5" /> In Armory
-                    </span>
-                  )}
-                </div>
-
-                <h2 className="mt-1.5 font-[Oswald] text-xl font-bold uppercase tracking-wide text-[#EDE4CE]">
-                  {selectedCore.name}
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-[#B3AA95]">{selectedCore.notes}</p>
-
-                {/* Tracking Mode / Logger Preview */}
-                <div className="mt-3 rounded-lg border border-[#38BDF8]/30 bg-[#0E110E] p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[#67E8F9]">
-                      <Compass className="h-3 w-3" /> Logger Tracking Mode
-                    </span>
-                    <span className="font-mono text-[9px] text-[#B3AA95]">
-                      {TRACKING_MODE_META[selectedCore.trackingMode].label}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {TRACKING_MODE_META[selectedCore.trackingMode].inputs.map((inp) => (
-                      <span
-                        key={inp}
-                        className="rounded border border-[#2E382E] bg-[#151A15] px-2 py-0.5 font-mono text-[10px] text-[#EDE4CE]"
-                      >
-                        {inp}
+              {selectedCore ? (
+                <>
+                  <div className="border-b border-[#2E382E] pb-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded border border-[#38BDF8]/40 bg-[#0E3A4D]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#67E8F9]">
+                        {TRUNK_FUNCTION_META[selectedCore.core.trunkFunction].label}
                       </span>
-                    ))}
-                  </div>
-                  <p className="mt-1.5 font-mono text-[10px] text-[#7A7566]">
-                    Target: {selectedCore.samplePrescription}
-                  </p>
-                </div>
-              </div>
+                      <span className="rounded border border-[#C5A059]/45 bg-[#3D3118]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#E2C07A]">
+                        {selectedCore.core.loadType}
+                      </span>
+                    </div>
 
-              {/* All Core Quadrants Quick-Jump (Zero Hover Deadspace per DESIGN.md) */}
-              <div className="mt-3 flex-1 overflow-y-auto pr-1">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#B3AA95]">
-                    Balance Uncovered Quadrants
-                  </span>
-                  <Flame className="h-3.5 w-3.5 text-[#C5A059]" />
-                </div>
-                <div className="space-y-1.5">
-                  {CORE_CATALOG.map((item: CoreItem) => {
-                    const active = item.id === selectedCore.id;
-                    const inArmory = coreArmoryMap.has(item.id);
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setSelectedCoreId(item.id)}
-                        className={`relative flex w-full flex-col rounded-lg border px-2.5 py-2 text-left transition cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.375rem+1px)] ${
-                          active
-                            ? 'border-[#38BDF8]/60 bg-[#0E3A4D]/45'
-                            : 'border-[#2E382E] bg-[#0E110E] hover:border-[#3F4D3F] hover:bg-[#1C221C]'
-                        }`}
-                      >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="truncate text-xs font-medium text-[#EDE4CE]">
-                            {item.name}
+                    <h2 className="mt-1.5 font-[Oswald] text-xl font-bold uppercase tracking-wide text-[#EDE4CE]">
+                      {selectedCore.exercise.name}
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-[#B3AA95]">
+                      {selectedCore.exercise.movieRefQuote || selectedCore.exercise.cues}
+                    </p>
+
+                    <div className="mt-3 rounded-lg border border-[#38BDF8]/30 bg-[#0E110E] p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-[#67E8F9]">
+                          <Compass className="h-3 w-3" /> Logger Tracking Mode
+                        </span>
+                        <span className="font-mono text-[9px] text-[#B3AA95]">
+                          {TRACKING_MODE_META[selectedCore.trackingMode].label}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {TRACKING_MODE_META[selectedCore.trackingMode].inputs.map((inp) => (
+                          <span
+                            key={inp}
+                            className="rounded border border-[#2E382E] bg-[#151A15] px-2 py-0.5 font-mono text-[10px] text-[#EDE4CE]"
+                          >
+                            {inp}
                           </span>
-                          <span className="shrink-0 rounded border border-[#2E382E] bg-[#151A15] px-1.5 py-0.5 font-mono text-[9px] text-[#B3AA95]">
-                            {TRUNK_FUNCTION_META[item.trunkFunction].short}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 flex items-center justify-between font-mono text-[9px] text-[#7A7566]">
-                          <span>{TRACKING_MODE_META[item.trackingMode].label}</span>
-                          {inArmory && <span className="text-[#67E8F9]">ARMORY ✓</span>}
-                        </div>
-                      </button>
-                    );
-                  })}
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex-1 overflow-y-auto pr-1">
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#B3AA95]">
+                        Armory Core Movements
+                      </span>
+                      <Flame className="h-3.5 w-3.5 text-[#C5A059]" />
+                    </div>
+                    <div className="space-y-1.5">
+                      {liveCore.map((item) => {
+                        const active = item.exercise.id === selectedCore.exercise.id;
+                        return (
+                          <button
+                            key={item.exercise.id}
+                            type="button"
+                            onClick={() => setSelectedCoreId(item.exercise.id)}
+                            className={`relative flex w-full flex-col rounded-lg border px-2.5 py-2 text-left transition cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.375rem+1px)] ${
+                              active
+                                ? 'border-[#38BDF8]/60 bg-[#0E3A4D]/45'
+                                : 'border-[#2E382E] bg-[#0E110E] hover:border-[#3F4D3F] hover:bg-[#1C221C]'
+                            }`}
+                          >
+                            <div className="flex w-full items-center justify-between gap-2">
+                              <span className="truncate text-xs font-medium text-[#EDE4CE]">
+                                {item.exercise.name}
+                              </span>
+                              <span className="shrink-0 rounded border border-[#2E382E] bg-[#151A15] px-1.5 py-0.5 font-mono text-[9px] text-[#B3AA95]">
+                                {TRUNK_FUNCTION_META[item.core.trunkFunction].short}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 flex items-center justify-between font-mono text-[9px] text-[#7A7566]">
+                              <span>{TRACKING_MODE_META[item.trackingMode].label}</span>
+                              {item.recentSets > 0 && (
+                                <span className="text-[#67E8F9]">{item.recentSets} sets / 14d</span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-1 items-center justify-center font-mono text-xs text-[#7A7566]">
+                  No core exercises in Armory yet.
                 </div>
-              </div>
+              )}
             </div>
           </>
         )}

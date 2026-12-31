@@ -3,22 +3,28 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { Flame, RotateCcw, Sparkles, Target } from 'lucide-react';
-import { useStore } from '../lib/store';
-import { SegmentedControl, type SegmentedOption } from './SegmentedControl';
-import { computeRecentSetsByExerciseId } from '../lib/taxonomyPrototype';
+import { RotateCcw, Target } from 'lucide-react';
 import {
   ANATOMICAL_REGIONS,
-  ISOLATION_CATALOG,
-  matchIsolationArmoryExercise,
+  computeRecentSetsByExerciseId,
   RESISTANCE_PROFILE_META,
+  resolveExerciseTaxonomy,
   type AnatomicalRegionId,
   type AnatomyCameraFocus,
-  type IsolationCatalogItem,
+  type Exercise,
+  type IsolationMetadata,
   type ResistanceProfile,
-} from '../lib/isolationPrototype';
+} from '@supersoldier/shared';
+import { useStore } from '../lib/store';
+import { SegmentedControl, type SegmentedOption } from './SegmentedControl';
 
 type AnatomyViewPreset = 'hero' | 'front' | 'back' | 'upper' | 'lower';
+
+interface LiveIsolationEntry {
+  exercise: Exercise;
+  isolation: IsolationMetadata;
+  recentSets: number;
+}
 
 const VIEW_PRESETS: Record<
   AnatomyViewPreset,
@@ -57,23 +63,16 @@ function normalizeMeshName(rawName: string): string {
   return rawName.replace(/_/g, ' ').toLowerCase();
 }
 
-/**
- * Maps Z-Anatomy / BodyParts3D mesh names to our 21 isolation anatomical regions.
- */
 function classifyZAnatomyMeshName(rawName: string): AnatomicalRegionId | null {
   const n = normalizeMeshName(rawName);
-
-  // Exclude non-muscle connective overlays (bursae, fascia, sheaths)
   if (n.includes('bursa') || n.includes('fascia') || n.includes('sheath') || n.includes('retinaculum')) {
     return null;
   }
 
-  // Deltoids (3 distinct heads)
   if (n.includes('clavicular part of deltoid')) return 'front_delt';
   if (n.includes('acromial part of deltoid')) return 'side_delt';
   if (n.includes('scapular spinal part of deltoid')) return 'rear_delt';
 
-  // Pectoralis Major (clavicular vs sternocostal/abdominal)
   if (n.includes('clavicular head of pectoralis major')) return 'upper_pec';
   if (
     n.includes('sternocostal head of pectoralis major') ||
@@ -81,8 +80,15 @@ function classifyZAnatomyMeshName(rawName: string): AnatomicalRegionId | null {
   ) {
     return 'mid_lower_pec';
   }
+  if (n.includes('serratus anterior')) return 'serratus_anterior';
+  if (n.includes('rectus abdominis')) return 'rectus_abdominis';
+  if (
+    n.includes('external abdominal oblique') ||
+    n.includes('internal abdominal oblique')
+  ) {
+    return 'obliques';
+  }
 
-  // Upper Back & Lats
   if (n.includes('descending part of trapezius')) return 'upper_traps';
   if (
     n.includes('transverse part of trapezius') ||
@@ -93,11 +99,10 @@ function classifyZAnatomyMeshName(rawName: string): AnatomicalRegionId | null {
   }
   if (n.includes('latissimus dorsi') || n.includes('teres major')) return 'lats';
 
-  // Neck
   if (n.includes('sternocleidomastoid')) return 'neck_anterior';
+  if (n.includes('scalen') || n.includes('levator scapulae')) return 'neck_lateral';
   if (n.includes('splenius') || n.includes('semispinalis capitis')) return 'neck_posterior';
 
-  // Biceps & Forearms
   if (n.includes('long head of biceps brachii')) return 'biceps_long_head';
   if (n.includes('short head of biceps brachii')) return 'biceps_short_head';
   if (
@@ -110,7 +115,6 @@ function classifyZAnatomyMeshName(rawName: string): AnatomicalRegionId | null {
     return 'brachialis_forearms';
   }
 
-  // Triceps
   if (n.includes('long head of triceps brachii')) return 'triceps_long_head';
   if (
     n.includes('lateral head of triceps brachii') ||
@@ -119,7 +123,6 @@ function classifyZAnatomyMeshName(rawName: string): AnatomicalRegionId | null {
     return 'triceps_lateral_medial';
   }
 
-  // Thighs & Glutes
   if (n.includes('rectus femoris') || n.includes('vastus ')) return 'quads_rectus_femoris';
   if (
     n.includes('biceps femoris') ||
@@ -141,9 +144,9 @@ function classifyZAnatomyMeshName(rawName: string): AnatomicalRegionId | null {
     return 'glute_medius';
   }
 
-  // Calves (Gastrocnemius vs Soleus)
   if (n.includes('gastrocnemius')) return 'calves_gastrocnemius';
   if (n.includes('soleus')) return 'calves_soleus';
+  if (n.includes('tibialis anterior')) return 'anterior_tibialis';
 
   return null;
 }
@@ -222,7 +225,7 @@ function isSpookyHeadOrFaceMesh(rawName: string, regionId: AnatomicalRegionId | 
   if (HEAD_FACE_HIDE_KEYWORDS.some((kw) => n.includes(kw))) {
     return true;
   }
-  // Hide deep suboccipital/cranial muscles (e.g. rectus/obliquus capitis) while keeping selectable splenius/semispinalis
+  // Hide deep suboccipital/cranial muscles while keeping selectable splenius/semispinalis
   if (n.includes('capitis') && !n.includes('splenius') && !n.includes('semispinalis')) {
     return true;
   }
@@ -268,20 +271,16 @@ function sculptHeroicPoint(p: THREE.Vector3): THREE.Vector3 {
   const gluteEnv = gaussian(y, 0.85, 0.085);
   const calfEnv = gaussian(y, 0.35, 0.08);
 
-  // Horizontal heroic V-taper & athletic leg sweep
   const torsoSx = 1 + 0.16 * shoulderEnv + 0.115 * latEnv - 0.055 * waistEnv;
   const legSx = 1 + 0.095 * quadEnv + 0.09 * calfEnv;
   let nx = x * (torsoMask * torsoSx + (1 - torsoMask) * (y < 0.86 ? legSx : 1));
 
-  // Shift hanging arms smoothly outward to follow the broader shoulder girdle
   if (armMask > 0.001) {
     nx += signX * 0.028 * armMask;
   }
 
-  // Slight upward lift on upper traps/collar for heroic silhouette
   const ny = y + 0.011 * trapEnv * (z < 0.025 ? 1 : 0.35);
 
-  // Anterior chest fullness + posterior back/glute/leg depth
   let nz = z;
   if (z > 0) {
     nz *= 1 + 0.175 * chestEnv * torsoMask + 0.095 * quadEnv + 0.06 * calfEnv;
@@ -325,6 +324,7 @@ function getHypertrophyInflationMeters(
       case 'calves_soleus':
       case 'adductors':
       case 'neck_anterior':
+      case 'neck_lateral':
       case 'neck_posterior':
         return 0.0035;
     }
@@ -349,7 +349,6 @@ function applyHeroicPhysiqueToMesh(
   const posAttr = srcGeo.getAttribute('position');
   if (!posAttr) return;
 
-  // Clone geometry so shared buffers are never double-deformed
   const geo = srcGeo.clone();
   mesh.geometry = geo;
 
@@ -395,7 +394,6 @@ function createHeroicSculptedHead(material: THREE.Material): THREE.Group {
   const group = new THREE.Group();
   group.name = 'HeroicSculptedHead';
 
-  // Sculpted cranium + strong square jawline from a subdivided unit sphere
   const headGeo = new THREE.SphereGeometry(1, 44, 32);
   const pos = headGeo.getAttribute('position');
   const v = new THREE.Vector3();
@@ -406,38 +404,30 @@ function createHeroicSculptedHead(material: THREE.Material): THREE.Group {
     let y = v.y;
     let z = v.z;
 
-    // Base heroic male head proportions (half-widths in meters)
     x *= 0.081;
     y *= 0.104;
     z *= 0.095;
 
-    // Narrow lower jaw & taper to a sculpted masculine chin
     if (y < 0) {
       const lowerT = Math.min(1, -y / 0.104);
-      // Keep strong gonial jaw width mid-lower, then taper smoothly to chin
       const jawTaper = 1 - 0.34 * Math.pow(lowerT, 1.75);
       x *= jawTaper;
 
-      // Subtle forward chin projection on anterior face
       if (z > 0) {
         z += 0.01 * smoothstep(0.25, 0.85, lowerT) * (1 - smoothstep(0.88, 1.0, lowerT));
       } else {
-        // Tuck back of jaw cleanly into the upper neck
         z *= 1 - 0.45 * Math.pow(lowerT, 1.25);
       }
     } else {
-      // Slight temple plane flattening on upper sides for Loomis/Bridgman heroic look
       const upperT = y / 0.104;
       if (Math.abs(x) > 0.05 && upperT < 0.7) {
         x *= 0.96;
       }
-      // Subtle occipital fullness at back of cranium
       if (z < 0) {
         z *= 1 + 0.07 * Math.sin(upperT * Math.PI);
       }
     }
 
-    // Gentle brow-plane contour (clean sculptural light catch, no sockets)
     const browBand = gaussian(y, 0.016, 0.02);
     if (z > 0.03) {
       z += 0.005 * browBand * (1 - smoothstep(0.04, 0.074, Math.abs(x)));
@@ -452,10 +442,9 @@ function createHeroicSculptedHead(material: THREE.Material): THREE.Group {
   craniumMesh.position.set(0, 1.594, 0.008);
   group.add(craniumMesh);
 
-  // Clean muscular internal neck core so there is no hollow gap behind sternocleidomastoid
-  const neckCoreGeo = new THREE.CylinderGeometry(0.053, 0.064, 0.125, 28);
+  const neckCoreGeo = new THREE.CylinderGeometry(0.039, 0.045, 0.105, 28);
   const neckCoreMesh = new THREE.Mesh(neckCoreGeo, material);
-  neckCoreMesh.position.set(0, 1.484, -0.006);
+  neckCoreMesh.position.set(0, 1.49, -0.004);
   group.add(neckCoreMesh);
 
   return group;
@@ -475,7 +464,7 @@ export function IsolationAnatomy3D() {
   const { data } = useStore();
 
   const [selectedRegion, setSelectedRegion] = useState<AnatomicalRegionId>('side_delt');
-  const [selectedIsoId, setSelectedIsoId] = useState<string | null>('iso-cable-lat-raise');
+  const [selectedExId, setSelectedExId] = useState<string | null>('ex-lateral-raise');
   const [heatMode, setHeatMode] = useState<boolean>(false);
   const [viewPreset, setViewPreset] = useState<AnatomyViewPreset>('hero');
   const [hoveredInfo, setHoveredInfo] = useState<{
@@ -498,57 +487,59 @@ export function IsolationAnatomy3D() {
     [data.sessions]
   );
 
-  const armoryByIsoId = useMemo(() => {
-    const map = new Map<string, { exerciseId: string; recentSets: number }>();
-    for (const item of ISOLATION_CATALOG) {
-      const matched = matchIsolationArmoryExercise(item, data.exercises);
-      if (matched) {
-        map.set(item.id, {
-          exerciseId: matched.id,
-          recentSets: recentSetsByExId.get(matched.id) ?? 0,
+  // Live Armory isolation exercises
+  const liveIsolations = useMemo<LiveIsolationEntry[]>(() => {
+    const list: LiveIsolationEntry[] = [];
+    for (const ex of data.exercises) {
+      const resolved = resolveExerciseTaxonomy(ex);
+      if (resolved.domains.includes('isolation') && resolved.isolation) {
+        list.push({
+          exercise: ex,
+          isolation: resolved.isolation,
+          recentSets: recentSetsByExId.get(ex.id) ?? 0,
         });
       }
     }
-    return map;
+    return list;
   }, [data.exercises, recentSetsByExId]);
 
   const armoryCoveredRegions = useMemo(() => {
     const set = new Set<AnatomicalRegionId>();
-    for (const item of ISOLATION_CATALOG) {
-      if (armoryByIsoId.has(item.id)) {
-        set.add(item.primaryRegion);
-      }
+    for (const item of liveIsolations) {
+      set.add(item.isolation.primaryRegion);
     }
     return set;
-  }, [armoryByIsoId]);
+  }, [liveIsolations]);
 
-  const selectedIso = useMemo(
-    () => ISOLATION_CATALOG.find((i) => i.id === selectedIsoId) ?? null,
-    [selectedIsoId]
+  const selectedEntry = useMemo(
+    () => liveIsolations.find((i) => i.exercise.id === selectedExId) ?? null,
+    [liveIsolations, selectedExId]
   );
 
   const secondaryHighlightRegions = useMemo(() => {
-    if (!selectedIso?.secondaryRegions) return new Set<AnatomicalRegionId>();
-    return new Set<AnatomicalRegionId>(selectedIso.secondaryRegions);
-  }, [selectedIso]);
+    if (!selectedEntry?.isolation.secondaryRegions) return new Set<AnatomicalRegionId>();
+    return new Set<AnatomicalRegionId>(selectedEntry.isolation.secondaryRegions);
+  }, [selectedEntry]);
 
   const regionExercises = useMemo(() => {
-    return ISOLATION_CATALOG.filter(
-      (i) => i.primaryRegion === selectedRegion || i.secondaryRegions?.includes(selectedRegion)
+    return liveIsolations.filter(
+      (i) =>
+        i.isolation.primaryRegion === selectedRegion ||
+        i.isolation.secondaryRegions?.includes(selectedRegion)
     );
-  }, [selectedRegion]);
+  }, [liveIsolations, selectedRegion]);
 
   const regionMeta = ANATOMICAL_REGIONS[selectedRegion];
 
   const coveredProfilesForRegion = useMemo(() => {
     const covered = new Set<ResistanceProfile>();
     for (const item of regionExercises) {
-      if (item.primaryRegion === selectedRegion && armoryByIsoId.has(item.id)) {
-        covered.add(item.resistanceProfile);
+      if (item.isolation.primaryRegion === selectedRegion) {
+        covered.add(item.isolation.resistanceProfile);
       }
     }
     return covered;
-  }, [regionExercises, selectedRegion, armoryByIsoId]);
+  }, [regionExercises, selectedRegion]);
 
   function flyToPreset(preset: AnatomyViewPreset) {
     setViewPreset(preset);
@@ -559,13 +550,13 @@ export function IsolationAnatomy3D() {
     };
   }
 
-  function selectRegionAndFocus(regionId: AnatomicalRegionId, isoId?: string | null) {
+  function selectRegionAndFocus(regionId: AnatomicalRegionId, exId?: string | null) {
     setSelectedRegion(regionId);
-    if (isoId !== undefined) {
-      setSelectedIsoId(isoId);
+    if (exId !== undefined) {
+      setSelectedExId(exId);
     } else {
-      const firstPrimary = ISOLATION_CATALOG.find((i) => i.primaryRegion === regionId);
-      setSelectedIsoId(firstPrimary?.id ?? null);
+      const firstPrimary = liveIsolations.find((i) => i.isolation.primaryRegion === regionId);
+      setSelectedExId(firstPrimary?.exercise.id ?? null);
     }
     const focus = FOCUS_TO_CAMERA[ANATOMICAL_REGIONS[regionId].cameraFocus];
     cameraGoalRef.current = {
@@ -574,7 +565,10 @@ export function IsolationAnatomy3D() {
     };
   }
 
-  // Three.js Scene + Z-Anatomy GLB Loader
+  // Keep a ref to latest selectRegionAndFocus for Three.js click handler
+  const selectRegionRef = useRef(selectRegionAndFocus);
+  selectRegionRef.current = selectRegionAndFocus;
+
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -626,12 +620,7 @@ export function IsolationAnatomy3D() {
     crownRim.position.set(0, 7.0, -2.5);
     scene.add(crownRim);
 
-    // Pedestal rings under feet
-    const pedestalMat = new THREE.LineBasicMaterial({
-      color: '#38BDF8',
-      transparent: true,
-      opacity: 0.24,
-    });
+    const pedestalMat = new THREE.LineBasicMaterial({ color: '#38BDF8', transparent: true, opacity: 0.24 });
     for (const r of [0.85, 1.35, 1.85]) {
       const ringPts: THREE.Vector3[] = [];
       for (let i = 0; i <= 64; i++) {
@@ -641,7 +630,6 @@ export function IsolationAnatomy3D() {
       scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ringPts), pedestalMat));
     }
 
-    // Load Z-Anatomy muscular.glb with local Draco decoder
     const pickableMeshes: THREE.Mesh[] = [];
     const regionMap = new Map<AnatomicalRegionId, THREE.Mesh[]>();
     meshesByRegionRef.current = regionMap;
@@ -681,8 +669,6 @@ export function IsolationAnatomy3D() {
         const tmpBox = new THREE.Box3();
         const tmpCenter = new THREE.Vector3();
 
-        // Classify meshes, strip floating 3D labels + connective overlays + spooky facial muscles,
-        // and apply heroic physique sculpting to visible body anatomy
         root.traverse((obj) => {
           if (!(obj instanceof THREE.Mesh)) return;
           const meshName = obj.name || obj.parent?.name || '';
@@ -713,7 +699,6 @@ export function IsolationAnatomy3D() {
             }
           }
 
-          // Sculpt average medical proportions into an inspiring heroic athletic physique
           applyHeroicPhysiqueToMesh(obj, regionId, meshName);
 
           if (regionId) {
@@ -724,10 +709,7 @@ export function IsolationAnatomy3D() {
               roughness: 0.36,
               metalness: 0.24,
             });
-            obj.userData = {
-              regionId,
-              meshLabel: formatCleanMuscleName(meshName),
-            };
+            obj.userData = { regionId, meshLabel: formatCleanMuscleName(meshName) };
             pickableMeshes.push(obj);
             const list = regionMap.get(regionId) ?? [];
             list.push(obj);
@@ -737,16 +719,13 @@ export function IsolationAnatomy3D() {
           }
         });
 
-        // Detach hidden labels/overlays/facial scraps so they never pollute bounds or scene graph
         for (const obj of toRemove) {
           obj.removeFromParent();
         }
 
-        // Attach clean, sculptural heroic mannequin head (replaces spooky flayed face)
         const heroicHead = createHeroicSculptedHead(sculptedHeadMat);
         root.add(heroicHead);
 
-        // Compute bounding box strictly over visible body meshes
         const computeVisibleBox = () => {
           root.updateMatrixWorld(true);
           const b = new THREE.Box3();
@@ -758,14 +737,11 @@ export function IsolationAnatomy3D() {
           return b;
         };
 
-        // Normalize height to ~4.35 units and dead-center on pedestal (Y = -2.18)
         const box = computeVisibleBox();
         const size = new THREE.Vector3();
         box.getSize(size);
-
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const scale = 4.35 / maxDim;
-        root.scale.setScalar(scale);
+        root.scale.setScalar(4.35 / maxDim);
 
         const scaledBox = computeVisibleBox();
         const scaledCenter = new THREE.Vector3();
@@ -791,7 +767,6 @@ export function IsolationAnatomy3D() {
       }
     );
 
-    // Raycasting Hover & Click
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
@@ -822,9 +797,7 @@ export function IsolationAnatomy3D() {
         }
       } else {
         renderer.domElement.style.cursor = 'grab';
-        if (hoveredRegionRef.current !== null) {
-          setHoveredInfo(null);
-        }
+        if (hoveredRegionRef.current !== null) setHoveredInfo(null);
       }
     };
 
@@ -836,7 +809,7 @@ export function IsolationAnatomy3D() {
       const hits = raycaster.intersectObjects(pickableMeshes, false);
       if (hits.length > 0) {
         const { regionId } = hits[0].object.userData as { regionId: AnatomicalRegionId };
-        selectRegionAndFocus(regionId);
+        selectRegionRef.current(regionId);
       }
     };
 
@@ -888,7 +861,6 @@ export function IsolationAnatomy3D() {
     };
   }, []);
 
-  // Reactive highlight updates when selected region, hover, or Armory Heat changes
   useEffect(() => {
     const map = meshesByRegionRef.current;
     if (map.size === 0) return;
@@ -941,7 +913,6 @@ export function IsolationAnatomy3D() {
 
   return (
     <div className="space-y-4">
-      {/* Top Control Bar */}
       <div className="ssr-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-3.5">
         <SegmentedControl
           options={VIEW_PRESET_OPTIONS}
@@ -951,35 +922,21 @@ export function IsolationAnatomy3D() {
           aria-label="Anatomy camera angle"
         />
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setHeatMode((v) => !v)}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-[10px] uppercase transition cursor-pointer ${
-              heatMode
-                ? 'border-[#38BDF8]/50 bg-[#0E3A4D]/75 text-[#67E8F9]'
-                : 'border-[#2E382E] bg-[#0E110E] text-[#B3AA95] hover:text-[#EDE4CE]'
-            }`}
-          >
-            <Flame className="h-3.5 w-3.5" />
-            Armory Heat ({armoryCoveredRegions.size}/{Object.keys(ANATOMICAL_REGIONS).length})
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setHeatMode((v) => !v)}
+          className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-[10px] uppercase transition cursor-pointer ${
+            heatMode
+              ? 'border-[#38BDF8]/50 bg-[#0E3A4D]/75 text-[#67E8F9]'
+              : 'border-[#2E382E] bg-[#0E110E] text-[#B3AA95] hover:text-[#EDE4CE]'
+          }`}
+        >
+          Armory Heat ({armoryCoveredRegions.size}/{Object.keys(ANATOMICAL_REGIONS).length} regions)
+        </button>
       </div>
 
-      {/* 3D Figure + Right Tactical Dossier */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* 3D Anatomy Viewport */}
         <div className="ssr-card relative min-w-0 overflow-hidden rounded-xl lg:col-span-8">
-          <div className="pointer-events-none absolute left-3.5 top-3 z-20 flex flex-wrap items-center gap-2">
-            <span className="rounded border border-[#38BDF8]/35 bg-[#0E110E]/85 px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-[#67E8F9]">
-              SECTOR // ISOLATION ANATOMY
-            </span>
-            <span className="rounded border border-[#2E382E] bg-[#0E110E]/80 px-2 py-0.5 font-mono text-[10px] text-[#7A7566]">
-              DRAG TO ROTATE // SCROLL TO ZOOM // CLICK MUSCLE HEAD
-            </span>
-          </div>
-
           {loadStatus === 'loading' && (
             <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0B0E0B]/80">
               <p className="font-mono text-xs uppercase tracking-widest text-[#67E8F9] animate-pulse">
@@ -995,9 +952,6 @@ export function IsolationAnatomy3D() {
             <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0B0E0B]/90 px-6 text-center">
               <p className="font-mono text-xs uppercase text-[#FCA5A5]">
                 Failed to load /models/muscular.glb
-              </p>
-              <p className="mt-1 font-mono text-[10px] text-[#7A7566]">
-                Verify web/public/models/muscular.glb and web/public/draco/ are present.
               </p>
             </div>
           )}
@@ -1023,7 +977,6 @@ export function IsolationAnatomy3D() {
             <div ref={mountRef} className="h-full w-full" />
           </div>
 
-          {/* Bottom Legend + CC BY-SA Attribution */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2E382E] bg-[#0E110E]/90 px-4 py-2.5 font-mono text-[10px] text-[#B3AA95]">
             <div className="flex flex-wrap items-center gap-4">
               <span className="flex items-center gap-1.5">
@@ -1034,13 +987,10 @@ export function IsolationAnatomy3D() {
                 <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#C5A059]" />
                 Secondary Synergy
               </span>
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#344237] border border-[#526355]" />
-                Selectable Muscle
-              </span>
+              <span className="text-[#7A7566]">{liveIsolations.length} Armory isolations</span>
             </div>
             <span className="text-[9px] text-[#7A7566]">
-              3D Mesh: Z-Anatomy / BodyParts3D (CC BY-SA 4.0)
+              Drag to rotate · Scroll to zoom · Click muscle head · Z-Anatomy (CC BY-SA 4.0)
             </span>
           </div>
         </div>
@@ -1052,13 +1002,6 @@ export function IsolationAnatomy3D() {
               <span className="rounded border border-[#38BDF8]/40 bg-[#0E3A4D]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#67E8F9]">
                 {regionMeta.group} · {regionMeta.side}
               </span>
-              {armoryCoveredRegions.has(selectedRegion) ? (
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#4ADE80]">
-                  <Sparkles className="h-3 w-3" /> Covered in Armory
-                </span>
-              ) : (
-                <span className="font-mono text-[10px] text-[#C5A059]">Uncovered Region</span>
-              )}
             </div>
 
             <h2 className="mt-1.5 font-[Oswald] text-xl font-bold uppercase tracking-wide text-[#EDE4CE]">
@@ -1068,7 +1011,6 @@ export function IsolationAnatomy3D() {
               {regionMeta.silhouetteNote}
             </p>
 
-            {/* Resistance Profile Coverage Strip */}
             <div className="mt-3 grid grid-cols-3 gap-1.5">
               {(['lengthened', 'mid_range', 'shortened'] as ResistanceProfile[]).map((prof) => {
                 const meta = RESISTANCE_PROFILE_META[prof];
@@ -1077,14 +1019,12 @@ export function IsolationAnatomy3D() {
                   <div
                     key={prof}
                     className={`rounded-lg border p-2 ${
-                      isCovered
-                        ? meta.badgeClass
-                        : 'border-[#2E382E] bg-[#0E110E] text-[#7A7566]'
+                      isCovered ? meta.badgeClass : 'border-[#2E382E] bg-[#0E110E] text-[#7A7566]'
                     }`}
                   >
                     <p className="font-mono text-[9px] uppercase">{meta.short}</p>
                     <p className="mt-0.5 font-mono text-[10px] font-semibold">
-                      {isCovered ? 'ARMORY ✓' : 'OPEN'}
+                      {isCovered ? 'COVERED ✓' : 'OPEN'}
                     </p>
                   </div>
                 );
@@ -1092,29 +1032,25 @@ export function IsolationAnatomy3D() {
             </div>
           </div>
 
-          {/* Isolations Targeting This Region (Zero Hover Deadspace per DESIGN.md) */}
           <div className="mt-3 flex-1 overflow-y-auto pr-1">
             <div className="mb-2 flex items-center justify-between">
               <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#B3AA95]">
-                Targeted Isolations
+                Armory Isolations
               </span>
-              <span className="font-mono text-[10px] text-[#7A7566]">
-                {regionExercises.length}
-              </span>
+              <span className="font-mono text-[10px] text-[#7A7566]">{regionExercises.length}</span>
             </div>
 
             <div className="space-y-1.5">
-              {regionExercises.map((item: IsolationCatalogItem) => {
-                const active = selectedIsoId === item.id;
-                const isPrimary = item.primaryRegion === selectedRegion;
-                const profMeta = RESISTANCE_PROFILE_META[item.resistanceProfile];
-                const armoryInfo = armoryByIsoId.get(item.id);
+              {regionExercises.map((item) => {
+                const active = selectedExId === item.exercise.id;
+                const isPrimary = item.isolation.primaryRegion === selectedRegion;
+                const profMeta = RESISTANCE_PROFILE_META[item.isolation.resistanceProfile];
 
                 return (
                   <button
-                    key={item.id}
+                    key={item.exercise.id}
                     type="button"
-                    onClick={() => selectRegionAndFocus(item.primaryRegion, item.id)}
+                    onClick={() => selectRegionAndFocus(item.isolation.primaryRegion, item.exercise.id)}
                     className={`relative flex w-full flex-col rounded-lg border px-2.5 py-2 text-left transition cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.375rem+1px)] ${
                       active
                         ? 'border-[#38BDF8]/60 bg-[#0E3A4D]/45'
@@ -1123,7 +1059,7 @@ export function IsolationAnatomy3D() {
                   >
                     <div className="flex w-full items-center justify-between gap-2">
                       <span className="truncate text-xs font-medium text-[#EDE4CE]">
-                        {item.name}
+                        {item.exercise.name}
                       </span>
                       <span
                         className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] ${profMeta.badgeClass}`}
@@ -1133,21 +1069,20 @@ export function IsolationAnatomy3D() {
                     </div>
 
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[9px]">
-                      <span className="text-[#7A7566] uppercase">{item.equipment}</span>
+                      <span className="text-[#7A7566] uppercase">{item.exercise.equipment}</span>
                       {!isPrimary && (
                         <span className="rounded border border-[#C5A059]/40 bg-[#3D3118]/50 px-1 text-[#E2C07A]">
                           secondary
                         </span>
                       )}
-                      {armoryInfo && (
-                        <span className="text-[#67E8F9]">
-                          · IN ARMORY
-                          {armoryInfo.recentSets > 0 ? ` (${armoryInfo.recentSets} sets/14d)` : ''}
-                        </span>
+                      {item.recentSets > 0 && (
+                        <span className="text-[#67E8F9]">· {item.recentSets} sets / 14d</span>
                       )}
                     </div>
 
-                    <p className="mt-1 text-[11px] leading-snug text-[#7A7566]">{item.notes}</p>
+                    <p className="mt-1 text-[11px] leading-snug text-[#7A7566]">
+                      {item.exercise.movieRefQuote || item.exercise.cues}
+                    </p>
                   </button>
                 );
               })}
@@ -1156,7 +1091,7 @@ export function IsolationAnatomy3D() {
                 <div className="rounded-lg border border-dashed border-[#2E382E] p-4 text-center">
                   <Target className="mx-auto h-5 w-5 text-[#7A7566]" />
                   <p className="mt-1.5 font-mono text-[11px] text-[#7A7566]">
-                    No catalog isolations mapped to this region yet.
+                    No Armory isolations mapped to this muscle head yet.
                   </p>
                 </div>
               )}
