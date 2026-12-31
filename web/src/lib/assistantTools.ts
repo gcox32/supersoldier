@@ -1,25 +1,45 @@
 import {
+  ANATOMICAL_REGIONS,
   BIOMETRIC_META,
+  classifyExerciseTaxonomy,
+  resolveExerciseTaxonomy,
   toLocalDateKey,
   type ActivityLevel,
+  type AnatomicalRegionId,
   type AppDataset,
   type BiometricKey,
   type BiometricReading,
   type BiometricUnit,
   type CompositeMeal,
+  type CompoundCoordinates,
+  type ConditioningMetadata,
+  type CoreLoadType,
+  type CoreMetadata,
+  type EnergySystem,
   type EquipmentType,
   type Exercise,
+  type ExerciseDomain,
+  type ExerciseLeverageTier,
   type FoodCategory,
   type FoodItem,
   type FoodLogEntry,
   type FoodPrepState,
+  type ImpactLoad,
+  type IsolationMetadata,
   type MacroPreset,
   type MealIngredient,
   type MealSlot,
+  type MovementFamily,
   type MuscleGroup,
   type NutritionGoalMode,
   type NutritionProfile,
+  type PathFreedomX,
+  type ResistanceProfile,
   type ScheduledWorkout,
+  type StabilizationZ,
+  type TrackingMode,
+  type TrunkFunction,
+  type VectorY,
   type WorkoutTemplate,
 } from '@supersoldier/shared';
 import { searchOpenFoodFacts } from './externalFoods';
@@ -91,6 +111,34 @@ const EQUIPMENT_TYPES: EquipmentType[] = [
   'bands',
   'other',
 ];
+
+const LEVERAGE_TIERS: ExerciseLeverageTier[] = ['apex', 'high', 'standard'];
+const TRACKING_MODES: TrackingMode[] = [
+  'weight_reps',
+  'bodyweight_reps',
+  'time_distance',
+  'time_only',
+  'load_carry',
+];
+const EXERCISE_DOMAINS: ExerciseDomain[] = ['compound', 'isolation', 'core', 'conditioning'];
+const MOVEMENT_FAMILIES: MovementFamily[] = ['upper_push', 'upper_pull', 'lower_body'];
+const ANATOMICAL_REGION_IDS = Object.keys(ANATOMICAL_REGIONS) as AnatomicalRegionId[];
+const RESISTANCE_PROFILES: ResistanceProfile[] = ['lengthened', 'mid_range', 'shortened'];
+const ENERGY_SYSTEMS: EnergySystem[] = [
+  'aerobic_base',
+  'threshold',
+  'anaerobic_glycolytic',
+  'anaerobic_alactic',
+];
+const IMPACT_LOADS: ImpactLoad[] = ['low_impact', 'moderate_impact', 'high_impact'];
+const TRUNK_FUNCTIONS: TrunkFunction[] = [
+  'flexion',
+  'anti_extension',
+  'extension',
+  'rotation_control',
+  'lateral_carry',
+];
+const CORE_LOAD_TYPES: CoreLoadType[] = ['dynamic', 'isometric'];
 
 const FOOD_CATEGORIES: FoodCategory[] = [
   'protein',
@@ -228,7 +276,13 @@ export const GEMINI_TOOL_DECLARATIONS = [
             },
             name: {
               type: 'STRING',
-              description: 'Exercise name (e.g. "Incline Dumbbell Fly").',
+              description: 'Canonical standardized exercise name (e.g. "Incline Dumbbell Fly").',
+            },
+            aliases: {
+              type: 'ARRAY',
+              items: { type: 'STRING' },
+              description:
+                'Optional lookup synonyms/abbreviations (e.g. ["OHP", "Military Press"]). Do NOT put distinct biomechanical variants here.',
             },
             muscleGroup: {
               type: 'STRING',
@@ -244,6 +298,63 @@ export const GEMINI_TOOL_DECLARATIONS = [
               type: 'STRING',
               enum: EQUIPMENT_TYPES,
               description: 'Primary equipment used.',
+            },
+            leverageTier: {
+              type: 'STRING',
+              enum: LEVERAGE_TIERS,
+              description:
+                'Silhouette/hypertrophy leverage tier: "apex" (highest-leverage builder), "high" (foundational), or "standard".',
+            },
+            trackingMode: {
+              type: 'STRING',
+              enum: TRACKING_MODES,
+              description:
+                'How sets are logged: weight_reps (default), bodyweight_reps, time_distance (runs/sprints/erg), time_only (planks/holds), or load_carry (carries/sleds/rucks). Auto-inferred if omitted.',
+            },
+            domains: {
+              type: 'ARRAY',
+              items: { type: 'STRING', enum: EXERCISE_DOMAINS },
+              description:
+                'Taxonomy domain(s). May include multiple (e.g. ["conditioning","compound"] for KB Swing, ["core","isolation"] for Cable Crunch). Auto-inferred if omitted.',
+            },
+            compound: {
+              type: 'OBJECT',
+              description:
+                'Optional 3-plane coordinates for compound lifts (auto-inferred if omitted; supply explicitly for unusual lifts like Z-Press or Zercher Squat).',
+              properties: {
+                family: { type: 'STRING', enum: MOVEMENT_FAMILIES },
+                anchorName: { type: 'STRING', description: 'Canonical parent anchor name (e.g. "Flat Bench Press", "Back Squat").' },
+                isAnchor: { type: 'BOOLEAN' },
+                vectorY: { type: 'INTEGER', description: 'Force vector / knee-hip continuum from -2 to +2.' },
+                freedomX: { type: 'INTEGER', description: 'Path freedom: 0=Fixed machine, 1=Bilateral coupled (BB), 2=Bilateral independent (DB/BW), 3=Unilateral/split.' },
+                stabilizationZ: { type: 'INTEGER', description: 'Stabilization: 0=Externally braced, 1=Free-standing axial, 2=Free-body closed-chain.' },
+                modifiers: { type: 'ARRAY', items: { type: 'STRING' }, description: 'e.g. ["close_grip"], ["supinated"], ["ballistic"].' },
+              },
+            },
+            isolation: {
+              type: 'OBJECT',
+              description: 'Optional anatomical target & resistance profile for isolation lifts (auto-inferred if omitted).',
+              properties: {
+                primaryRegion: { type: 'STRING', enum: ANATOMICAL_REGION_IDS },
+                secondaryRegions: { type: 'ARRAY', items: { type: 'STRING', enum: ANATOMICAL_REGION_IDS } },
+                resistanceProfile: { type: 'STRING', enum: RESISTANCE_PROFILES },
+              },
+            },
+            conditioning: {
+              type: 'OBJECT',
+              description: 'Optional energy system & impact load for conditioning modalities (auto-inferred if omitted).',
+              properties: {
+                energySystem: { type: 'STRING', enum: ENERGY_SYSTEMS },
+                impactLoad: { type: 'STRING', enum: IMPACT_LOADS },
+              },
+            },
+            core: {
+              type: 'OBJECT',
+              description: 'Optional trunk function & load type for core movements (auto-inferred if omitted).',
+              properties: {
+                trunkFunction: { type: 'STRING', enum: TRUNK_FUNCTIONS },
+                loadType: { type: 'STRING', enum: CORE_LOAD_TYPES },
+              },
             },
             cues: {
               type: 'STRING',
@@ -693,15 +804,26 @@ export async function executeAssistantTool(
 
         if (tables.includes('exercises')) {
           results.exercises = workingData.exercises
-            .map((e) => ({
-              score: similarityScore(query, e.name, [e.muscleGroup, e.equipment]),
-              id: e.id,
-              name: e.name,
-              muscleGroup: e.muscleGroup,
-              secondaryMuscles: e.secondaryMuscles ?? [],
-              equipment: e.equipment,
-              cues: e.cues,
-            }))
+            .map((e) => {
+              const resolved = resolveExerciseTaxonomy(e);
+              return {
+                score: similarityScore(query, e.name, [
+                  ...(e.aliases ?? []),
+                  e.muscleGroup,
+                  e.equipment,
+                ]),
+                id: e.id,
+                name: e.name,
+                aliases: e.aliases ?? [],
+                muscleGroup: e.muscleGroup,
+                secondaryMuscles: e.secondaryMuscles ?? [],
+                equipment: e.equipment,
+                leverageTier: e.leverageTier ?? 'standard',
+                trackingMode: resolved.trackingMode,
+                domains: resolved.domains,
+                cues: e.cues,
+              };
+            })
             .filter((x) => x.score >= 0.3)
             .sort((a, b) => b.score - a.score)
             .slice(0, limit);
@@ -830,12 +952,19 @@ export async function executeAssistantTool(
             payload = {
               table,
               count: workingData.exercises.length,
-              items: workingData.exercises.slice(0, limit).map((e) => ({
-                id: e.id,
-                name: e.name,
-                muscleGroup: e.muscleGroup,
-                equipment: e.equipment,
-              })),
+              items: workingData.exercises.slice(0, limit).map((e) => {
+                const resolved = resolveExerciseTaxonomy(e);
+                return {
+                  id: e.id,
+                  name: e.name,
+                  aliases: e.aliases ?? [],
+                  muscleGroup: e.muscleGroup,
+                  equipment: e.equipment,
+                  leverageTier: e.leverageTier ?? 'standard',
+                  trackingMode: resolved.trackingMode,
+                  domains: resolved.domains,
+                };
+              }),
             };
             break;
           case 'foods':
@@ -996,6 +1125,7 @@ export async function executeAssistantTool(
               table: 'exercises',
               id: e.id,
               name: e.name,
+              aliases: e.aliases ?? [],
               summary: `${e.muscleGroup} · ${e.equipment}`,
             }))
           );
@@ -1006,22 +1136,143 @@ export async function executeAssistantTool(
 
         const muscleGroup = MUSCLE_GROUPS.includes(args.muscleGroup as MuscleGroup)
           ? (args.muscleGroup as MuscleGroup)
-          : 'full_body';
+          : existing?.muscleGroup ?? 'full_body';
         const equipment = EQUIPMENT_TYPES.includes(args.equipment as EquipmentType)
           ? (args.equipment as EquipmentType)
-          : 'other';
+          : existing?.equipment ?? 'other';
         const secondaryMuscles = Array.isArray(args.secondaryMuscles)
           ? (args.secondaryMuscles as string[]).filter((m): m is MuscleGroup =>
               MUSCLE_GROUPS.includes(m as MuscleGroup)
             )
           : existing?.secondaryMuscles ?? [];
+        const aliases = Array.isArray(args.aliases)
+          ? (args.aliases as unknown[])
+              .map((a) => String(a).trim())
+              .filter(Boolean)
+          : existing?.aliases ?? [];
+        const leverageTier = LEVERAGE_TIERS.includes(args.leverageTier as ExerciseLeverageTier)
+          ? (args.leverageTier as ExerciseLeverageTier)
+          : existing?.leverageTier ?? 'standard';
 
-        const exercise: Exercise = {
-          id: existing?.id ?? makeId('ex'),
-          name: String(args.name ?? existing?.name ?? 'Untitled Exercise').trim(),
+        // Compute deterministic baseline and layer any explicit taxonomy overrides on top
+        const baseline = classifyExerciseTaxonomy({
+          name: incomingName,
           muscleGroup,
           secondaryMuscles,
           equipment,
+        });
+
+        const hasExplicitTaxonomy =
+          args.domains !== undefined ||
+          args.compound !== undefined ||
+          args.isolation !== undefined ||
+          args.conditioning !== undefined ||
+          args.core !== undefined ||
+          args.trackingMode !== undefined;
+
+        const trackingMode = TRACKING_MODES.includes(args.trackingMode as TrackingMode)
+          ? (args.trackingMode as TrackingMode)
+          : existing?.trackingMode ?? baseline.trackingMode;
+
+        const domains = Array.isArray(args.domains)
+          ? (args.domains as string[]).filter((d): d is ExerciseDomain =>
+              EXERCISE_DOMAINS.includes(d as ExerciseDomain)
+            )
+          : existing?.domains && existing.domains.length > 0
+            ? existing.domains
+            : baseline.domains;
+
+        let compound: CompoundCoordinates | null =
+          existing?.compound !== undefined ? existing.compound : baseline.compound;
+        if (args.compound && typeof args.compound === 'object') {
+          const c = args.compound as Record<string, unknown>;
+          const fam = MOVEMENT_FAMILIES.includes(c.family as MovementFamily)
+            ? (c.family as MovementFamily)
+            : baseline.compound?.family ?? 'upper_push';
+          const vecY = Math.max(-2, Math.min(2, Math.round(Number(c.vectorY ?? baseline.compound?.vectorY ?? 0)))) as VectorY;
+          const freeX = Math.max(0, Math.min(3, Math.round(Number(c.freedomX ?? baseline.compound?.freedomX ?? 1)))) as PathFreedomX;
+          const stabZ = Math.max(0, Math.min(2, Math.round(Number(c.stabilizationZ ?? baseline.compound?.stabilizationZ ?? 0)))) as StabilizationZ;
+          compound = {
+            family: fam,
+            anchorName: String(c.anchorName ?? baseline.compound?.anchorName ?? incomingName),
+            ...(c.isAnchor ? { isAnchor: true } : {}),
+            vectorY: vecY,
+            freedomX: freeX,
+            stabilizationZ: stabZ,
+            ...(Array.isArray(c.modifiers)
+              ? { modifiers: (c.modifiers as unknown[]).map((m) => String(m).trim()).filter(Boolean) }
+              : {}),
+          };
+        }
+
+        let isolation: IsolationMetadata | null =
+          existing?.isolation !== undefined ? existing.isolation : baseline.isolation;
+        if (args.isolation && typeof args.isolation === 'object') {
+          const iso = args.isolation as Record<string, unknown>;
+          if (ANATOMICAL_REGION_IDS.includes(iso.primaryRegion as AnatomicalRegionId)) {
+            const sec = Array.isArray(iso.secondaryRegions)
+              ? (iso.secondaryRegions as string[]).filter((r): r is AnatomicalRegionId =>
+                  ANATOMICAL_REGION_IDS.includes(r as AnatomicalRegionId)
+                )
+              : undefined;
+            const prof = RESISTANCE_PROFILES.includes(iso.resistanceProfile as ResistanceProfile)
+              ? (iso.resistanceProfile as ResistanceProfile)
+              : 'mid_range';
+            isolation = {
+              primaryRegion: iso.primaryRegion as AnatomicalRegionId,
+              ...(sec && sec.length > 0 ? { secondaryRegions: sec } : {}),
+              resistanceProfile: prof,
+            };
+          }
+        }
+
+        let conditioning: ConditioningMetadata | null =
+          existing?.conditioning !== undefined ? existing.conditioning : baseline.conditioning;
+        if (args.conditioning && typeof args.conditioning === 'object') {
+          const cond = args.conditioning as Record<string, unknown>;
+          if (
+            ENERGY_SYSTEMS.includes(cond.energySystem as EnergySystem) &&
+            IMPACT_LOADS.includes(cond.impactLoad as ImpactLoad)
+          ) {
+            conditioning = {
+              energySystem: cond.energySystem as EnergySystem,
+              impactLoad: cond.impactLoad as ImpactLoad,
+            };
+          }
+        }
+
+        let core: CoreMetadata | null =
+          existing?.core !== undefined ? existing.core : baseline.core;
+        if (args.core && typeof args.core === 'object') {
+          const cr = args.core as Record<string, unknown>;
+          if (
+            TRUNK_FUNCTIONS.includes(cr.trunkFunction as TrunkFunction) &&
+            CORE_LOAD_TYPES.includes(cr.loadType as CoreLoadType)
+          ) {
+            core = {
+              trunkFunction: cr.trunkFunction as TrunkFunction,
+              loadType: cr.loadType as CoreLoadType,
+            };
+          }
+        }
+
+        const exercise: Exercise = {
+          id: existing?.id ?? makeId('ex'),
+          name: incomingName,
+          aliases,
+          muscleGroup,
+          secondaryMuscles,
+          equipment,
+          leverageTier,
+          trackingMode,
+          domains: domains.length > 0 ? domains : baseline.domains,
+          compound,
+          isolation,
+          conditioning,
+          core,
+          taxonomySource: hasExplicitTaxonomy
+            ? 'verified'
+            : existing?.taxonomySource ?? 'auto',
           cues: String(args.cues ?? existing?.cues ?? '').trim(),
           videoUrl: existing?.videoUrl ?? null,
           thumbnailUrl: existing?.thumbnailUrl ?? null,
@@ -1046,7 +1297,7 @@ export async function executeAssistantTool(
             toolName,
             kind: 'write',
             label: `${existing ? 'Updated' : 'Added'} exercise: ${exercise.name}`,
-            detail: `${exercise.muscleGroup} · ${exercise.equipment}`,
+            detail: `${exercise.muscleGroup} · ${exercise.equipment} · ${(exercise.domains ?? []).join('+')}`,
             status: 'ok',
             navTab: 'exercises',
           },
