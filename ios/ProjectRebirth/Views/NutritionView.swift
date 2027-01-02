@@ -19,7 +19,8 @@ struct NutritionView: View {
     @State private var selectedCandidate: AutocompleteCandidate? = nil
     @State private var portionQty = "1"
     @State private var selectedServingId = ""
-    @State private var mealSlot: MealSlot = .lunch
+    @State private var mealSlot: MealSlot = MealSlot.defaultForTimeOfDay()
+    @State private var userSelectedMealSlot = false
     @State private var explodeMeal = false
     @State private var showQuickMacroSheet = false
     @State private var showNewFoodSheet = false
@@ -217,8 +218,13 @@ struct NutritionView: View {
                 }
             }
             .ssrKeyboardDoneToolbar()
+            .onAppear {
+                if !userSelectedMealSlot {
+                    mealSlot = MealSlot.defaultForTimeOfDay()
+                }
+            }
             .sheet(isPresented: $showQuickMacroSheet) {
-                QuickMacroSheet(dateKey: dateKey, defaultSlot: mealSlot)
+                QuickMacroSheet(dateKey: dateKey, defaultSlot: userSelectedMealSlot ? mealSlot : MealSlot.defaultForTimeOfDay())
             }
             .sheet(isPresented: $showNewFoodSheet) {
                 FoodEditorSheet(existing: nil)
@@ -236,13 +242,13 @@ struct NutritionView: View {
                 FoodLogEntryEditorSheet(entry: entry)
             }
             .sheet(isPresented: $showBarcodeSheet) {
-                BarcodeScannerSheet(dateKey: dateKey, defaultSlot: mealSlot)
+                BarcodeScannerSheet(dateKey: dateKey, defaultSlot: userSelectedMealSlot ? mealSlot : MealSlot.defaultForTimeOfDay())
             }
             .sheet(item: Binding(
                 get: { captureMode.map { CaptureModeBox(mode: $0) } },
                 set: { captureMode = $0?.mode }
             )) { box in
-                FoodCaptureSheet(initialMode: box.mode, dateKey: dateKey, defaultSlot: mealSlot)
+                FoodCaptureSheet(initialMode: box.mode, dateKey: dateKey, defaultSlot: userSelectedMealSlot ? mealSlot : MealSlot.defaultForTimeOfDay())
             }
         }
     }
@@ -426,6 +432,7 @@ struct NutritionView: View {
                                 ForEach(MealSlot.allCases) { s in
                                     Button {
                                         mealSlot = s
+                                        userSelectedMealSlot = true
                                     } label: {
                                         Label(s.label, systemImage: mealSlot == s ? "checkmark" : "")
                                     }
@@ -485,6 +492,7 @@ struct NutritionView: View {
                                     ForEach(MealSlot.allCases) { s in
                                         Button {
                                             mealSlot = s
+                                            userSelectedMealSlot = true
                                         } label: {
                                             Label(s.label, systemImage: mealSlot == s ? "checkmark" : "")
                                         }
@@ -946,6 +954,9 @@ struct NutritionView: View {
 
     private func selectCandidate(_ c: AutocompleteCandidate) {
         quickSearchFocused = false
+        if !userSelectedMealSlot {
+            mealSlot = MealSlot.defaultForTimeOfDay()
+        }
         selectedCandidate = c
         searchQuery = c.name
         portionQty = "1"

@@ -95,6 +95,14 @@ export const MEAL_SLOT_META: Record<MealSlot, { label: string; shortLabel: strin
 
 export const MEAL_SLOT_ORDER: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'peri_workout', 'snack'];
 
+export function defaultMealSlotForTimeOfDay(date: Date = new Date()): MealSlot {
+  const hour = date.getHours();
+  if (hour >= 4 && hour < 11) return 'breakfast';
+  if (hour >= 11 && hour < 16) return 'lunch';
+  if (hour >= 16 && hour < 21) return 'dinner';
+  return 'snack';
+}
+
 export const FOOD_CATEGORY_LABELS: Record<FoodCategory, string> = {
   protein: 'Protein',
   carb: 'Carbs & Grains',

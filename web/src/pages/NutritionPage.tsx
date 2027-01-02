@@ -26,6 +26,7 @@ import {
   computeBiometricSummary,
   computeMacrosForGrams,
   computeMealMacros,
+  defaultMealSlotForTimeOfDay,
   getServingOptionsForFood,
   isDateTrainingDay,
   resolveTargetsForDate,
@@ -177,7 +178,7 @@ export function NutritionPage() {
   const [selectedCandidate, setSelectedCandidate] = useState<AutocompleteCandidate | null>(null);
   const [portionQty, setPortionQty] = useState('1');
   const [selectedServingId, setSelectedServingId] = useState<string>('');
-  const [mealSlot, setMealSlot] = useState<MealSlot>('lunch');
+  const [mealSlot, setMealSlot] = useState<MealSlot>(() => defaultMealSlotForTimeOfDay());
   const [explodeMeal, setExplodeMeal] = useState(false);
 
   // Quick Macro Escape Hatch & Capture Modal

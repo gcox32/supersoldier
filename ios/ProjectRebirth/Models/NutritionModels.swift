@@ -100,6 +100,16 @@ enum MealSlot: String, Codable, CaseIterable, Identifiable {
         case .snack: return "Snacks"
         }
     }
+
+    static func defaultForTimeOfDay(_ date: Date = Date(), calendar: Calendar = .current) -> MealSlot {
+        let hour = calendar.component(.hour, from: date)
+        switch hour {
+        case 4..<11: return .breakfast
+        case 11..<16: return .lunch
+        case 16..<21: return .dinner
+        default: return .snack
+        }
+    }
 }
 
 enum FoodCategory: String, Codable, CaseIterable, Identifiable {
