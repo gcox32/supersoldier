@@ -513,6 +513,7 @@ struct WorkoutTemplateEditorSheet: View {
                     .disabled(!canSave)
                 }
             }
+            .ssrKeyboardDoneToolbar()
             .sheet(isPresented: $showExercisePicker) {
                 TemplateExercisePickerSheet { ex in
                     let id = "te-\(Int(Date().timeIntervalSince1970))-\(exercises.count)-\(UUID().uuidString.prefix(4))"

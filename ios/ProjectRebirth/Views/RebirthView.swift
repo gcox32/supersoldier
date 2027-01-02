@@ -586,6 +586,7 @@ struct BiometricLogSheet: View {
                     .disabled(!canSave)
                 }
             }
+            .ssrKeyboardDoneToolbar()
         }
     }
 
@@ -734,6 +735,7 @@ struct BiometricTargetsSheet: View {
                     }
                 }
             }
+            .ssrKeyboardDoneToolbar()
         }
     }
 }

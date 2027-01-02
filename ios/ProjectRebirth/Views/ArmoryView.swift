@@ -289,6 +289,7 @@ struct ExerciseEditorSheet: View {
                     .disabled(!canSave)
                 }
             }
+            .ssrKeyboardDoneToolbar()
             .confirmationDialog(
                 "Delete \"\(existing?.name ?? "Exercise")\"?",
                 isPresented: $showDeleteConfirm,

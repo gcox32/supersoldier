@@ -192,14 +192,8 @@ struct TrainView: View {
                         }
                     }
                 }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    }
-                    .fontWeight(.semibold)
-                }
             }
+            .ssrKeyboardDoneToolbar()
             .onChange(of: pendingTemplate) { _, tpl in
                 if let tpl {
                     startFromTemplate(tpl, deferCutPresentation: true)

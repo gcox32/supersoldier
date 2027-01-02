@@ -200,6 +200,7 @@ struct FoodCaptureSheet: View {
                     .disabled(saving || candidates.isEmpty)
                 }
             }
+            .ssrKeyboardDoneToolbar()
             .fullScreenCover(isPresented: $showCamera) {
                 CameraImagePicker { data in
                     photoData = data

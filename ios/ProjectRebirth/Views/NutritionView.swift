@@ -190,6 +190,7 @@ struct NutritionView: View {
                     }
                 }
             }
+            .ssrKeyboardDoneToolbar()
             .sheet(isPresented: $showQuickMacroSheet) {
                 QuickMacroSheet(dateKey: dateKey, defaultSlot: mealSlot)
             }
@@ -1151,6 +1152,7 @@ struct QuickMacroSheet: View {
                     }
                 }
             }
+            .ssrKeyboardDoneToolbar()
         }
     }
 }
@@ -1253,6 +1255,7 @@ struct FoodEditorSheet: View {
                     .disabled(!canSave)
                 }
             }
+            .ssrKeyboardDoneToolbar()
             .confirmationDialog(
                 "Delete \"\(existing?.name ?? "Food")\"?",
                 isPresented: $showDeleteConfirm,
@@ -1466,6 +1469,7 @@ struct MealEditorSheet: View {
                     .disabled(!canSave)
                 }
             }
+            .ssrKeyboardDoneToolbar()
             .confirmationDialog(
                 "Delete \"\(existing?.name ?? "Saved Meal")\"?",
                 isPresented: $showDeleteConfirm,

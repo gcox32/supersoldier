@@ -18,7 +18,8 @@ struct BarcodeScannerSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 14) {
+            ScrollView {
+                VStack(spacing: 14) {
                 #if targetEnvironment(simulator)
                 VStack(spacing: 6) {
                     Image(systemName: "barcode.viewfinder")
@@ -54,6 +55,7 @@ struct BarcodeScannerSheet: View {
                         .keyboardType(.numberPad)
                         .textFieldStyle(.roundedBorder)
                     Button {
+                        SSRTheme.dismissKeyboard()
                         Task { await lookup(manualBarcode) }
                     } label: {
                         Text(searching ? "..." : "Lookup")
@@ -149,10 +151,10 @@ struct BarcodeScannerSheet: View {
                     .ssrCard(highlight: SSRTheme.vitaRay.opacity(0.45))
                     .padding(.horizontal)
                 }
-
-                Spacer()
+                }
+                .padding(.top, 12)
+                .padding(.bottom, 24)
             }
-            .padding(.top, 12)
             .background(SSRTheme.bgPrimary.ignoresSafeArea())
             .navigationTitle("Scan Barcode")
             .navigationBarTitleDisplayMode(.inline)
@@ -162,6 +164,7 @@ struct BarcodeScannerSheet: View {
                     Button("Close") { dismiss() }
                 }
             }
+            .ssrKeyboardDoneToolbar()
         }
     }
 

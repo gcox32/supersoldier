@@ -31,6 +31,15 @@ enum SSRTheme {
     static let brassDim = Color(hex: 0x3D3118)
 
     static let success = Color(hex: 0x4ADE80)
+
+    static func dismissKeyboard() {
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder),
+            to: nil,
+            from: nil,
+            for: nil
+        )
+    }
 }
 
 extension Color {
@@ -208,6 +217,22 @@ private struct SSRCardButtonBody: View {
     }
 }
 
+struct SSRKeyboardDoneToolbarModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        SSRTheme.dismissKeyboard()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+    }
+}
+
 extension View {
     func ssrCard(highlight: Color? = nil) -> some View {
         modifier(SSRCardModifier(highlight: highlight))
@@ -215,5 +240,9 @@ extension View {
 
     func ssrInteractiveCard(highlight: Color? = nil) -> some View {
         modifier(SSRInteractiveCardModifier(highlight: highlight))
+    }
+
+    func ssrKeyboardDoneToolbar() -> some View {
+        modifier(SSRKeyboardDoneToolbarModifier())
     }
 }

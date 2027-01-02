@@ -545,6 +545,7 @@ struct TrainingBlockEditorSheet: View {
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || exercises.isEmpty)
                 }
             }
+            .ssrKeyboardDoneToolbar()
             .onAppear {
                 if let blk = existing {
                     name = blk.name
