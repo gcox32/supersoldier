@@ -25,8 +25,12 @@ struct NutritionView: View {
     @State private var showBarcodeSheet = false
     @State private var captureMode: FoodCaptureSheet.Mode? = nil
 
-    // Food DB Filter & Edit/Delete State
+    // Food DB Filter, Pagination & Edit/Delete State
+    private let mealPageSize = 10
+    private let foodPageSize = 25
     @State private var librarySearch = ""
+    @State private var mealsLimit = 10
+    @State private var foodsLimit = 25
     @State private var editingFood: FoodItem? = nil
     @State private var editingMeal: CompositeMeal? = nil
     @State private var editingLogEntry: FoodLogEntry? = nil
@@ -532,6 +536,10 @@ struct NutritionView: View {
                 || f.aliases.contains { $0.lowercased().contains(q) }
                 || (f.brand?.lowercased().contains(q) ?? false)
         }
+        let visibleMeals = Array(filteredMeals.prefix(mealsLimit))
+        let visibleFoods = Array(filteredFoods.prefix(foodsLimit))
+        let remainingMeals = max(0, filteredMeals.count - visibleMeals.count)
+        let remainingFoods = max(0, filteredFoods.count - visibleFoods.count)
 
         VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -568,20 +576,28 @@ struct NutritionView: View {
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    Text("SAVED MEALS (\(filteredMeals.count))")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(SSRTheme.brassBright)
-                        .padding(.top, 4)
+                    HStack {
+                        Text("SAVED MEALS (\(filteredMeals.count))")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.brassBright)
+                        Spacer()
+                        if remainingMeals > 0 {
+                            Text("SHOWING \(visibleMeals.count) OF \(filteredMeals.count)")
+                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(SSRTheme.textMuted)
+                        }
+                    }
+                    .padding(.top, 4)
 
-                    VStack(spacing: 0) {
-                        if filteredMeals.isEmpty {
+                    LazyVStack(spacing: 0) {
+                        if visibleMeals.isEmpty {
                             Text(q.isEmpty ? "No saved meals yet." : "No matching saved meals.")
                                 .font(.caption)
                                 .foregroundStyle(SSRTheme.textMuted)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14)
                         } else {
-                            ForEach(Array(filteredMeals.enumerated()), id: \.element.id) { idx, meal in
+                            ForEach(Array(visibleMeals.enumerated()), id: \.element.id) { idx, meal in
                                 let m = NutritionEngine.macros(for: meal, foodsById: foodsById, servingsEaten: 1)
                                 SwipeToDeleteRow(
                                     id: "meal-\(meal.id)",
@@ -630,9 +646,28 @@ struct NutritionView: View {
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 11)
                                 }
-                                if idx < filteredMeals.count - 1 {
+                                if idx < visibleMeals.count - 1 || remainingMeals > 0 {
                                     Divider().overlay(SSRTheme.border)
                                 }
+                            }
+
+                            if remainingMeals > 0 {
+                                let nextBatch = min(mealPageSize, remainingMeals)
+                                Button {
+                                    mealsLimit += mealPageSize
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text("LOAD \(nextBatch) MORE")
+                                        Text("· \(remainingMeals) REMAINING")
+                                            .foregroundStyle(SSRTheme.textMuted)
+                                    }
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.brassBright)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -643,20 +678,28 @@ struct NutritionView: View {
                             .stroke(SSRTheme.border, lineWidth: 1)
                     )
 
-                    Text("FOOD DATABASE (\(filteredFoods.count))")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(SSRTheme.vitaRayBright)
-                        .padding(.top, 4)
+                    HStack {
+                        Text("FOOD DATABASE (\(filteredFoods.count))")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.vitaRayBright)
+                        Spacer()
+                        if remainingFoods > 0 {
+                            Text("SHOWING \(visibleFoods.count) OF \(filteredFoods.count)")
+                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(SSRTheme.textMuted)
+                        }
+                    }
+                    .padding(.top, 4)
 
-                    VStack(spacing: 0) {
-                        if filteredFoods.isEmpty {
+                    LazyVStack(spacing: 0) {
+                        if visibleFoods.isEmpty {
                             Text(q.isEmpty ? "No foods in database." : "No matching foods.")
                                 .font(.caption)
                                 .foregroundStyle(SSRTheme.textMuted)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14)
                         } else {
-                            ForEach(Array(filteredFoods.enumerated()), id: \.element.id) { idx, food in
+                            ForEach(Array(visibleFoods.enumerated()), id: \.element.id) { idx, food in
                                 SwipeToDeleteRow(
                                     id: "food-\(food.id)",
                                     openRowId: $openLibraryRowId,
@@ -684,9 +727,28 @@ struct NutritionView: View {
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 11)
                                 }
-                                if idx < filteredFoods.count - 1 {
+                                if idx < visibleFoods.count - 1 || remainingFoods > 0 {
                                     Divider().overlay(SSRTheme.border)
                                 }
+                            }
+
+                            if remainingFoods > 0 {
+                                let nextBatch = min(foodPageSize, remainingFoods)
+                                Button {
+                                    foodsLimit += foodPageSize
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text("LOAD \(nextBatch) MORE")
+                                        Text("· \(remainingFoods) REMAINING")
+                                            .foregroundStyle(SSRTheme.textMuted)
+                                    }
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.vitaRayBright)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -704,6 +766,10 @@ struct NutritionView: View {
             .refreshable {
                 await store.refreshFromSupabase()
             }
+        }
+        .onChange(of: librarySearch) { _, _ in
+            mealsLimit = mealPageSize
+            foodsLimit = foodPageSize
         }
     }
 
