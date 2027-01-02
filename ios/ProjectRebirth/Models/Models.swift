@@ -64,6 +64,39 @@ enum ExerciseLeverageTier: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum TrackingMode: String, Codable, CaseIterable, Identifiable {
+    case weight_reps
+    case bodyweight_reps
+    case time_distance
+    case time_only
+    case load_carry
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .weight_reps: return "Weight × Reps"
+        case .bodyweight_reps: return "Bodyweight + Reps"
+        case .time_distance: return "Duration + Distance"
+        case .time_only: return "Duration Only"
+        case .load_carry: return "Load × Distance"
+        }
+    }
+
+    var targetFieldLabel: String {
+        switch self {
+        case .load_carry: return "Distance"
+        case .time_distance: return "Time / Dist"
+        case .time_only: return "Duration"
+        case .weight_reps, .bodyweight_reps: return "Reps"
+        }
+    }
+
+    var usesReps: Bool {
+        self == .weight_reps || self == .bodyweight_reps
+    }
+}
+
 enum SceneSlotKey: String, Codable, CaseIterable, Identifiable {
     case hero_banner
     case workout_start
@@ -93,17 +126,63 @@ struct Exercise: Identifiable, Codable, Hashable {
     var movieRefQuote: String?
     var createdAt: String
     var updatedAt: String
+    var trackingMode: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, aliases, equipment, cues
         case muscleGroup = "muscle_group"
         case secondaryMuscles = "secondary_muscles"
         case leverageTier = "leverage_tier"
+        case trackingMode = "tracking_mode"
         case videoUrl = "video_url"
         case thumbnailUrl = "thumbnail_url"
         case movieRefQuote = "movie_ref_quote"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+    }
+
+    var resolvedTrackingMode: TrackingMode {
+        if let raw = trackingMode, let parsed = TrackingMode(rawValue: raw), parsed != .weight_reps {
+            return parsed
+        }
+        let n = name.lowercased()
+        if n.contains("farmer") || n.contains("suitcase") || n.contains("carry")
+            || n.contains("sled") || n.contains("prowler") || n.contains("ruck") {
+            return .load_carry
+        }
+        if n.contains("run") || n.contains("sprint") || n.contains("walk")
+            || n.contains("row erg") || n.contains("skierg") || n.contains("swim") {
+            return .time_distance
+        }
+        if n.contains("plank") || n.contains("hollow") || n.contains("dead hang")
+            || n.contains("assault bike") || n.contains("air bike")
+            || n.contains("rope interval") || n.contains("jump rope") || n.contains("hold") {
+            return .time_only
+        }
+        if equipment == "bodyweight" || n.contains("ab wheel") {
+            return .bodyweight_reps
+        }
+        return .weight_reps
+    }
+
+    var defaultTemplateTarget: String {
+        let n = name.lowercased()
+        switch resolvedTrackingMode {
+        case .load_carry:
+            return (n.contains("sled") || n.contains("prowler")) ? "20m" : "40m"
+        case .time_distance:
+            return n.contains("sprint") ? "20-30s" : "25 min"
+        case .time_only:
+            return "45-60s"
+        case .weight_reps, .bodyweight_reps:
+            return "8-12"
+        }
+    }
+
+    func formatTemplateTarget(_ rawTarget: String) -> String {
+        let trimmed = rawTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = trimmed.isEmpty ? defaultTemplateTarget : trimmed
+        return resolvedTrackingMode.usesReps ? "\(value) reps" : value
     }
 
     var resolvedLeverageTier: ExerciseLeverageTier {
@@ -398,6 +477,8 @@ struct WorkoutSet: Identifiable, Codable, Hashable {
     var isPr: Bool
     var completed: Bool
     var completedAt: String?
+    var durationSeconds: Int? = nil
+    var distanceMeters: Double? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, reps, rpe, completed
@@ -405,6 +486,8 @@ struct WorkoutSet: Identifiable, Codable, Hashable {
         case exerciseId = "exercise_id"
         case setNumber = "set_number"
         case weightLbs = "weight_lbs"
+        case durationSeconds = "duration_seconds"
+        case distanceMeters = "distance_meters"
         case isWarmup = "is_warmup"
         case isPr = "is_pr"
         case completedAt = "completed_at"

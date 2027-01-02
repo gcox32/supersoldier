@@ -7,6 +7,7 @@ import {
   getEffectiveSetWeightLbs,
   isBodyweightExercise,
   resolveSessionBodyweightLbs,
+  resolveTrackingMode,
 } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
 import { ModalDialog } from '../components/ModalDialog';
@@ -179,28 +180,70 @@ export function HistoryPage() {
                       <th className="py-1.5 pr-4">EXERCISE</th>
                       <th className="py-1.5 pr-4">SET</th>
                       <th className="py-1.5 pr-4">LOAD</th>
-                      <th className="py-1.5 pr-4">REPS</th>
-                      <th className="py-1.5 pr-4">e1RM</th>
+                      <th className="py-1.5 pr-4">REPS / DIST</th>
+                      <th className="py-1.5 pr-4">METRIC</th>
                       <th className="py-1.5">STATUS</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#212720]">
                     {session.sets.map((s) => {
                       const ex = exerciseById.get(s.exerciseId);
+                      const mode = resolveTrackingMode(ex);
                       const isBw = isBodyweightExercise(ex);
                       const effectiveWeight = getEffectiveSetWeightLbs(s, ex, resolvedBw);
                       const e1rm = calculateEstimated1RM(effectiveWeight, s.reps);
+
+                      let loadDisplay = formatSetWeightLabel(s.weightLbs, isBw, resolvedBw);
+                      let outputDisplay = String(s.reps);
+                      let metricDisplay = e1rm > 0 ? `${e1rm} lb` : '—';
+
+                      if (mode === 'load_carry') {
+                        loadDisplay = formatSetWeightLabel(s.weightLbs, false, null);
+                        if (s.distanceMeters != null && s.distanceMeters > 0) {
+                          outputDisplay = `${s.distanceMeters}m`;
+                          metricDisplay =
+                            s.weightLbs > 0
+                              ? `${Math.round(s.weightLbs * s.distanceMeters).toLocaleString()} lb·m`
+                              : '—';
+                        } else if (s.durationSeconds != null && s.durationSeconds > 0) {
+                          outputDisplay = `${s.durationSeconds}s`;
+                          metricDisplay = '—';
+                        } else {
+                          outputDisplay = s.reps > 0 ? String(s.reps) : '—';
+                          metricDisplay = '—';
+                        }
+                      } else if (mode === 'time_only') {
+                        loadDisplay = '—';
+                        outputDisplay =
+                          s.durationSeconds != null && s.durationSeconds > 0
+                            ? `${s.durationSeconds}s`
+                            : s.reps > 0
+                              ? String(s.reps)
+                              : '—';
+                        metricDisplay = '—';
+                      } else if (mode === 'time_distance') {
+                        loadDisplay =
+                          s.durationSeconds != null && s.durationSeconds > 0
+                            ? `${s.durationSeconds}s`
+                            : '—';
+                        outputDisplay =
+                          s.distanceMeters != null && s.distanceMeters > 0
+                            ? `${s.distanceMeters}m`
+                            : s.reps > 0
+                              ? String(s.reps)
+                              : '—';
+                        metricDisplay = '—';
+                      }
+
                       return (
                         <tr key={s.id}>
                           <td className="py-2 pr-4 text-[#EDE4CE]">
                             {exerciseNames[s.exerciseId] ?? s.exerciseId}
                           </td>
                           <td className="py-2 pr-4 text-[#B3AA95]">#{s.setNumber}</td>
-                          <td className="py-2 pr-4 text-[#EDE4CE]">
-                            {formatSetWeightLabel(s.weightLbs, isBw, resolvedBw)}
-                          </td>
-                          <td className="py-2 pr-4 text-[#EDE4CE]">{s.reps}</td>
-                          <td className="py-2 pr-4 text-[#67E8F9]">{e1rm} lb</td>
+                          <td className="py-2 pr-4 text-[#EDE4CE]">{loadDisplay}</td>
+                          <td className="py-2 pr-4 text-[#EDE4CE]">{outputDisplay}</td>
+                          <td className="py-2 pr-4 text-[#67E8F9]">{metricDisplay}</td>
                           <td className="py-2">
                             {s.isPr ? (
                               <span className="rounded bg-[#471515] px-2 py-0.5 text-[10px] font-bold text-[#EF4444]">

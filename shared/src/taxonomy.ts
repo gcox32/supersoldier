@@ -147,8 +147,8 @@ export const TRACKING_MODE_META: Record<
     metric: 'Total Work / Hold Time',
   },
   load_carry: {
-    label: 'Load × Distance / Time',
-    inputs: ['Weight (lbs)', 'Distance or Time'],
+    label: 'Load × Distance',
+    inputs: ['Weight (lbs)', 'Distance (m/yd)'],
     metric: 'Load × Distance',
   },
 };
@@ -1161,16 +1161,115 @@ export function classifyExerciseTaxonomy(
 }
 
 /**
+ * Resolves an exercise's effective tracking mode, honoring explicit overrides while
+ * gracefully falling back to deterministic inference for legacy rows that only have
+ * the DB column default ('weight_reps') without verified taxonomy.
+ */
+export function resolveTrackingMode(
+  ex?: Pick<Exercise, 'name' | 'equipment' | 'muscleGroup' | 'trackingMode' | 'taxonomySource'> | null
+): TrackingMode {
+  if (!ex) return 'weight_reps';
+  if (ex.trackingMode && (ex.trackingMode !== 'weight_reps' || ex.taxonomySource === 'verified')) {
+    return ex.trackingMode;
+  }
+  return inferTrackingMode(ex);
+}
+
+export interface TemplateTargetMeta {
+  trackingMode: TrackingMode;
+  targetLabel: string;
+  placeholder: string;
+  defaultTarget: string;
+  usesReps: boolean;
+  usesDistance: boolean;
+  usesDuration: boolean;
+}
+
+/**
+ * Returns template editor metadata (field label, placeholder, default target)
+ * tailored to how the exercise is actually measured (reps vs distance vs duration).
+ */
+export function getTemplateTargetMeta(
+  ex?: Pick<Exercise, 'name' | 'equipment' | 'muscleGroup' | 'trackingMode' | 'taxonomySource'> | null
+): TemplateTargetMeta {
+  const trackingMode = resolveTrackingMode(ex);
+  const n = (ex?.name ?? '').toLowerCase();
+
+  switch (trackingMode) {
+    case 'load_carry': {
+      const isSled = n.includes('sled') || n.includes('prowler');
+      return {
+        trackingMode,
+        targetLabel: 'DISTANCE',
+        placeholder: isSled ? '20m' : '40m',
+        defaultTarget: isSled ? '20m' : '40m',
+        usesReps: false,
+        usesDistance: true,
+        usesDuration: false,
+      };
+    }
+    case 'time_distance': {
+      const isSprint = n.includes('sprint');
+      return {
+        trackingMode,
+        targetLabel: 'TIME / DIST',
+        placeholder: isSprint ? '20-30s' : '25 min',
+        defaultTarget: isSprint ? '20-30s' : '25 min',
+        usesReps: false,
+        usesDistance: true,
+        usesDuration: true,
+      };
+    }
+    case 'time_only':
+      return {
+        trackingMode,
+        targetLabel: 'DURATION',
+        placeholder: '45-60s',
+        defaultTarget: '45-60s',
+        usesReps: false,
+        usesDistance: false,
+        usesDuration: true,
+      };
+    case 'bodyweight_reps':
+    case 'weight_reps':
+    default:
+      return {
+        trackingMode,
+        targetLabel: 'REPS',
+        placeholder: '8-12',
+        defaultTarget: '8-12',
+        usesReps: true,
+        usesDistance: false,
+        usesDuration: false,
+      };
+  }
+}
+
+export function formatTemplateTarget(
+  target: string,
+  ex?: Pick<Exercise, 'name' | 'equipment' | 'muscleGroup' | 'trackingMode' | 'taxonomySource'> | null
+): string {
+  const trimmed = target.trim();
+  const meta = getTemplateTargetMeta(ex);
+  if (!trimmed) return meta.usesReps ? `${meta.defaultTarget} reps` : meta.defaultTarget;
+  return meta.usesReps ? `${trimmed} reps` : trimmed;
+}
+
+/**
  * Returns an Exercise's explicit taxonomy if verified/stored, or deterministically
  * classifies it on the fly so every live Armory exercise participates seamlessly.
  */
 export function resolveExerciseTaxonomy(ex: Exercise): ResolvedExerciseTaxonomy {
   const auto = classifyExerciseTaxonomy(ex);
+  const trackingMode = resolveTrackingMode(ex);
   if (!ex.domains || ex.domains.length === 0) {
-    return auto;
+    return {
+      ...auto,
+      trackingMode,
+    };
   }
   return {
-    trackingMode: ex.trackingMode ?? auto.trackingMode,
+    trackingMode,
     domains: ex.domains,
     compound: ex.compound !== undefined ? ex.compound : auto.compound,
     isolation: ex.isolation !== undefined ? ex.isolation : auto.isolation,

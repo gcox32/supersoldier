@@ -1370,6 +1370,9 @@ export function NutritionPage() {
                     value={mealIngFoodId}
                     onChange={setMealIngFoodId}
                     options={foodDropdownOptions}
+                    searchable
+                    placeholder="Search foods..."
+                    searchPlaceholder="Type to filter ingredients..."
                     aria-label="Ingredient food"
                     className="w-full"
                   />

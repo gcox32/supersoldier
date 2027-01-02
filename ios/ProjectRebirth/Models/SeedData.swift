@@ -428,65 +428,108 @@ enum SeedData {
         ],
         templates: [
             WorkoutTemplate(
-                id: "tpl-push",
-                name: "Upper Push",
-                codename: "PUSH",
-                description: "Chest, shoulders, and triceps focused on upper-body strength and size.",
-                focus: "Chest · Shoulders · Triceps",
+                id: "tpl-push-a",
+                name: "Upper Push A — Clavicular Armor",
+                codename: "PUSH A",
+                description: "Heavy clavicular chest and weighted dips backed by medial-delt width, long-head triceps, and anti-extension trunk armor.",
+                focus: "Upper Chest · Medial Delts · Triceps · Core",
                 createdAt: daysAgo(28),
                 exercises: [
-                    TemplateExercise(id: "te-1", templateId: "tpl-push", exerciseId: "ex-incline-db-press", orderIndex: 0, targetSets: 4, targetReps: "8-10", restSeconds: 120),
-                    TemplateExercise(id: "te-2", templateId: "tpl-push", exerciseId: "ex-barbell-bench", orderIndex: 1, targetSets: 3, targetReps: "6-8", restSeconds: 150),
-                    TemplateExercise(id: "te-3", templateId: "tpl-push", exerciseId: "ex-ohp", orderIndex: 2, targetSets: 3, targetReps: "6-8", restSeconds: 120),
-                    TemplateExercise(id: "te-4", templateId: "tpl-push", exerciseId: "ex-lateral-raise", orderIndex: 3, targetSets: 4, targetReps: "12-15", restSeconds: 60),
-                    TemplateExercise(id: "te-5", templateId: "tpl-push", exerciseId: "ex-rope-pushdown", orderIndex: 4, targetSets: 3, targetReps: "10-12", restSeconds: 75)
+                    TemplateExercise(id: "te-pa-1", templateId: "tpl-push-a", exerciseId: "ex-incline-bb-bench", orderIndex: 0, targetSets: 4, targetReps: "5-7", restSeconds: 150, notes: "Strength anchor — build the upper-chest shelf."),
+                    TemplateExercise(id: "te-pa-2", templateId: "tpl-push-a", exerciseId: "ex-weighted-dip", orderIndex: 1, targetSets: 3, targetReps: "6-10", restSeconds: 120, notes: "Closed-chain Z2 relative strength & lower-pec sweep."),
+                    TemplateExercise(id: "te-pa-3", templateId: "tpl-push-a", exerciseId: "ex-seated-db-ohp", orderIndex: 2, targetSets: 3, targetReps: "8-10", restSeconds: 105),
+                    TemplateExercise(id: "te-pa-4", templateId: "tpl-push-a", exerciseId: "ex-lateral-raise", orderIndex: 3, targetSets: 4, targetReps: "12-15", restSeconds: 60, notes: "#1 silhouette priority — constant-tension side delt cap."),
+                    TemplateExercise(id: "te-pa-5", templateId: "tpl-push-a", exerciseId: "ex-overhead-tri-ext", orderIndex: 4, targetSets: 3, targetReps: "10-12", restSeconds: 75, notes: "Lengthened-bias triceps long-head hypertrophy."),
+                    TemplateExercise(id: "te-pa-6", templateId: "tpl-push-a", exerciseId: "ex-ab-wheel", orderIndex: 5, targetSets: 3, targetReps: "10-12", restSeconds: 60, notes: "360° trunk armor — anti-extension.")
                 ]
             ),
             WorkoutTemplate(
-                id: "tpl-pull",
-                name: "Back & Arms",
-                codename: "PULL",
-                description: "Back width, thickness, and biceps hypertrophy.",
-                focus: "Back · Biceps",
+                id: "tpl-pull-a",
+                name: "Upper Pull A — V-Taper & Width",
+                codename: "PULL A",
+                description: "Weighted vertical pulling and chest-supported thickness paired with rear-delt caps, lengthened biceps, and anterior neck armor.",
+                focus: "Lats · Upper Back · Rear Delts · Biceps · Neck",
                 createdAt: daysAgo(28),
                 exercises: [
-                    TemplateExercise(id: "te-6", templateId: "tpl-pull", exerciseId: "ex-weighted-pullup", orderIndex: 0, targetSets: 4, targetReps: "6-10", restSeconds: 120),
-                    TemplateExercise(id: "te-7", templateId: "tpl-pull", exerciseId: "ex-chest-supported-row", orderIndex: 1, targetSets: 4, targetReps: "8-12", restSeconds: 90),
-                    TemplateExercise(id: "te-8", templateId: "tpl-pull", exerciseId: "ex-incline-curl", orderIndex: 2, targetSets: 3, targetReps: "10-12", restSeconds: 75)
+                    TemplateExercise(id: "te-pla-1", templateId: "tpl-pull-a", exerciseId: "ex-weighted-pullup", orderIndex: 0, targetSets: 4, targetReps: "5-8", restSeconds: 150, notes: "Relative-strength anchor & primary lat-width builder."),
+                    TemplateExercise(id: "te-pla-2", templateId: "tpl-pull-a", exerciseId: "ex-tbar-row", orderIndex: 1, targetSets: 4, targetReps: "8-10", restSeconds: 120, notes: "Braced Z0 mid-back thickness with zero lower-back fatigue."),
+                    TemplateExercise(id: "te-pla-3", templateId: "tpl-pull-a", exerciseId: "ex-high-to-low-row", orderIndex: 2, targetSets: 3, targetReps: "10-12", restSeconds: 90, notes: "High-to-low Y:+1 vector for lower-lat V-taper sweep."),
+                    TemplateExercise(id: "te-pla-4", templateId: "tpl-pull-a", exerciseId: "ex-rear-delt-fly", orderIndex: 3, targetSets: 4, targetReps: "12-15", restSeconds: 60, notes: "3D shoulder cap & posterior shoulder balance."),
+                    TemplateExercise(id: "te-pla-5", templateId: "tpl-pull-a", exerciseId: "ex-incline-curl", orderIndex: 4, targetSets: 3, targetReps: "10-12", restSeconds: 75, notes: "Lengthened-bias biceps long-head hypertrophy."),
+                    TemplateExercise(id: "te-pla-6", templateId: "tpl-pull-a", exerciseId: "ex-plate-neck-curl", orderIndex: 5, targetSets: 3, targetReps: "15-20", restSeconds: 60, notes: "Tier 2 collar symmetry — anterior neck thickness.")
                 ]
             ),
             WorkoutTemplate(
-                id: "tpl-legs",
-                name: "Lower Body",
-                codename: "LEGS",
-                description: "Heavy lower-body strength and posterior chain power.",
-                focus: "Quads · Hamstrings",
+                id: "tpl-legs-a",
+                name: "Lower Body A — Quad Drive & Hinge",
+                codename: "LEGS A",
+                description: "Heavy axial squatting and RDL strength anchored with unilateral athletic drive, lengthened hamstrings, calves, and flexion core.",
+                focus: "Quads · Hamstrings · Calves · Core",
                 createdAt: daysAgo(28),
                 exercises: [
-                    TemplateExercise(id: "te-10", templateId: "tpl-legs", exerciseId: "ex-barbell-squat", orderIndex: 0, targetSets: 4, targetReps: "5-8", restSeconds: 180),
-                    TemplateExercise(id: "te-11", templateId: "tpl-legs", exerciseId: "ex-rdl", orderIndex: 1, targetSets: 3, targetReps: "8-10", restSeconds: 120)
+                    TemplateExercise(id: "te-la-1", templateId: "tpl-legs-a", exerciseId: "ex-barbell-squat", orderIndex: 0, targetSets: 4, targetReps: "5-6", restSeconds: 180, notes: "Foundational lower-body strength & quad/glute mass."),
+                    TemplateExercise(id: "te-la-2", templateId: "tpl-legs-a", exerciseId: "ex-rdl", orderIndex: 1, targetSets: 3, targetReps: "6-8", restSeconds: 150, notes: "Heavy posterior-chain hinge."),
+                    TemplateExercise(id: "te-la-3", templateId: "tpl-legs-a", exerciseId: "ex-bulgarian-split-squat", orderIndex: 2, targetSets: 3, targetReps: "8-10", restSeconds: 90, notes: "Unilateral X3 athletic stability & thigh density."),
+                    TemplateExercise(id: "te-la-4", templateId: "tpl-legs-a", exerciseId: "ex-seated-leg-curl", orderIndex: 3, targetSets: 3, targetReps: "10-12", restSeconds: 75, notes: "Lengthened-bias hamstring hypertrophy."),
+                    TemplateExercise(id: "te-la-5", templateId: "tpl-legs-a", exerciseId: "ex-standing-calf-raise", orderIndex: 4, targetSets: 4, targetReps: "10-15", restSeconds: 60, notes: "Straight-knee gastrocnemius & sprint propulsion."),
+                    TemplateExercise(id: "te-la-6", templateId: "tpl-legs-a", exerciseId: "ex-hanging-leg-raise", orderIndex: 5, targetSets: 3, targetReps: "10-15", restSeconds: 60, notes: "360° trunk armor — dynamic flexion + grip.")
                 ]
             ),
             WorkoutTemplate(
-                id: "tpl-conditioning",
-                name: "Conditioning",
-                codename: "CONDITIONING",
-                description: "Sprint intervals, aerobic base, and explosive conditioning.",
-                focus: "Speed · Engine · Core",
+                id: "tpl-push-b",
+                name: "Upper Push B — Overhead & Chest Shelf",
+                codename: "PUSH B",
+                description: "Standing overhead pressing authority paired with incline and flat chest volume, side-delt width, heavy triceps, and anti-rotation core.",
+                focus: "Overhead Strength · Chest · Medial Delts · Triceps · Core",
                 createdAt: daysAgo(28),
                 exercises: [
-                    TemplateExercise(id: "te-13", templateId: "tpl-conditioning", exerciseId: "ex-sprint-intervals", orderIndex: 0, targetSets: 6, targetReps: "30s", restSeconds: 90),
-                    TemplateExercise(id: "te-14", templateId: "tpl-conditioning", exerciseId: "ex-tempo-run", orderIndex: 1, targetSets: 1, targetReps: "20 min", restSeconds: 120),
-                    TemplateExercise(id: "te-15", templateId: "tpl-conditioning", exerciseId: "ex-kb-swing", orderIndex: 2, targetSets: 4, targetReps: "15-20", restSeconds: 75),
-                    TemplateExercise(id: "te-16", templateId: "tpl-conditioning", exerciseId: "ex-hanging-leg-raise", orderIndex: 3, targetSets: 3, targetReps: "12-15", restSeconds: 60)
+                    TemplateExercise(id: "te-pb-1", templateId: "tpl-push-b", exerciseId: "ex-ohp", orderIndex: 0, targetSets: 4, targetReps: "5-6", restSeconds: 150, notes: "Standing Z1 overhead strength & full-body axial bracing."),
+                    TemplateExercise(id: "te-pb-2", templateId: "tpl-push-b", exerciseId: "ex-incline-db-press", orderIndex: 1, targetSets: 4, targetReps: "8-10", restSeconds: 120, notes: "Apex clavicular pec hypertrophy with full ROM."),
+                    TemplateExercise(id: "te-pb-3", templateId: "tpl-push-b", exerciseId: "ex-barbell-bench", orderIndex: 2, targetSets: 3, targetReps: "6-8", restSeconds: 150, notes: "Horizontal pressing strength anchor."),
+                    TemplateExercise(id: "te-pb-4", templateId: "tpl-push-b", exerciseId: "ex-lateral-raise", orderIndex: 3, targetSets: 4, targetReps: "12-15", restSeconds: 60, notes: "2×/week side-delt priority for φ V-taper width."),
+                    TemplateExercise(id: "te-pb-5", templateId: "tpl-push-b", exerciseId: "ex-skullcrusher", orderIndex: 4, targetSets: 3, targetReps: "8-12", restSeconds: 75, notes: "Apex compound-feel triceps mass builder."),
+                    TemplateExercise(id: "te-pb-6", templateId: "tpl-push-b", exerciseId: "ex-pallof-press", orderIndex: 5, targetSets: 3, targetReps: "12-15", restSeconds: 60, notes: "360° trunk armor — rotation control.")
+                ]
+            ),
+            WorkoutTemplate(
+                id: "tpl-pull-b",
+                name: "Upper Pull B — Thickness, Arms & Collar",
+                codename: "PULL B",
+                description: "Weighted chin-ups and strict dumbbell rows backed by rotator-cuff longevity, direct arm volume, and posterior neck armor.",
+                focus: "Back · Arms · Rear Delts · Neck",
+                createdAt: daysAgo(28),
+                exercises: [
+                    TemplateExercise(id: "te-plb-1", templateId: "tpl-pull-b", exerciseId: "ex-weighted-chinup", orderIndex: 0, targetSets: 4, targetReps: "6-8", restSeconds: 150, notes: "Supinated Z2 vertical pull — heavy lats & biceps overload."),
+                    TemplateExercise(id: "te-plb-2", templateId: "tpl-pull-b", exerciseId: "ex-chest-supported-row", orderIndex: 1, targetSets: 4, targetReps: "8-12", restSeconds: 90, notes: "Strict independent-limb upper-back thickness."),
+                    TemplateExercise(id: "te-plb-3", templateId: "tpl-pull-b", exerciseId: "ex-face-pull", orderIndex: 2, targetSets: 3, targetReps: "15-20", restSeconds: 60, notes: "External rotation, rear delts, and pressing shoulder health."),
+                    TemplateExercise(id: "te-plb-4", templateId: "tpl-pull-b", exerciseId: "ex-hammer-curl", orderIndex: 3, targetSets: 3, targetReps: "10-12", restSeconds: 75, notes: "Brachialis & forearm density for thicker arms."),
+                    TemplateExercise(id: "te-plb-5", templateId: "tpl-pull-b", exerciseId: "ex-rope-pushdown", orderIndex: 4, targetSets: 3, targetReps: "12-15", restSeconds: 60, notes: "Low-fatigue direct triceps volume to hit arm targets."),
+                    TemplateExercise(id: "te-plb-6", templateId: "tpl-pull-b", exerciseId: "ex-neck-extension", orderIndex: 5, targetSets: 3, targetReps: "15-20", restSeconds: 60, notes: "Tier 2 collar symmetry — posterior neck armor.")
+                ]
+            ),
+            WorkoutTemplate(
+                id: "tpl-engine",
+                name: "Lower B & Super Soldier Engine",
+                codename: "ENGINE",
+                description: "Total-body force, ballistic hip power, heavy loaded carries, posterior spinal armor, and polarized speed + Zone 2 engine.",
+                focus: "Total-Body Power · Carries · Speed · Aerobic Base",
+                createdAt: daysAgo(28),
+                exercises: [
+                    TemplateExercise(id: "te-eng-1", templateId: "tpl-engine", exerciseId: "ex-trap-bar-dl", orderIndex: 0, targetSets: 4, targetReps: "5", restSeconds: 180, notes: "Explosive knee/hip drive, total-body strength & grip."),
+                    TemplateExercise(id: "te-eng-2", templateId: "tpl-engine", exerciseId: "ex-kb-swing", orderIndex: 1, targetSets: 4, targetReps: "15", restSeconds: 75, notes: "Ballistic posterior-chain power & metabolic output."),
+                    TemplateExercise(id: "te-eng-3", templateId: "tpl-engine", exerciseId: "ex-suitcase-carry", orderIndex: 2, targetSets: 3, targetReps: "40m", restSeconds: 75, notes: "360° trunk armor — lateral anti-flexion & real-world grip."),
+                    TemplateExercise(id: "te-eng-4", templateId: "tpl-engine", exerciseId: "ex-back-extension", orderIndex: 3, targetSets: 3, targetReps: "12-15", restSeconds: 60, notes: "360° trunk armor — posterior spinal endurance."),
+                    TemplateExercise(id: "te-eng-5", templateId: "tpl-engine", exerciseId: "ex-seated-calf-raise", orderIndex: 4, targetSets: 3, targetReps: "12-15", restSeconds: 60, notes: "Soleus density & lower-leg running resilience."),
+                    TemplateExercise(id: "te-eng-6", templateId: "tpl-engine", exerciseId: "ex-sprint-intervals", orderIndex: 5, targetSets: 6, targetReps: "20-30s", restSeconds: 90, notes: "Anaerobic speed & fast-twitch athleticism."),
+                    TemplateExercise(id: "te-eng-7", templateId: "tpl-engine", exerciseId: "ex-tempo-run", orderIndex: 6, targetSets: 1, targetReps: "25 min", restSeconds: 60, notes: "Aerobic base (Zone 2 / Tempo) — can also be split to a separate day.")
                 ]
             )
         ],
         sessions: [
             WorkoutSession(
                 id: "sess-1",
-                templateId: "tpl-push",
-                name: "Upper Push",
+                templateId: "tpl-push-b",
+                name: "Upper Push B — Overhead & Chest Shelf",
                 startedAt: daysAgo(5),
                 endedAt: daysAgo(5),
                 bodyweightLbs: 164.1,
@@ -499,8 +542,8 @@ enum SeedData {
             ),
             WorkoutSession(
                 id: "sess-2",
-                templateId: "tpl-pull",
-                name: "Back & Arms",
+                templateId: "tpl-pull-a",
+                name: "Upper Pull A — V-Taper & Width",
                 startedAt: daysAgo(2),
                 endedAt: daysAgo(2),
                 bodyweightLbs: 165.8,
@@ -548,8 +591,8 @@ enum SeedData {
             MediaAsset(id: "media-after", slotKey: "transformation_after", title: "Goal Reference Still", caption: "Target physique reference on the Rebirth tab", sceneQuote: "", mediaType: "image", url: nil, loop: false, muted: true, updatedAt: nowISO())
         ],
         scheduledWorkouts: [
-            ScheduledWorkout(id: "sched-1", scheduledDate: dayKeyOffset(1), templateId: "tpl-legs", title: "Lower Body", notes: "Focus on squat depth.", createdAt: nowISO()),
-            ScheduledWorkout(id: "sched-2", scheduledDate: dayKeyOffset(3), templateId: "tpl-push", title: "Upper Push", notes: nil, createdAt: nowISO())
+            ScheduledWorkout(id: "sched-1", scheduledDate: dayKeyOffset(1), templateId: "tpl-legs-a", title: "Lower Body A — Quad Drive & Hinge", notes: "Focus on squat depth.", createdAt: nowISO()),
+            ScheduledWorkout(id: "sched-2", scheduledDate: dayKeyOffset(3), templateId: "tpl-push-a", title: "Upper Push A — Clavicular Armor", notes: nil, createdAt: nowISO())
         ]
     )
 

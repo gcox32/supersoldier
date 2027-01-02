@@ -16,11 +16,14 @@ import {
   X,
 } from 'lucide-react';
 import {
+  EQUIPMENT_LABELS,
   MUSCLE_GROUP_LABELS,
+  TRACKING_MODE_META,
   computeBiometricSummary,
   computeTrainingPrescriptions,
   countTemplateCircuits,
   createCircuitGroupId,
+  getTemplateTargetMeta,
   groupTemplateExercises,
   normalizeTemplateExercises,
   type Exercise,
@@ -87,11 +90,19 @@ export function TemplatesPage() {
 
   const exerciseOptions = useMemo<DropdownOption<string>[]>(
     () =>
-      data.exercises.map((ex) => ({
-        value: ex.id,
-        label: ex.name,
-        description: MUSCLE_GROUP_LABELS[ex.muscleGroup] ?? ex.muscleGroup,
-      })),
+      data.exercises.map((ex) => {
+        const muscle = MUSCLE_GROUP_LABELS[ex.muscleGroup] ?? ex.muscleGroup;
+        const equipment = EQUIPMENT_LABELS[ex.equipment] ?? ex.equipment;
+        const secondary = (ex.secondaryMuscles ?? []).map(
+          (m) => MUSCLE_GROUP_LABELS[m] ?? m
+        );
+        return {
+          value: ex.id,
+          label: ex.name,
+          description: `${muscle} · ${equipment}`,
+          keywords: [...(ex.aliases ?? []), ...secondary, ex.muscleGroup, ex.equipment],
+        };
+      }),
     [data.exercises]
   );
 
@@ -120,13 +131,14 @@ export function TemplatesPage() {
 
   async function addSpecificExerciseToActive(exerciseId: string) {
     if (!activeTemplate) return;
+    const targetMeta = getTemplateTargetMeta(exerciseMap[exerciseId]);
     const newTe: TemplateExercise = {
       id: `te-${Date.now()}`,
       templateId: activeTemplate.id,
       exerciseId,
       orderIndex: activeTemplate.exercises.length,
       targetSets: 3,
-      targetReps: '8-12',
+      targetReps: targetMeta.defaultTarget,
       restSeconds: 90,
     };
     await applyTemplateUpdate({
@@ -225,6 +237,7 @@ export function TemplatesPage() {
     if (!activeTemplate || !addExerciseId) return;
     const prevList = activeTemplate.exercises;
     const prevLast = prevList[prevList.length - 1];
+    const targetMeta = getTemplateTargetMeta(exerciseMap[addExerciseId]);
 
     if (linkToPrevious && prevLast) {
       const groupId = prevLast.circuitGroup?.trim() || createCircuitGroupId();
@@ -240,7 +253,7 @@ export function TemplatesPage() {
         exerciseId: addExerciseId,
         orderIndex: prevList.length,
         targetSets: prevLast.targetSets,
-        targetReps: '8-12',
+        targetReps: targetMeta.defaultTarget,
         restSeconds: carriedRoundRest,
         circuitGroup: groupId,
       };
@@ -257,7 +270,7 @@ export function TemplatesPage() {
       exerciseId: addExerciseId,
       orderIndex: prevList.length,
       targetSets: 3,
-      targetReps: '8-12',
+      targetReps: targetMeta.defaultTarget,
       restSeconds: 90,
       circuitGroup: null,
     };
@@ -279,6 +292,7 @@ export function TemplatesPage() {
     const anchor = list[lastIdx];
     const carriedRoundRest = anchor.restSeconds > 0 ? anchor.restSeconds : 90;
     list[lastIdx] = { ...anchor, restSeconds: 0 };
+    const targetMeta = getTemplateTargetMeta(exerciseMap[addExerciseId]);
 
     const nextItem: TemplateExercise = {
       id: `te-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -286,7 +300,7 @@ export function TemplatesPage() {
       exerciseId: addExerciseId,
       orderIndex: lastIdx + 1,
       targetSets: anchor.targetSets,
-      targetReps: '8-12',
+      targetReps: targetMeta.defaultTarget,
       restSeconds: carriedRoundRest,
       circuitGroup: groupId,
     };
@@ -501,10 +515,11 @@ export function TemplatesPage() {
           {draft && (
             <div
               onClick={() => setSelectedId(DRAFT_SELECTION_KEY)}
+              aria-current={isViewingDraft ? 'true' : undefined}
               className={`ssr-card relative cursor-pointer rounded-xl p-4 transition ${
                 isViewingDraft
-                  ? 'border-[#C5A059] bg-[#3D3118]/35'
-                  : 'border-[#C5A059]/60 bg-[#3D3118]/15 hover:border-[#E2C07A]'
+                  ? 'border-[#C5A059] bg-none bg-[#3D3118]/40 shadow-[inset_0_1px_0_rgba(226,192,122,0.12),0_0_20px_rgba(197,160,89,0.18)]'
+                  : 'border-[#C5A059]/60 bg-none bg-[#3D3118]/15 hover:border-[#E2C07A]'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -517,7 +532,11 @@ export function TemplatesPage() {
                       {draft.template.codename || 'JSON IMPORT'}
                     </p>
                   </div>
-                  <h3 className="mt-1 font-[Oswald] text-lg uppercase tracking-wide text-[#EDE4CE]">
+                  <h3
+                    className={`mt-1 font-[Oswald] text-lg uppercase tracking-wide ${
+                      isViewingDraft ? 'text-[#E2C07A]' : 'text-[#EDE4CE]'
+                    }`}
+                  >
                     {draft.template.name || 'Untitled Workout'}
                   </h3>
                 </div>
@@ -559,8 +578,11 @@ export function TemplatesPage() {
               <div
                 key={tpl.id}
                 onClick={() => setSelectedId(tpl.id)}
+                aria-current={active ? 'true' : undefined}
                 className={`ssr-card relative cursor-pointer rounded-xl p-4 transition not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.75rem+1px)] ${
-                  active ? 'border-[#38BDF8] bg-[#0E3A4D]/25' : 'hover:border-[#C5A059]/50'
+                  active
+                    ? 'border-[#38BDF8] bg-none bg-[#0E3A4D]/35 shadow-[inset_0_1px_0_rgba(103,232,249,0.12),0_0_20px_rgba(56,189,248,0.18)]'
+                    : 'hover:border-[#C5A059]/50'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -575,7 +597,11 @@ export function TemplatesPage() {
                         </span>
                       )}
                     </div>
-                    <h3 className="font-[Oswald] text-lg uppercase tracking-wide text-[#EDE4CE]">
+                    <h3
+                      className={`font-[Oswald] text-lg uppercase tracking-wide transition-colors ${
+                        active ? 'text-[#67E8F9]' : 'text-[#EDE4CE]'
+                      }`}
+                    >
                       {tpl.name}
                     </h3>
                   </div>
@@ -607,6 +633,16 @@ export function TemplatesPage() {
         <div className="ssr-card rounded-xl p-5 lg:col-span-8">
           {activeTemplate ? (
             <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2E382E] pb-3.5">
+                <h2 className="min-w-0 truncate font-[Oswald] text-2xl font-bold uppercase tracking-wide text-[#EDE4CE]">
+                  {activeTemplate.name || 'Untitled Workout'}
+                </h2>
+                <span className="rounded border border-[#2E382E] bg-[#0E110E] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-[#B3AA95]">
+                  {activeTemplate.exercises.length} exercise
+                  {activeTemplate.exercises.length === 1 ? '' : 's'}
+                </span>
+              </div>
+
               {isViewingDraft && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#C5A059]/60 bg-[#3D3118]/35 px-4 py-3">
                   <div>
@@ -707,7 +743,10 @@ export function TemplatesPage() {
                   value={addExerciseId}
                   onChange={setAddExerciseId}
                   options={exerciseOptions}
-                  placeholder="Select an exercise..."
+                  searchable
+                  placeholder="Search exercises..."
+                  searchPlaceholder="Search by name, muscle, or equipment..."
+                  emptyMessage="No matching exercises"
                   aria-label="Exercise to add to workout"
                   className="min-w-55 flex-1"
                 />
@@ -739,6 +778,7 @@ export function TemplatesPage() {
                   if (block.kind === 'single') {
                     const { item: te, index: idx, slotLabel } = block.entry;
                     const ex = exerciseMap[te.exerciseId];
+                    const targetMeta = getTemplateTargetMeta(ex);
                     const isNewExercise = isViewingDraft && draftNewExerciseIds.has(te.exerciseId);
                     const canLinkAbove = idx > 0;
                     const aboveIsCircuit = Boolean(
@@ -787,6 +827,12 @@ export function TemplatesPage() {
                             </div>
                             <p className="font-mono text-[10px] uppercase text-[#7A7566]">
                               {ex?.muscleGroup ?? ''}
+                              {targetMeta.trackingMode !== 'weight_reps' && (
+                                <span className="text-[#67E8F9]">
+                                  {' · '}
+                                  {TRACKING_MODE_META[targetMeta.trackingMode].label}
+                                </span>
+                              )}
                             </p>
                           </div>
                         </div>
@@ -808,14 +854,17 @@ export function TemplatesPage() {
                         </div>
 
                         <div className="sm:col-span-2">
-                          <label className="block font-mono text-[10px] text-[#7A7566]">REPS</label>
+                          <label className="block font-mono text-[10px] text-[#7A7566]">
+                            {targetMeta.targetLabel}
+                          </label>
                           <input
                             type="text"
                             value={te.targetReps}
+                            placeholder={targetMeta.placeholder}
                             onChange={(e) =>
                               void updateTemplateExercise(te.id, { targetReps: e.target.value })
                             }
-                            className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
+                            className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE] placeholder:text-[#4F594F]"
                           />
                         </div>
 
@@ -976,6 +1025,7 @@ export function TemplatesPage() {
                       >
                         {block.entries.map(({ item: te, index: idx, slotLabel }, posInCircuit) => {
                           const ex = exerciseMap[te.exerciseId];
+                          const targetMeta = getTemplateTargetMeta(ex);
                           const isNewExercise =
                             isViewingDraft && draftNewExerciseIds.has(te.exerciseId);
                           const isLastInCircuit = posInCircuit === block.entries.length - 1;
@@ -1032,6 +1082,12 @@ export function TemplatesPage() {
                                   </div>
                                   <p className="font-mono text-[10px] uppercase text-[#7A7566]">
                                     {ex?.muscleGroup ?? ''}
+                                    {targetMeta.trackingMode !== 'weight_reps' && (
+                                      <span className="text-[#67E8F9]">
+                                        {' · '}
+                                        {TRACKING_MODE_META[targetMeta.trackingMode].label}
+                                      </span>
+                                    )}
                                   </p>
                                 </div>
                               </div>
@@ -1056,17 +1112,18 @@ export function TemplatesPage() {
 
                               <div className="sm:col-span-2">
                                 <label className="block font-mono text-[10px] text-[#7A7566]">
-                                  REPS
+                                  {targetMeta.targetLabel}
                                 </label>
                                 <input
                                   type="text"
                                   value={te.targetReps}
+                                  placeholder={targetMeta.placeholder}
                                   onChange={(e) =>
                                     void updateTemplateExercise(te.id, {
                                       targetReps: e.target.value,
                                     })
                                   }
-                                  className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE]"
+                                  className="w-full rounded border border-[#2E382E] bg-[#0E110E] px-2 py-1 font-mono text-xs text-[#EDE4CE] placeholder:text-[#4F594F]"
                                 />
                               </div>
 

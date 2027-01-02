@@ -1,6 +1,7 @@
 import {
   EQUIPMENT_LABELS,
   MUSCLE_GROUP_LABELS,
+  getTemplateTargetMeta,
   normalizeTemplateExercises,
   type EquipmentType,
   type Exercise,
@@ -231,13 +232,25 @@ export function parseWorkoutJsonPayload(
         ? Math.max(1, Math.min(20, Math.round(rawSets)))
         : (defaults?.targetSets ?? 3);
 
-    const rawRepsVal = entry.targetReps ?? entry.target_reps ?? entry.reps;
+    const targetMeta = getTemplateTargetMeta(matched);
+    const rawRepsVal =
+      entry.targetReps ??
+      entry.target_reps ??
+      entry.reps ??
+      entry.targetDistance ??
+      entry.target_distance ??
+      entry.distance ??
+      entry.targetDuration ??
+      entry.target_duration ??
+      entry.duration;
     const targetReps =
       typeof rawRepsVal === 'string' && rawRepsVal.trim() !== ''
         ? rawRepsVal.trim()
         : typeof rawRepsVal === 'number' && Number.isFinite(rawRepsVal)
-          ? String(rawRepsVal)
-          : '8-12';
+          ? targetMeta.usesDistance && !targetMeta.usesDuration
+            ? `${rawRepsVal}m`
+            : String(rawRepsVal)
+          : targetMeta.defaultTarget;
 
     const rawRest = readNumber(entry, ['restSeconds', 'rest_seconds', 'rest']);
     const restSeconds =

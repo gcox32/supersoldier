@@ -12,10 +12,13 @@ import {
   EQUIPMENT_LABELS,
   LEVERAGE_TIER_LABELS,
   MUSCLE_GROUP_LABELS,
+  TRACKING_MODE_META,
+  resolveTrackingMode,
   type EquipmentType,
   type Exercise,
   type ExerciseLeverageTier,
   type MuscleGroup,
+  type TrackingMode,
 } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
 import { uploadMediaFile } from '../lib/supabase';
@@ -56,6 +59,14 @@ const LEVERAGE_TIER_OPTIONS: DropdownOption<ExerciseLeverageTier>[] = [
   { value: 'high', label: LEVERAGE_TIER_LABELS.high },
   { value: 'standard', label: LEVERAGE_TIER_LABELS.standard },
 ];
+
+const TRACKING_MODE_OPTIONS: DropdownOption<TrackingMode>[] = (
+  ['weight_reps', 'bodyweight_reps', 'load_carry', 'time_distance', 'time_only'] as TrackingMode[]
+).map((mode) => ({
+  value: mode,
+  label: TRACKING_MODE_META[mode].label,
+  description: TRACKING_MODE_META[mode].inputs.join(' · '),
+}));
 
 type ExerciseViewMode = 'library' | 'compound3d' | 'isolation3d' | 'condcore';
 
@@ -382,6 +393,12 @@ export function ExercisesPage() {
                     </div>
                     <p className="mt-0.5 font-mono text-[11px] uppercase text-[#7A7566]">
                       {MUSCLE_GROUP_LABELS[ex.muscleGroup]} · {EQUIPMENT_LABELS[ex.equipment]}
+                      {resolveTrackingMode(ex) !== 'weight_reps' && (
+                        <span className="text-[#67E8F9]">
+                          {' · '}
+                          {TRACKING_MODE_META[resolveTrackingMode(ex)].label}
+                        </span>
+                      )}
                     </p>
                   </div>
                   <button
@@ -567,6 +584,26 @@ export function ExercisesPage() {
                     }
                     options={LEVERAGE_TIER_OPTIONS}
                     aria-label="Silhouette leverage tier"
+                    className="mt-1"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[11px] uppercase text-[#7A7566]">
+                    Measurement / Tracking Mode
+                  </label>
+                  <Dropdown
+                    value={resolveTrackingMode(selectedExercise)}
+                    onChange={(trackingMode) =>
+                      void upsertExercise({
+                        ...selectedExercise,
+                        trackingMode,
+                        taxonomySource: 'verified',
+                        updatedAt: new Date().toISOString(),
+                      })
+                    }
+                    options={TRACKING_MODE_OPTIONS}
+                    aria-label="Measurement / tracking mode"
                     className="mt-1"
                   />
                 </div>

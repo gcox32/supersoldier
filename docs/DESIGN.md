@@ -98,6 +98,7 @@ const options: DropdownOption<MuscleGroup>[] = [
 - **Full keyboard & ARIA support:**
   - `role="combobox"` on trigger (`aria-haspopup="listbox"`, `aria-expanded`, `aria-controls`, `aria-activedescendant`) and `role="listbox"` / `role="option"` (`aria-selected`) on the menu.
   - `Enter`, `Space`, `ArrowDown`, `ArrowUp` to open/navigate; `Home` / `End` to jump to edges; `Escape` / `Tab` to close; single-key **typeahead** to jump to matching options.
+- **Searchable combobox mode (`searchable`):** For long or entity-backed lists (e.g., exercises in `TemplatesPage`, ingredients in `NutritionPage`), pass `searchable` to turn the trigger into an inline text input that reflects what is being typed, filters & ranks matching options across `label`, `description`, and optional `keywords`, highlights matching tokens, and displays the live match count.
 - **Viewport awareness:** Automatically flips upward when insufficient vertical space remains below the trigger, and closes on outside pointer clicks.
 
 ---
@@ -181,6 +182,17 @@ const VIEW_OPTIONS: SegmentedOption<'library' | 'compound3d'>[] = [
 
 ---
 
+### Principle 5: Let It Breathe
+
+**Rule:** Favor calm, restrained visual hierarchy and generous negative space over stacked indicators, redundant status labels, or decorative chrome. Use the minimum visual signal needed to communicate state clearly.
+
+**Guidelines:**
+- **One clear state signal, not four:** When signifying an active or selected item (such as a selected card in a master-detail list), rely on clean border tint, subtle surface shift, and typography contrast rather than piling on extra accent rails, glowing dots, chevrons, and `"Inspecting"` / `"Active"` badges.
+- **Don't state the obvious:** Omit redundant eyebrow tags or status labels when layout and context already make the relationship clear (e.g., a workout title in the detail panel does not need an `"Inspecting Workout"` tag above it).
+- **Protect whitespace:** Keep headers, card footers, and toolbars uncluttered so primary titles, metrics, and controls have room to breathe.
+
+---
+
 ## 3. Compliance Checklist for New Web UI Features
 
 Before merging any Web UI change:
@@ -188,4 +200,5 @@ Before merging any Web UI change:
 2. Run `grep -rnE '\b(confirm|alert|prompt)\s*\(' web/src/` — must return **0 matches**.
 3. Inspect every new vertical list of interactive items (nav links, selectable cards, rows, menu options) and confirm each item applies `relative` + `not-first:before:` bridging matching its container gap.
 4. Confirm all multi-option view/mode/preset switchers use `SegmentedControl` without unnecessary decorative icons.
-5. Verify `npm run typecheck` and `npm run build` in `web/` pass cleanly.
+5. **Let it breathe:** Strip redundant status labels, extra accent bars, and decorative badges where border, surface, and typography already communicate state cleanly.
+6. Verify `npm run typecheck` and `npm run build` in `web/` pass cleanly.

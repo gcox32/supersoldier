@@ -134,7 +134,8 @@ struct WorkoutTemplateDetailView: View {
                                                         .font(.subheadline.weight(.semibold))
                                                         .foregroundStyle(SSRTheme.textPrimary)
                                                         .multilineTextAlignment(.leading)
-                                                    Text("\(te.targetSets) sets × \(te.targetReps) reps · Rest \(te.restSeconds)s")
+                                                    let targetLabel = ex?.formatTemplateTarget(te.targetReps) ?? "\(te.targetReps) reps"
+                                                    Text("\(te.targetSets) sets × \(targetLabel) · Rest \(te.restSeconds)s")
                                                         .font(.system(size: 10, design: .monospaced))
                                                         .foregroundStyle(SSRTheme.textSecondary)
                                                 }
@@ -410,10 +411,10 @@ struct WorkoutTemplateEditorSheet: View {
 
                                 HStack(spacing: 10) {
                                     HStack(spacing: 4) {
-                                        Text("Reps")
+                                        Text(ex?.resolvedTrackingMode.targetFieldLabel ?? "Reps")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
-                                        TextField("8-12", text: $exercises[idx].targetReps)
+                                        TextField(ex?.defaultTemplateTarget ?? "8-12", text: $exercises[idx].targetReps)
                                             .textFieldStyle(.roundedBorder)
                                             .font(.caption.monospaced())
                                             .frame(width: 72)
@@ -522,7 +523,7 @@ struct WorkoutTemplateEditorSheet: View {
                             id: id,
                             exerciseId: ex.id,
                             targetSets: 3,
-                            targetReps: "8-12",
+                            targetReps: ex.defaultTemplateTarget,
                             restSeconds: 90,
                             circuitGroup: nil,
                             notes: nil
@@ -590,13 +591,15 @@ struct WorkoutTemplateEditorSheet: View {
         guard !trimmedName.isEmpty else { return }
         let tplId = existing?.id ?? "tpl-user-\(Int(Date().timeIntervalSince1970))"
         let rawExercises = exercises.enumerated().map { idx, item in
-            TemplateExercise(
+            let fallbackTarget = exerciseMap[item.exerciseId]?.defaultTemplateTarget ?? "8-12"
+            let trimmedTarget = item.targetReps.trimmingCharacters(in: .whitespacesAndNewlines)
+            return TemplateExercise(
                 id: item.id,
                 templateId: tplId,
                 exerciseId: item.exerciseId,
                 orderIndex: idx,
                 targetSets: max(1, item.targetSets),
-                targetReps: item.targetReps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "8-12" : item.targetReps.trimmingCharacters(in: .whitespacesAndNewlines),
+                targetReps: trimmedTarget.isEmpty ? fallbackTarget : trimmedTarget,
                 restSeconds: max(0, item.restSeconds),
                 circuitGroup: item.circuitGroup,
                 notes: item.notes

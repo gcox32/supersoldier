@@ -2,6 +2,7 @@ import {
   ANATOMICAL_REGIONS,
   BIOMETRIC_META,
   classifyExerciseTaxonomy,
+  getTemplateTargetMeta,
   resolveExerciseTaxonomy,
   toLocalDateKey,
   type ActivityLevel,
@@ -561,7 +562,11 @@ export const GEMINI_TOOL_DECLARATIONS = [
                 properties: {
                   exerciseId: { type: 'STRING', description: 'ID of an existing exercise in `exercises`.' },
                   targetSets: { type: 'INTEGER', description: 'Number of working sets (e.g. 3 or 4).' },
-                  targetReps: { type: 'STRING', description: 'Rep target or range (e.g. "8-12", "5").' },
+                  targetReps: {
+                    type: 'STRING',
+                    description:
+                      'Target per set matching the exercise trackingMode: rep range (e.g. "8-12", "5"), distance for sleds/carries (e.g. "20m", "40m"), or duration for holds/conditioning (e.g. "30s", "25 min").',
+                  },
                   restSeconds: { type: 'INTEGER', description: 'Rest duration in seconds (default 90; use 0 for back-to-back superset/circuit transitions).' },
                   circuitGroup: {
                     type: 'STRING',
@@ -1639,23 +1644,31 @@ export async function executeAssistantTool(
           ? (args.exercises as Array<Record<string, unknown>>)
           : [];
 
-        const validExerciseIds = new Set(workingData.exercises.map((e) => e.id));
+        const exerciseById = new Map(workingData.exercises.map((e) => [e.id, e]));
         const templateExercises = rawExercises
-          .filter((item) => typeof item.exerciseId === 'string' && validExerciseIds.has(item.exerciseId))
-          .map((item, idx) => ({
-            id: makeId('te'),
-            templateId,
-            exerciseId: String(item.exerciseId),
-            orderIndex: idx,
-            targetSets: Math.max(1, Math.round(Number(item.targetSets ?? 3))),
-            targetReps: String(item.targetReps ?? '8-12').trim(),
-            restSeconds: Math.max(0, Math.round(Number(item.restSeconds ?? 90))),
-            circuitGroup:
-              typeof item.circuitGroup === 'string' && item.circuitGroup.trim()
-                ? item.circuitGroup.trim()
-                : null,
-            notes: item.notes !== undefined ? String(item.notes) : null,
-          }));
+          .filter((item) => typeof item.exerciseId === 'string' && exerciseById.has(item.exerciseId))
+          .map((item, idx) => {
+            const ex = exerciseById.get(String(item.exerciseId));
+            const fallbackTarget = getTemplateTargetMeta(ex).defaultTarget;
+            const rawTarget = item.targetReps ?? item.targetDistance ?? item.targetDuration;
+            return {
+              id: makeId('te'),
+              templateId,
+              exerciseId: String(item.exerciseId),
+              orderIndex: idx,
+              targetSets: Math.max(1, Math.round(Number(item.targetSets ?? 3))),
+              targetReps:
+                rawTarget !== undefined && String(rawTarget).trim() !== ''
+                  ? String(rawTarget).trim()
+                  : fallbackTarget,
+              restSeconds: Math.max(0, Math.round(Number(item.restSeconds ?? 90))),
+              circuitGroup:
+                typeof item.circuitGroup === 'string' && item.circuitGroup.trim()
+                  ? item.circuitGroup.trim()
+                  : null,
+              notes: item.notes !== undefined ? String(item.notes) : null,
+            };
+          });
 
         if (templateExercises.length === 0) {
           throw new Error(

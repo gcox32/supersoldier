@@ -430,7 +430,8 @@ struct TrainView: View {
                     Text(ex?.name ?? blockVal.exerciseId)
                         .font(.headline)
                         .foregroundStyle(SSRTheme.textPrimary)
-                    Text("Target \(blockVal.targetReps) reps · \(restCaption)")
+                    let targetDisplay = ex?.formatTemplateTarget(blockVal.targetReps) ?? "\(blockVal.targetReps) reps"
+                    Text("Target \(targetDisplay) · \(restCaption)")
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(SSRTheme.textMuted)
                     if isBw {
@@ -460,10 +461,22 @@ struct TrainView: View {
             }
 
             // Column labels
+            let mode = ex?.resolvedTrackingMode ?? .weight_reps
             HStack(spacing: 8) {
                 Text("SET").frame(width: 28)
-                Text(isBw ? "+LBS" : "LBS").frame(maxWidth: .infinity)
-                Text("REPS").frame(maxWidth: .infinity)
+                switch mode {
+                case .load_carry:
+                    Text("LBS").frame(maxWidth: .infinity)
+                    Text("DIST (M)").frame(maxWidth: .infinity)
+                case .time_distance:
+                    Text("SEC").frame(maxWidth: .infinity)
+                    Text("DIST (M)").frame(maxWidth: .infinity)
+                case .time_only:
+                    Text("SEC").frame(maxWidth: .infinity)
+                case .weight_reps, .bodyweight_reps:
+                    Text(isBw ? "+LBS" : "LBS").frame(maxWidth: .infinity)
+                    Text("REPS").frame(maxWidth: .infinity)
+                }
                 Text("LOG").frame(width: 48)
             }
             .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -476,25 +489,81 @@ struct TrainView: View {
                         .foregroundStyle(SSRTheme.brassBright)
                         .frame(width: 28)
 
-                    TextField("0", value: $set.weightLbs, format: .number)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.center)
-                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(SSRTheme.textPrimary)
-                        .padding(.vertical, 8)
-                        .background(SSRTheme.bgPrimary)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
+                    switch mode {
+                    case .load_carry:
+                        TextField("0", value: $set.weightLbs, format: .number)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.center)
+                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textPrimary)
+                            .padding(.vertical, 8)
+                            .background(SSRTheme.bgPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
 
-                    TextField("0", value: $set.reps, format: .number)
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.center)
-                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(SSRTheme.textPrimary)
-                        .padding(.vertical, 8)
-                        .background(SSRTheme.bgPrimary)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
+                        TextField("20", value: $set.distanceMeters, format: .number)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.center)
+                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textPrimary)
+                            .padding(.vertical, 8)
+                            .background(SSRTheme.bgPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
+
+                    case .time_distance:
+                        TextField("30", value: $set.durationSeconds, format: .number)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.center)
+                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textPrimary)
+                            .padding(.vertical, 8)
+                            .background(SSRTheme.bgPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
+
+                        TextField("0", value: $set.distanceMeters, format: .number)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.center)
+                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textPrimary)
+                            .padding(.vertical, 8)
+                            .background(SSRTheme.bgPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
+
+                    case .time_only:
+                        TextField("45", value: $set.durationSeconds, format: .number)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.center)
+                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textPrimary)
+                            .padding(.vertical, 8)
+                            .background(SSRTheme.bgPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
+
+                    case .weight_reps, .bodyweight_reps:
+                        TextField("0", value: $set.weightLbs, format: .number)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.center)
+                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textPrimary)
+                            .padding(.vertical, 8)
+                            .background(SSRTheme.bgPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
+
+                        TextField("0", value: $set.reps, format: .number)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.center)
+                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(SSRTheme.textPrimary)
+                            .padding(.vertical, 8)
+                            .background(SSRTheme.bgPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border))
+                    }
 
                     Button {
                         let remainingAfterThis = block.wrappedValue.sets.filter { $0.id != set.id && !$0.completed }.count
@@ -546,7 +615,9 @@ struct TrainView: View {
                         isWarmup: false,
                         isPr: false,
                         completed: false,
-                        completedAt: nil
+                        completedAt: nil,
+                        durationSeconds: last?.durationSeconds,
+                        distanceMeters: last?.distanceMeters
                     )
                 )
             } label: {
@@ -931,7 +1002,7 @@ struct TrainView: View {
                     blocks.append(
                         ActiveExerciseBlock(
                             exerciseId: ex.id,
-                            targetReps: "8-12",
+                            targetReps: ex.defaultTemplateTarget,
                             restSeconds: 90,
                             sets: [
                                 WorkoutSet(
