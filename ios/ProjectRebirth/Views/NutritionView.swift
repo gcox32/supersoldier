@@ -1617,6 +1617,13 @@ struct FoodLogEntryEditorSheet: View {
 
     let entry: FoodLogEntry
 
+    private enum NumericField: Hashable {
+        case quantity, kcal, protein, carbs, fat, fiber
+    }
+
+    private let quickQuantities: [Double] = [0.25, 0.5, 1, 1.5, 2]
+
+    @FocusState private var focusedField: NumericField?
     @State private var displayName = ""
     @State private var slot: MealSlot = .lunch
     @State private var entryDate = Date()
@@ -1675,13 +1682,63 @@ struct FoodLogEntryEditorSheet: View {
                 }
 
                 Section {
-                    HStack {
+                    HStack(spacing: 8) {
                         Text("Quantity")
                         Spacer()
-                        TextField("1", text: $quantity)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .font(.body.monospaced())
+                        HStack(spacing: 6) {
+                            TextField("1", text: $quantity)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .font(.body.monospaced().weight(.semibold))
+                                .focused($focusedField, equals: .quantity)
+                                .frame(minWidth: 68)
+                            if focusedField == .quantity && !quantity.isEmpty {
+                                Button {
+                                    quantity = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 14))
+                                        .foregroundStyle(SSRTheme.textMuted)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(SSRTheme.bgPrimary)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(focusedField == .quantity ? SSRTheme.vitaRayBright : SSRTheme.border, lineWidth: 1)
+                        )
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        focusedField = .quantity
+                    }
+
+                    HStack(spacing: 6) {
+                        ForEach(quickQuantities, id: \.self) { preset in
+                            let label = formatPreset(preset)
+                            let isActive = abs((Double(quantity) ?? -1) - preset) < 0.001
+                            Button {
+                                quantity = label
+                                focusedField = nil
+                            } label: {
+                                Text("\(label)×")
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(isActive ? SSRTheme.bgPrimary : SSRTheme.textSecondary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                                    .background(isActive ? SSRTheme.vitaRayBright : SSRTheme.bgPrimary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .stroke(isActive ? .clear : SSRTheme.border, lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
 
                     if !servingOptions.isEmpty {
@@ -1707,11 +1764,11 @@ struct FoodLogEntryEditorSheet: View {
                 }
 
                 Section("Macros") {
-                    macroRow("Calories (kcal)", text: $kcal)
-                    macroRow("Protein (g)", text: $protein)
-                    macroRow("Carbs (g)", text: $carbs)
-                    macroRow("Fat (g)", text: $fat)
-                    macroRow("Fiber (g, optional)", text: $fiber)
+                    macroRow("Calories (kcal)", text: $kcal, field: .kcal)
+                    macroRow("Protein (g)", text: $protein, field: .protein)
+                    macroRow("Carbs (g)", text: $carbs, field: .carbs)
+                    macroRow("Fat (g)", text: $fat, field: .fat)
+                    macroRow("Fiber (g, optional)", text: $fiber, field: .fiber)
                 }
 
                 Section("Notes") {
@@ -1772,6 +1829,12 @@ struct FoodLogEntryEditorSheet: View {
                 guard loaded else { return }
                 recalculateFromLinkedSource()
             }
+            .onChange(of: focusedField) { _, newField in
+                guard newField != nil else { return }
+                DispatchQueue.main.async {
+                    UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -1802,14 +1865,48 @@ struct FoodLogEntryEditorSheet: View {
         }
     }
 
-    private func macroRow(_ label: String, text: Binding<String>) -> some View {
-        HStack {
+    private func formatPreset(_ value: Double) -> String {
+        if value.truncatingRemainder(dividingBy: 1) == 0 {
+            return String(Int(value))
+        }
+        let s = String(format: "%.2f", value)
+        return s.hasSuffix("0") ? String(s.dropLast()) : s
+    }
+
+    private func macroRow(_ label: String, text: Binding<String>, field: NumericField) -> some View {
+        HStack(spacing: 8) {
             Text(label)
             Spacer()
-            TextField("0", text: text)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .font(.body.monospaced())
+            HStack(spacing: 6) {
+                TextField("0", text: text)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .font(.body.monospaced())
+                    .focused($focusedField, equals: field)
+                    .frame(minWidth: 68)
+                if focusedField == field && !text.wrappedValue.isEmpty {
+                    Button {
+                        text.wrappedValue = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(SSRTheme.textMuted)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(SSRTheme.bgPrimary)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(focusedField == field ? SSRTheme.vitaRayBright : SSRTheme.border, lineWidth: 1)
+            )
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focusedField = field
         }
     }
 
