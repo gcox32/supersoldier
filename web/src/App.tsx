@@ -30,6 +30,7 @@ import { RebirthPage } from './pages/RebirthPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { CalendarPage } from './pages/CalendarPage';
 import { NutritionPage } from './pages/NutritionPage';
+import type { NavigationTarget } from './lib/navigation';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: NavHomeIcon },
@@ -44,13 +45,25 @@ const NAV_ITEMS = [
 
 function Shell() {
   const [tab, setTab] = useState<string>('dashboard');
+  const [navTarget, setNavTarget] = useState<NavigationTarget | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const { data, syncMode, statusMessage, refresh, seedSupabase, resetLocalDemo } = useStore();
   const { user, signOut } = useAuth();
 
+  function handleNavigate(target: string | NavigationTarget) {
+    if (typeof target === 'string') {
+      setTab(target);
+      setNavTarget(null);
+    } else {
+      setTab(target.tab);
+      setNavTarget(target);
+    }
+  }
+
   useEffect(() => {
+    if (navTarget?.sessionId && tab === 'history') return;
     mainRef.current?.scrollTo({ top: 0 });
-  }, [tab]);
+  }, [tab, navTarget?.sessionId]);
 
   function exportJson() {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -86,7 +99,7 @@ function Shell() {
               return (
                 <button
                   key={item.id}
-                  onClick={() => setTab(item.id)}
+                  onClick={() => handleNavigate(item.id)}
                   className={`relative flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-sm font-medium transition cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-1.25 ${
                     active
                       ? 'bg-[#0E3A4D]/70 text-[#67E8F9] border-[#38BDF8]/40'
@@ -171,19 +184,31 @@ function Shell() {
       {/* Main Content */}
       <main ref={mainRef} className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable] p-5 md:p-8">
         <div className="mx-auto max-w-6xl">
-          {tab === 'dashboard' && <DashboardPage onNavigate={setTab} />}
-          {tab === 'calendar' && <CalendarPage />}
-          {tab === 'nutrition' && <NutritionPage />}
+          {tab === 'dashboard' && <DashboardPage onNavigate={handleNavigate} />}
+          {tab === 'calendar' && <CalendarPage onNavigate={handleNavigate} />}
+          {tab === 'nutrition' && (
+            <NutritionPage
+              initialDate={navTarget?.tab === 'nutrition' ? navTarget.dateKey : undefined}
+            />
+          )}
           {tab === 'exercises' && <ExercisesPage />}
-          {tab === 'templates' && <TemplatesPage />}
+          {tab === 'templates' && (
+            <TemplatesPage
+              initialTemplateId={navTarget?.tab === 'templates' ? navTarget.templateId : undefined}
+            />
+          )}
           {tab === 'media' && <MediaVaultPage />}
           {tab === 'rebirth' && <RebirthPage />}
-          {tab === 'history' && <HistoryPage />}
+          {tab === 'history' && (
+            <HistoryPage
+              highlightSessionId={navTarget?.tab === 'history' ? navTarget.sessionId : undefined}
+            />
+          )}
         </div>
       </main>
 
       {/* Persistent Bottom-Right Shield Assistant */}
-      <ShieldAssistant onNavigate={setTab} />
+      <ShieldAssistant onNavigate={handleNavigate} />
 
       {/* Toast */}
       {statusMessage && (

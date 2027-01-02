@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -42,9 +42,20 @@ import {
 
 const DRAFT_SELECTION_KEY = '__unsaved_draft__';
 
-export function TemplatesPage() {
+export function TemplatesPage({ initialTemplateId }: { initialTemplateId?: string | null } = {}) {
   const { data, upsertTemplate, deleteTemplate, bulkAddExercises } = useStore();
-  const [selectedId, setSelectedId] = useState<string | null>(data.templates[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    if (initialTemplateId && data.templates.some((t) => t.id === initialTemplateId)) {
+      return initialTemplateId;
+    }
+    return data.templates[0]?.id ?? null;
+  });
+
+  useEffect(() => {
+    if (initialTemplateId && data.templates.some((t) => t.id === initialTemplateId)) {
+      setSelectedId(initialTemplateId);
+    }
+  }, [initialTemplateId, data.templates]);
   const [addExerciseId, setAddExerciseId] = useState<string>(data.exercises[0]?.id ?? '');
 
   // Unsaved draft created from JSON (only persisted on explicit Save Workout click)

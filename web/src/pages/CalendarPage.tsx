@@ -1,7 +1,12 @@
 import React from 'react';
 import { WorkoutCalendar } from '../components/WorkoutCalendar';
+import type { NavigateFn } from '../lib/navigation';
 
-export function CalendarPage() {
+interface CalendarPageProps {
+  onNavigate?: NavigateFn;
+}
+
+export function CalendarPage({ onNavigate }: CalendarPageProps) {
   return (
     <div className="space-y-6">
       <div>
@@ -16,7 +21,7 @@ export function CalendarPage() {
         </p>
       </div>
 
-      <WorkoutCalendar />
+      <WorkoutCalendar onNavigate={onNavigate} />
     </div>
   );
 }

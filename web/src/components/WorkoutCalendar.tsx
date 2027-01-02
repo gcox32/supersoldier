@@ -21,7 +21,12 @@ import {
   type WorkoutSession,
 } from '@supersoldier/shared';
 import { useStore } from '../lib/store';
+import type { NavigateFn } from '../lib/navigation';
 import { Dropdown, type DropdownOption } from './Dropdown';
+import {
+  CalendarDetailSidebar,
+  type CalendarDetailSelection,
+} from './CalendarDetailSidebar';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
@@ -37,7 +42,11 @@ function parseDayKey(key: string): Date {
   return new Date(y, (m ?? 1) - 1, d ?? 1);
 }
 
-export function WorkoutCalendar() {
+interface WorkoutCalendarProps {
+  onNavigate?: NavigateFn;
+}
+
+export function WorkoutCalendar({ onNavigate }: WorkoutCalendarProps = {}) {
   const { data, upsertScheduledWorkout, deleteScheduledWorkout } = useStore();
   const todayKey = toLocalDayKey(new Date());
 
@@ -46,6 +55,7 @@ export function WorkoutCalendar() {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [selectedDayKey, setSelectedDayKey] = useState<string>(todayKey);
+  const [detailSelection, setDetailSelection] = useState<CalendarDetailSelection | null>(null);
 
   // Plan form state
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
@@ -345,17 +355,29 @@ export function WorkoutCalendar() {
           </div>
 
           {selectedDayMacros.entryCount > 0 && (
-            <div className="rounded-lg border border-[#38BDF8]/30 bg-[#0E3A4D]/20 p-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Utensils className="h-4 w-4 text-[#67E8F9]" />
-                <span className="font-mono text-xs font-bold text-[#EDE4CE]">
-                  {selectedDayMacros.kcal} / {selectedDayTarget.targetKcal} kcal
+            <button
+              type="button"
+              onClick={() => setDetailSelection({ kind: 'nutrition', dateKey: selectedDayKey })}
+              className={`group flex w-full items-center justify-between gap-2 rounded-lg border p-3 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] ${
+                detailSelection?.kind === 'nutrition' && detailSelection.dateKey === selectedDayKey
+                  ? 'border-[#38BDF8] bg-[#0E3A4D]/45'
+                  : 'border-[#38BDF8]/30 bg-[#0E3A4D]/20 hover:border-[#38BDF8]/60 hover:bg-[#0E3A4D]/35'
+              }`}
+            >
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 flex-1">
+                <div className="flex items-center gap-2">
+                  <Utensils className="h-4 w-4 shrink-0 text-[#67E8F9]" />
+                  <span className="font-mono text-xs font-bold text-[#EDE4CE]">
+                    {selectedDayMacros.kcal} / {selectedDayTarget.targetKcal} kcal
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] text-[#B3AA95]">
+                  P {selectedDayMacros.proteinG}g · C {selectedDayMacros.carbsG}g · F{' '}
+                  {selectedDayMacros.fatG}g
                 </span>
               </div>
-              <span className="font-mono text-[11px] text-[#B3AA95]">
-                P {selectedDayMacros.proteinG}g · C {selectedDayMacros.carbsG}g · F {selectedDayMacros.fatG}g
-              </span>
-            </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-[#67E8F9]/70 transition-transform group-hover:translate-x-0.5 group-hover:text-[#67E8F9]" />
+            </button>
           )}
 
           {selectedSessions.length === 0 && selectedPlanned.length === 0 ? (
@@ -378,29 +400,40 @@ export function WorkoutCalendar() {
                   data.bodyMetrics
                 );
                 const prCount = completedSets.filter((s) => s.isPr).length;
+                const isInspecting =
+                  detailSelection?.kind === 'session' && detailSelection.sessionId === session.id;
                 return (
-                  <div
+                  <button
                     key={session.id}
-                    className="rounded-lg border border-[#4ADE80]/35 bg-[#111511] p-3.5"
+                    type="button"
+                    onClick={() => setDetailSelection({ kind: 'session', sessionId: session.id })}
+                    className={`group relative flex w-full items-center justify-between gap-2 rounded-lg border p-3.5 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.625rem+1px)] ${
+                      isInspecting
+                        ? 'border-[#4ADE80] bg-[#162218]'
+                        : 'border-[#4ADE80]/35 bg-[#111511] hover:border-[#4ADE80]/70 hover:bg-[#171E17]'
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4ADE80]" />
-                        <div>
-                          <p className="text-sm font-semibold text-[#EDE4CE]">{session.name}</p>
-                          <p className="font-mono text-[11px] text-[#7A7566]">
-                            {completedSets.length} sets · {volume.toLocaleString()} lb
-                            {sessionBw != null ? ` · BW ${sessionBw} lb` : ''}
-                          </p>
-                        </div>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4ADE80]" />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#EDE4CE]">
+                          {session.name}
+                        </p>
+                        <p className="font-mono text-[11px] text-[#7A7566]">
+                          {completedSets.length} sets · {volume.toLocaleString()} lb
+                          {sessionBw != null ? ` · BW ${sessionBw} lb` : ''}
+                        </p>
                       </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
                       {prCount > 0 && (
                         <span className="rounded bg-[#471515] px-2 py-0.5 font-mono text-[10px] font-bold text-[#EF4444]">
                           {prCount} PR
                         </span>
                       )}
+                      <ChevronRight className="h-4 w-4 text-[#7A7566] transition-transform group-hover:translate-x-0.5 group-hover:text-[#4ADE80]" />
                     </div>
-                  </div>
+                  </button>
                 );
               })}
 
@@ -408,18 +441,30 @@ export function WorkoutCalendar() {
                 const tpl = item.templateId
                   ? data.templates.find((t) => t.id === item.templateId)
                   : undefined;
+                const isInspecting =
+                  detailSelection?.kind === 'planned' && detailSelection.scheduledId === item.id;
                 return (
                   <div
                     key={item.id}
-                    className="rounded-lg border border-[#C5A059]/40 bg-[#111511] p-3.5"
+                    className={`group relative flex items-stretch rounded-lg border transition not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.625rem+1px)] ${
+                      isInspecting
+                        ? 'border-[#E2C07A] bg-[#211E14]'
+                        : 'border-[#C5A059]/40 bg-[#111511] hover:border-[#E2C07A]/75 hover:bg-[#191A14]'
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDetailSelection({ kind: 'planned', scheduledId: item.id })}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-l-lg p-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#38BDF8] cursor-pointer"
+                    >
+                      <div className="flex min-w-0 items-start gap-2">
                         <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[#E2C07A]" />
-                        <div>
-                          <p className="text-sm font-semibold text-[#EDE4CE]">{item.title}</p>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[#EDE4CE]">
+                            {item.title}
+                          </p>
                           {item.notes ? (
-                            <p className="mt-0.5 text-xs text-[#B3AA95]">{item.notes}</p>
+                            <p className="mt-0.5 truncate text-xs text-[#B3AA95]">{item.notes}</p>
                           ) : tpl ? (
                             <p className="font-mono text-[11px] text-[#7A7566]">
                               {tpl.focus} · {tpl.exercises.length} exercises
@@ -427,11 +472,22 @@ export function WorkoutCalendar() {
                           ) : null}
                         </div>
                       </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[#7A7566] transition-transform group-hover:translate-x-0.5 group-hover:text-[#E2C07A]" />
+                    </button>
+                    <div className="flex items-center pr-2">
                       <button
                         type="button"
-                        onClick={() => void deleteScheduledWorkout(item.id)}
+                        onClick={() => {
+                          if (
+                            detailSelection?.kind === 'planned' &&
+                            detailSelection.scheduledId === item.id
+                          ) {
+                            setDetailSelection(null);
+                          }
+                          void deleteScheduledWorkout(item.id);
+                        }}
                         aria-label={`Remove ${item.title}`}
-                        className="rounded p-1 text-[#7A7566] hover:bg-[#471515]/50 hover:text-[#EF4444] transition cursor-pointer"
+                        className="rounded p-1.5 text-[#7A7566] hover:bg-[#471515]/50 hover:text-[#EF4444] transition cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -498,6 +554,12 @@ export function WorkoutCalendar() {
           </button>
         </form>
       </div>
+
+      <CalendarDetailSidebar
+        selection={detailSelection}
+        onClose={() => setDetailSelection(null)}
+        onNavigate={onNavigate}
+      />
     </div>
   );
 }

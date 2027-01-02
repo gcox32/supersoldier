@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Award, Check, Scale, Trash2, X } from 'lucide-react';
 import {
   calculateEstimated1RM,
@@ -12,7 +12,7 @@ import {
 import { useStore } from '../lib/store';
 import { ModalDialog } from '../components/ModalDialog';
 
-export function HistoryPage() {
+export function HistoryPage({ highlightSessionId }: { highlightSessionId?: string | null } = {}) {
   const { data, deleteSession, updateSessionBodyweight } = useStore();
   const [pendingDeleteSession, setPendingDeleteSession] = useState<{
     id: string;
@@ -20,6 +20,18 @@ export function HistoryPage() {
   } | null>(null);
   const [editingBwSessionId, setEditingBwSessionId] = useState<string | null>(null);
   const [bwDraft, setBwDraft] = useState('');
+  const sessionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    if (!highlightSessionId) return;
+    const raf = window.requestAnimationFrame(() => {
+      sessionRefs.current[highlightSessionId]?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [highlightSessionId]);
 
   const exerciseById = new Map(data.exercises.map((e) => [e.id, e]));
   const exerciseNames = Object.fromEntries(data.exercises.map((e) => [e.id, e.name]));
@@ -94,8 +106,18 @@ export function HistoryPage() {
           const isExplicitBw = session.bodyweightLbs != null && session.bodyweightLbs > 0;
           const isEditingBw = editingBwSessionId === session.id;
 
+          const isHighlighted = highlightSessionId === session.id;
+
           return (
-            <div key={session.id} className="ssr-card rounded-xl p-5">
+            <div
+              key={session.id}
+              ref={(el) => {
+                sessionRefs.current[session.id] = el;
+              }}
+              className={`ssr-card scroll-mt-6 rounded-xl p-5 transition ${
+                isHighlighted ? 'border-[#38BDF8]/70 ring-1 ring-[#38BDF8]/30' : ''
+              }`}
+            >
               <div className="flex items-start justify-between gap-3 border-b border-[#2E382E] pb-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2.5">

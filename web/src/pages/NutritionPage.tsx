@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   ChevronLeft,
@@ -111,7 +111,7 @@ const PREP_STATE_OPTIONS: DropdownOption<FoodPrepState>[] = [
   { value: 'prepared', label: 'Prepared / Packaged' },
 ];
 
-export function NutritionPage() {
+export function NutritionPage({ initialDate }: { initialDate?: string } = {}) {
   const {
     data,
     upsertNutritionProfile,
@@ -125,7 +125,14 @@ export function NutritionPage() {
   } = useStore();
 
   const [subTab, setSubTab] = useState<SubTab>('log');
-  const [selectedDate, setSelectedDate] = useState<string>(() => toLocalDateKey());
+  const [selectedDate, setSelectedDate] = useState<string>(() => initialDate ?? toLocalDateKey());
+
+  useEffect(() => {
+    if (initialDate) {
+      setSelectedDate(initialDate);
+      setSubTab('log');
+    }
+  }, [initialDate]);
 
   const foodsById = useMemo(() => new Map(data.foods.map((f) => [f.id, f])), [data.foods]);
 
