@@ -66,6 +66,75 @@ function parseQtyAndClause(raw: string): { qty: number; unitHint: string | null;
   return { qty, unitHint, rest: tokens.slice(idx).join(' ').trim() || cleaned };
 }
 
+const MATCH_STOPWORDS = new Set(['of', 'the', 'a', 'an', 'in', 'from', 'my', 'some', 'with', 'and']);
+
+function normalizeMatchText(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9/]+/g, ' ').trim();
+}
+
+function stripParentheticals(text: string): string {
+  return text.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function singularizeToken(token: string): string {
+  if (token.length > 3 && token.endsWith('s') && !token.endsWith('ss')) {
+    return token.slice(0, -1);
+  }
+  return token;
+}
+
+function tokenizeForMatch(text: string): string[] {
+  const norm = normalizeMatchText(text);
+  if (!norm) return [];
+  const raw = norm.split(/\s+/).filter((t) => t.length >= 2 && !MATCH_STOPWORDS.has(t));
+  return Array.from(new Set(raw.map(singularizeToken)));
+}
+
+function scoreSingleTarget(
+  phraseNorm: string,
+  phraseTokens: string[],
+  targetRaw: string,
+  isMeal: boolean
+): number {
+  const targetNorm = normalizeMatchText(targetRaw);
+  if (!phraseNorm || !targetNorm) return 0;
+  if (phraseNorm === targetNorm) return 1.0;
+
+  const targetTokens = tokenizeForMatch(targetRaw);
+  if (phraseTokens.length === 0 || targetTokens.length === 0) return 0;
+
+  const targetSet = new Set(targetTokens);
+  const hits = phraseTokens.filter((t) => targetSet.has(t)).length;
+  if (hits === 0) return 0;
+
+  const precision = hits / phraseTokens.length;
+  const recall = hits / targetTokens.length;
+  const f1 = (2 * precision * recall) / (precision + recall);
+
+  if (precision === 1 && recall === 1) return 0.96;
+
+  if (isMeal) {
+    return precision >= 0.75 && recall >= 0.6 && f1 >= 0.75 ? f1 * 0.9 : 0;
+  }
+  return precision >= 0.66 && f1 >= 0.72 ? f1 * 0.9 : 0;
+}
+
+function scoreNameMatch(phrase: string, name: string, aliases: string[] = [], isMeal = false): number {
+  const phraseNorm = normalizeMatchText(phrase);
+  const phraseTokens = tokenizeForMatch(phrase);
+  if (!phraseNorm || phraseTokens.length === 0) return 0;
+
+  const baseName = stripParentheticals(name);
+  const targets = baseName && baseName !== name ? [name, baseName, ...aliases] : [name, ...aliases];
+
+  let best = 0;
+  for (const target of targets) {
+    const score = scoreSingleTarget(phraseNorm, phraseTokens, target, isMeal);
+    if (score > best) best = score;
+  }
+  return best;
+}
+
 function resolveGrams(qty: number, unitHint: string | null, servings: Array<{ label: string; gram_weight: number; is_default: boolean }>): { grams: number; unitLabel: string } {
   if (unitHint === 'g' || unitHint === 'gram' || unitHint === 'grams') return { grams: qty, unitLabel: 'g' };
   if (unitHint === 'oz' || unitHint === 'ounce' || unitHint === 'ounces') return { grams: qty * 28.3495, unitLabel: 'oz' };
@@ -145,14 +214,28 @@ Deno.serve(async (req) => {
 
     for (const [idx, clause] of clauses.entries()) {
       const { qty, unitHint, rest } = parseQtyAndClause(clause);
-      const q = rest.toLowerCase();
 
-      // Try meals first
-      const matchedMeal = meals.find((m) => {
-        const mn = m.name.toLowerCase();
-        return mn === q || mn.includes(q) || q.includes(mn);
-      });
-      if (matchedMeal) {
+      // Score saved meals
+      let bestMeal: { meal: (typeof meals)[number]; score: number } | null = null;
+      for (const m of meals) {
+        const s = scoreNameMatch(rest, m.name, [], true);
+        if (s >= 0.72 && (!bestMeal || s > bestMeal.score)) {
+          bestMeal = { meal: m, score: s };
+        }
+      }
+
+      // Score foods (name & aliases)
+      let bestFood: { food: (typeof foods)[number]; score: number } | null = null;
+      for (const fd of foods) {
+        const aliases: string[] = fd.aliases ?? [];
+        const s = scoreNameMatch(rest, fd.name, aliases, false);
+        if (s >= 0.65 && (!bestFood || s > bestFood.score)) {
+          bestFood = { food: fd, score: s };
+        }
+      }
+
+      if (bestMeal && (!bestFood || bestMeal.score >= bestFood.score)) {
+        const matchedMeal = bestMeal.meal;
         const ings = ingsByMeal.get(matchedMeal.id) ?? [];
         const scale = qty / Math.max(0.1, Number(matchedMeal.servings_yield ?? 1));
         let kcal = 0, p = 0, c = 0, f = 0, fib = 0, g = 0;
@@ -172,7 +255,7 @@ Deno.serve(async (req) => {
           id: `cand-meal-${Date.now()}-${idx}`,
           rawPhrase: clause,
           matchType: 'db_meal',
-          confidence: 0.95,
+          confidence: Number(bestMeal.score.toFixed(2)),
           mealId: matchedMeal.id,
           displayName: matchedMeal.name,
           quantity: qty,
@@ -188,20 +271,15 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      // Try foods (name & aliases)
-      const matchedFood = foods.find((fd) => {
-        const fn = fd.name.toLowerCase();
-        const aliases: string[] = (fd.aliases ?? []).map((a: string) => a.toLowerCase());
-        return fn === q || aliases.includes(q) || fn.includes(q) || aliases.some((a) => q.includes(a));
-      });
-      if (matchedFood) {
+      if (bestFood) {
+        const matchedFood = bestFood.food;
         const { grams, unitLabel } = resolveGrams(qty, unitHint, servingsByFood.get(matchedFood.id) ?? []);
         const factor = grams / 100;
         candidates.push({
           id: `cand-food-${Date.now()}-${idx}`,
           rawPhrase: clause,
           matchType: 'db_food',
-          confidence: 0.92,
+          confidence: Number(bestFood.score.toFixed(2)),
           foodId: matchedFood.id,
           displayName: matchedFood.name,
           quantity: qty,
@@ -226,10 +304,13 @@ Deno.serve(async (req) => {
     const geminiKey = Deno.env.get('GEMINI_API_KEY');
     if (unmatchedPhrases.length > 0 && geminiKey) {
       usedLlm = true;
-      const prompt = `You are a nutrition parser. For each food phrase below, estimate accurate nutrition values.
+      const alreadyMatched = candidates.map((c) => `${c.displayName} (from "${c.rawPhrase}")`);
+      const prompt = `You are a nutrition parser. For each unmatched food phrase below, estimate accurate nutrition values.
+Important: Some parts of the full meal may ALREADY be matched from the user's personal DB (listed under "Already matched"). Do NOT double-count already-matched ingredients or separately listed unmatched toppings/sides inside a bowl/combo base—estimate only the portion represented by each unmatched phrase.
 Also include a concise 2-5 word "mealName" summarizing the overall meal if the full transcript contains multiple items (otherwise null).
 Return ONLY valid JSON matching: {"mealName":string|null,"items":[{"rawPhrase":string,"displayName":string,"quantity":number,"unitLabel":string,"gramWeight":number,"kcal":number,"proteinG":number,"carbsG":number,"fatG":number,"fiberG":number}]}
 Full transcript: ${JSON.stringify(text)}
+Already matched from DB: ${JSON.stringify(alreadyMatched)}
 Unmatched phrases to estimate: ${JSON.stringify(unmatchedPhrases)}`;
 
       const resp = await fetch(

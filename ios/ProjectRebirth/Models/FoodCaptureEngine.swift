@@ -98,15 +98,90 @@ enum FoodCaptureEngine {
         return (qty * 100, "100g")
     }
 
-    private static func matchScore(phrase: String, name: String, aliases: [String] = []) -> Double {
-        let p = phrase.lowercased().trimmingCharacters(in: .whitespaces)
-        let n = name.lowercased()
-        let al = aliases.map { $0.lowercased() }
-        guard !p.isEmpty else { return 0 }
-        if n == p || al.contains(p) { return 1.0 }
-        if n.hasPrefix(p) || al.contains(where: { $0.hasPrefix(p) }) { return 0.9 }
-        if n.contains(p) || p.contains(n) || al.contains(where: { $0.count >= 2 && p.contains($0) }) { return 0.8 }
-        return 0
+    private static let matchStopwords: Set<String> = ["of", "the", "a", "an", "in", "from", "my", "some", "with", "and"]
+
+    private static func normalizeMatchText(_ text: String) -> String {
+        text.lowercased()
+            .replacingOccurrences(of: #"[^a-z0-9/]+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func stripParentheticals(_ text: String) -> String {
+        text.replacingOccurrences(of: #"\s*\([^)]*\)\s*"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func singularizeToken(_ token: String) -> String {
+        if token.count > 3 && token.hasSuffix("s") && !token.hasSuffix("ss") {
+            return String(token.dropLast())
+        }
+        return token
+    }
+
+    private static func tokenizeForMatch(_ text: String) -> [String] {
+        let norm = normalizeMatchText(text)
+        guard !norm.isEmpty else { return [] }
+        var seen: Set<String> = []
+        var result: [String] = []
+        for raw in norm.split(whereSeparator: \.isWhitespace).map(String.init) {
+            guard raw.count >= 2, !matchStopwords.contains(raw) else { continue }
+            let tok = singularizeToken(raw)
+            if !seen.contains(tok) {
+                seen.insert(tok)
+                result.append(tok)
+            }
+        }
+        return result
+    }
+
+    private static func scoreSingleTarget(
+        phraseNorm: String,
+        phraseTokens: [String],
+        targetRaw: String,
+        isMeal: Bool
+    ) -> Double {
+        let targetNorm = normalizeMatchText(targetRaw)
+        guard !phraseNorm.isEmpty, !targetNorm.isEmpty else { return 0 }
+        if phraseNorm == targetNorm { return 1.0 }
+
+        let targetTokens = tokenizeForMatch(targetRaw)
+        guard !phraseTokens.isEmpty, !targetTokens.isEmpty else { return 0 }
+
+        let targetSet = Set(targetTokens)
+        let hits = phraseTokens.filter { targetSet.contains($0) }.count
+        guard hits > 0 else { return 0 }
+
+        let precision = Double(hits) / Double(phraseTokens.count)
+        let recall = Double(hits) / Double(targetTokens.count)
+        let f1 = (2.0 * precision * recall) / (precision + recall)
+
+        if precision == 1.0 && recall == 1.0 { return 0.96 }
+
+        if isMeal {
+            return (precision >= 0.75 && recall >= 0.6 && f1 >= 0.75) ? f1 * 0.9 : 0
+        }
+        return (precision >= 0.66 && f1 >= 0.72) ? f1 * 0.9 : 0
+    }
+
+    private static func matchScore(phrase: String, name: String, aliases: [String] = [], isMeal: Bool = false) -> Double {
+        let phraseNorm = normalizeMatchText(phrase)
+        let phraseTokens = tokenizeForMatch(phrase)
+        guard !phraseNorm.isEmpty, !phraseTokens.isEmpty else { return 0 }
+
+        let baseName = stripParentheticals(name)
+        var targets: [String] = [name]
+        if !baseName.isEmpty && baseName != name {
+            targets.append(baseName)
+        }
+        targets.append(contentsOf: aliases)
+
+        var best = 0.0
+        for target in targets {
+            let s = scoreSingleTarget(phraseNorm: phraseNorm, phraseTokens: phraseTokens, targetRaw: target, isMeal: isMeal)
+            if s > best { best = s }
+        }
+        return best
     }
 
     static func parseAndMatchLocally(transcript: String, foods: [FoodItem], meals: [CompositeMeal]) -> FoodCaptureResponse {
@@ -127,7 +202,7 @@ enum FoodCaptureEngine {
 
             var bestMeal: (CompositeMeal, Double)? = nil
             for meal in meals {
-                let s = matchScore(phrase: phrase, name: meal.name)
+                let s = matchScore(phrase: phrase, name: meal.name, isMeal: true)
                 if s >= 0.72 && (bestMeal == nil || s > bestMeal!.1) {
                     bestMeal = (meal, s)
                 }
@@ -135,7 +210,7 @@ enum FoodCaptureEngine {
 
             var bestFood: (FoodItem, Double)? = nil
             for food in foods {
-                let s = matchScore(phrase: phrase, name: food.name, aliases: food.aliases)
+                let s = matchScore(phrase: phrase, name: food.name, aliases: food.aliases, isMeal: false)
                 if s >= 0.65 && (bestFood == nil || s > bestFood!.1) {
                     bestFood = (food, s)
                 }

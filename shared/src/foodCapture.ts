@@ -153,23 +153,85 @@ function resolveServingGrams(
   return { gramWeight: qty * 100, unitLabel: '100g' };
 }
 
-function scoreNameMatch(phrase: string, name: string, aliases: string[] = []): number {
-  const p = phrase.toLowerCase().trim();
-  const n = name.toLowerCase();
-  const al = aliases.map((a) => a.toLowerCase());
+const MATCH_STOPWORDS = new Set(['of', 'the', 'a', 'an', 'in', 'from', 'my', 'some', 'with', 'and']);
 
-  if (!p) return 0;
-  if (n === p || al.includes(p)) return 1.0;
-  if (n.startsWith(p) || al.some((a) => a.startsWith(p))) return 0.9;
-  if (n.includes(p) || p.includes(n) || al.some((a) => a.length >= 2 && p.includes(a))) return 0.8;
+function normalizeMatchText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9/]+/g, ' ')
+    .trim();
+}
 
-  // Token overlap score
-  const pTokens = p.split(/\s+/).filter((t) => t.length >= 2);
-  const nTokens = new Set([...n.split(/[\s,()/]+/), ...al.flatMap((a) => a.split(/\s+/))]);
-  if (pTokens.length === 0) return 0;
-  const hits = pTokens.filter((t) => nTokens.has(t) || nTokens.has(t.replace(/s$/, ''))).length;
-  const ratio = hits / pTokens.length;
-  return ratio >= 0.6 ? ratio * 0.78 : 0;
+function stripParentheticals(text: string): string {
+  return text.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function singularizeToken(token: string): string {
+  if (token.length > 3 && token.endsWith('s') && !token.endsWith('ss')) {
+    return token.slice(0, -1);
+  }
+  return token;
+}
+
+function tokenizeForMatch(text: string): string[] {
+  const norm = normalizeMatchText(text);
+  if (!norm) return [];
+  const raw = norm.split(/\s+/).filter((t) => t.length >= 2 && !MATCH_STOPWORDS.has(t));
+  return Array.from(new Set(raw.map(singularizeToken)));
+}
+
+function scoreSingleTarget(
+  phraseNorm: string,
+  phraseTokens: string[],
+  targetRaw: string,
+  isMeal: boolean
+): number {
+  const targetNorm = normalizeMatchText(targetRaw);
+  if (!phraseNorm || !targetNorm) return 0;
+
+  if (phraseNorm === targetNorm) return 1.0;
+
+  const targetTokens = tokenizeForMatch(targetRaw);
+  if (phraseTokens.length === 0 || targetTokens.length === 0) return 0;
+
+  const targetSet = new Set(targetTokens);
+  const hits = phraseTokens.filter((t) => targetSet.has(t)).length;
+  if (hits === 0) return 0;
+
+  const precision = hits / phraseTokens.length;
+  const recall = hits / targetTokens.length;
+  const f1 = (2 * precision * recall) / (precision + recall);
+
+  if (precision === 1 && recall === 1) return 0.96;
+
+  if (isMeal) {
+    // Meals must cover both most of the spoken phrase and most of the saved meal's own name
+    return precision >= 0.75 && recall >= 0.6 && f1 >= 0.75 ? f1 * 0.9 : 0;
+  }
+
+  // Foods must account for most of the spoken phrase (prevents "Qdoba chicken burrito bowl" -> "chicken")
+  return precision >= 0.66 && f1 >= 0.72 ? f1 * 0.9 : 0;
+}
+
+function scoreNameMatch(
+  phrase: string,
+  name: string,
+  aliases: string[] = [],
+  isMeal = false
+): number {
+  const phraseNorm = normalizeMatchText(phrase);
+  const phraseTokens = tokenizeForMatch(phrase);
+  if (!phraseNorm || phraseTokens.length === 0) return 0;
+
+  const baseName = stripParentheticals(name);
+  const targets = baseName && baseName !== name ? [name, baseName, ...aliases] : [name, ...aliases];
+
+  let best = 0;
+  for (const target of targets) {
+    const score = scoreSingleTarget(phraseNorm, phraseTokens, target, isMeal);
+    if (score > best) best = score;
+  }
+  return best;
 }
 
 /**
@@ -198,7 +260,7 @@ export function parseAndMatchDictationLocally(
     // 1. Score saved meals
     let bestMeal: { meal: CompositeMeal; score: number } | null = null;
     for (const meal of meals) {
-      const s = scoreNameMatch(foodPhrase, meal.name);
+      const s = scoreNameMatch(foodPhrase, meal.name, [], true);
       if (s >= 0.72 && (!bestMeal || s > bestMeal.score)) {
         bestMeal = { meal, score: s };
       }
@@ -207,7 +269,7 @@ export function parseAndMatchDictationLocally(
     // 2. Score foods
     let bestFood: { food: FoodItem; score: number } | null = null;
     for (const food of foods) {
-      const s = scoreNameMatch(foodPhrase, food.name, food.aliases);
+      const s = scoreNameMatch(foodPhrase, food.name, food.aliases, false);
       if (s >= 0.65 && (!bestFood || s > bestFood.score)) {
         bestFood = { food, score: s };
       }
