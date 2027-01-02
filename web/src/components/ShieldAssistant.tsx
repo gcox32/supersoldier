@@ -22,6 +22,7 @@ import {
 } from '../lib/assistantClient';
 import type { AppNavTab, ToolActivity } from '../lib/assistantTools';
 import { extractAssistantOptions } from '../lib/assistantOptions';
+import { AssistantMarkdown } from './AssistantMarkdown';
 
 const MODEL_STORAGE_KEY = 'ssr_assistant_model_v1';
 
@@ -62,52 +63,6 @@ const TAB_LABELS: Record<AppNavTab, string> = {
   rebirth: 'Body',
   history: 'History & PRs',
 };
-
-function renderInlineFormatting(line: string): React.ReactNode {
-  const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return parts.map((part, idx) => {
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return (
-        <strong key={idx} className="font-semibold text-[#EDE4CE]">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-      return (
-        <code
-          key={idx}
-          className="rounded bg-[#0E110E] px-1 py-0.5 font-mono text-[11px] text-[#67E8F9]"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return <React.Fragment key={idx}>{part}</React.Fragment>;
-  });
-}
-
-function FormattedMessage({ text }: { text: string }) {
-  const lines = text.split('\n');
-  return (
-    <div className="space-y-1.5 text-[13px] leading-relaxed text-[#D8D0BE]">
-      {lines.map((line, idx) => {
-        const trimmed = line.trim();
-        if (!trimmed) return <div key={idx} className="h-1" />;
-        const bulletMatch = trimmed.match(/^[-*•]\s+(.*)$/);
-        if (bulletMatch) {
-          return (
-            <div key={idx} className="flex items-start gap-2 pl-1">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#38BDF8]" />
-              <span>{renderInlineFormatting(bulletMatch[1])}</span>
-            </div>
-          );
-        }
-        return <p key={idx}>{renderInlineFormatting(line)}</p>;
-      })}
-    </div>
-  );
-}
 
 export function ShieldAssistant({
   onNavigate,
@@ -395,7 +350,7 @@ export function ShieldAssistant({
                     )}
 
                     <div className="rounded-xl rounded-bl-sm border border-[#2E382E] bg-[#161C16] px-3.5 py-2.5">
-                      <FormattedMessage text={showOptions ? parsed.bodyText : msg.text} />
+                      <AssistantMarkdown text={showOptions ? parsed.bodyText : msg.text} />
                     </div>
 
                     {showOptions && (
