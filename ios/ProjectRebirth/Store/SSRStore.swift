@@ -694,6 +694,18 @@ final class SSRStore: ObservableObject {
         }
     }
 
+    func updateFoodLogEntry(_ entry: FoodLogEntry) async {
+        if let idx = data.foodLog.firstIndex(where: { $0.id == entry.id }) {
+            data.foodLog[idx] = entry
+        } else {
+            data.foodLog.append(entry)
+        }
+        saveLocalCache()
+        if canSync {
+            try? await upsertRows(table: "food_log_entries", body: [entry])
+        }
+    }
+
     func deleteFoodLogEntry(id: String) async {
         data.foodLog.removeAll { $0.id == id }
         saveLocalCache()

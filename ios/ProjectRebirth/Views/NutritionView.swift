@@ -29,6 +29,7 @@ struct NutritionView: View {
     @State private var librarySearch = ""
     @State private var editingFood: FoodItem? = nil
     @State private var editingMeal: CompositeMeal? = nil
+    @State private var editingLogEntry: FoodLogEntry? = nil
     @State private var openLibraryRowId: String? = nil
 
     private var dateKey: String { dayKey(for: selectedDate) }
@@ -205,6 +206,9 @@ struct NutritionView: View {
             }
             .sheet(item: $editingMeal) { meal in
                 MealEditorSheet(existing: meal)
+            }
+            .sheet(item: $editingLogEntry) { entry in
+                FoodLogEntryEditorSheet(entry: entry)
             }
             .sheet(isPresented: $showBarcodeSheet) {
                 BarcodeScannerSheet(dateKey: dateKey, defaultSlot: mealSlot)
@@ -464,30 +468,44 @@ struct NutritionView: View {
                         .foregroundStyle(SSRTheme.textMuted)
                 } else {
                     ForEach(items) { entry in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.displayName)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(SSRTheme.textPrimary)
-                                Text("\(String(format: "%.1f", entry.quantity)) × \(entry.unitLabel)")
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundStyle(SSRTheme.textMuted)
+                        HStack(spacing: 10) {
+                            Button {
+                                editingLogEntry = entry
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(entry.displayName)
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(SSRTheme.textPrimary)
+                                            .multilineTextAlignment(.leading)
+                                        Text("\(formatQty(entry.quantity)) × \(entry.unitLabel)")
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .foregroundStyle(SSRTheme.textMuted)
+                                    }
+                                    Spacer()
+                                    VStack(alignment: .trailing, spacing: 2) {
+                                        Text("\(Int(entry.kcal.rounded())) kcal")
+                                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(SSRTheme.textPrimary)
+                                        Text("P\(Int(entry.proteinG.rounded())) C\(Int(entry.carbsG.rounded())) F\(Int(entry.fatG.rounded()))")
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .foregroundStyle(SSRTheme.textSecondary)
+                                    }
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption2)
+                                        .foregroundStyle(SSRTheme.textMuted)
+                                }
+                                .contentShape(Rectangle())
                             }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text("\(Int(entry.kcal)) kcal")
-                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(SSRTheme.textPrimary)
-                                Text("P\(Int(entry.proteinG)) C\(Int(entry.carbsG)) F\(Int(entry.fatG))")
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundStyle(SSRTheme.textSecondary)
-                            }
+                            .buttonStyle(.plain)
+
                             Button(role: .destructive) {
                                 Task { await store.deleteFoodLogEntry(id: entry.id) }
                             } label: {
                                 Image(systemName: "trash")
                                     .font(.caption)
                                     .foregroundStyle(SSRTheme.textMuted)
+                                    .padding(.leading, 4)
                             }
                             .buttonStyle(.plain)
                         }
@@ -757,6 +775,10 @@ struct NutritionView: View {
         selectedCandidate = nil
         searchQuery = ""
         portionQty = "1"
+    }
+
+    private func formatQty(_ value: Double) -> String {
+        value.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(value)) : String(format: "%.1f", value)
     }
 }
 
@@ -1518,6 +1540,271 @@ struct MealEditorSheet: View {
             updatedAt: now
         )
         await store.upsertMeal(meal)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        dismiss()
+    }
+}
+
+struct FoodLogEntryEditorSheet: View {
+    @EnvironmentObject var store: SSRStore
+    @Environment(\.dismiss) var dismiss
+
+    let entry: FoodLogEntry
+
+    @State private var displayName = ""
+    @State private var slot: MealSlot = .lunch
+    @State private var entryDate = Date()
+    @State private var quantity = "1"
+    @State private var unitLabel = ""
+    @State private var selectedServingId = ""
+    @State private var gramWeight: Double? = nil
+    @State private var kcal = ""
+    @State private var protein = ""
+    @State private var carbs = ""
+    @State private var fat = ""
+    @State private var fiber = ""
+    @State private var notes = ""
+    @State private var loaded = false
+    @State private var showDeleteConfirm = false
+
+    private var foodsById: [String: FoodItem] {
+        Dictionary(uniqueKeysWithValues: store.data.foods.map { ($0.id, $0) })
+    }
+
+    private var linkedFood: FoodItem? {
+        guard let fid = entry.foodId else { return nil }
+        return foodsById[fid]
+    }
+
+    private var linkedMeal: CompositeMeal? {
+        guard let mid = entry.mealId else { return nil }
+        return store.data.meals.first(where: { $0.id == mid })
+    }
+
+    private var servingOptions: [ServingOption] {
+        guard let food = linkedFood else { return [] }
+        return NutritionEngine.servingOptions(for: food)
+    }
+
+    private var canSave: Bool {
+        !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (Double(quantity) ?? 0) > 0
+    }
+
+    private func formatNumber(_ value: Double) -> String {
+        value.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(value)) : String(format: "%.1f", value)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Entry") {
+                    TextField("Name *", text: $displayName)
+                    Picker("Meal Slot", selection: $slot) {
+                        ForEach(MealSlot.allCases) { s in
+                            Text(s.label).tag(s)
+                        }
+                    }
+                    DatePicker("Date", selection: $entryDate, displayedComponents: .date)
+                }
+
+                Section {
+                    HStack {
+                        Text("Quantity")
+                        Spacer()
+                        TextField("1", text: $quantity)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .font(.body.monospaced())
+                    }
+
+                    if !servingOptions.isEmpty {
+                        Picker("Serving", selection: $selectedServingId) {
+                            ForEach(servingOptions) { opt in
+                                Text(opt.label).tag(opt.id)
+                            }
+                        }
+                    } else {
+                        HStack {
+                            Text("Unit")
+                            Spacer()
+                            TextField("serving", text: $unitLabel)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                } header: {
+                    Text("Portion")
+                } footer: {
+                    if linkedFood != nil || linkedMeal != nil {
+                        Text("Changing quantity or serving automatically recalculates macros from your Food DB. You can still fine-tune any macro below.")
+                    }
+                }
+
+                Section("Macros") {
+                    macroRow("Calories (kcal)", text: $kcal)
+                    macroRow("Protein (g)", text: $protein)
+                    macroRow("Carbs (g)", text: $carbs)
+                    macroRow("Fat (g)", text: $fat)
+                    macroRow("Fiber (g, optional)", text: $fiber)
+                }
+
+                Section("Notes") {
+                    TextField("Optional notes...", text: $notes, axis: .vertical)
+                        .lineLimit(2...5)
+                }
+
+                Section {
+                    Button(role: .destructive) {
+                        showDeleteConfirm = true
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Label("Delete Logged Entry", systemImage: "trash")
+                                .fontWeight(.semibold)
+                            Spacer()
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Edit Logged Food")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                guard !loaded else { return }
+                displayName = entry.displayName
+                slot = MealSlot(rawValue: entry.mealSlot) ?? .lunch
+                entryDate = DateFormatter.localDayKey.date(from: entry.loggedDate) ?? Date()
+                quantity = formatNumber(entry.quantity)
+                unitLabel = entry.unitLabel
+                gramWeight = entry.gramWeight
+                kcal = formatNumber(entry.kcal)
+                protein = formatNumber(entry.proteinG)
+                carbs = formatNumber(entry.carbsG)
+                fat = formatNumber(entry.fatG)
+                if let fib = entry.fiberG, fib > 0 {
+                    fiber = formatNumber(fib)
+                }
+                notes = entry.notes ?? ""
+
+                if !servingOptions.isEmpty {
+                    if let byLabel = servingOptions.first(where: { $0.label.caseInsensitiveCompare(entry.unitLabel) == .orderedSame }) {
+                        selectedServingId = byLabel.id
+                    } else if let gw = entry.gramWeight, entry.quantity > 0 {
+                        let perUnit = gw / entry.quantity
+                        let closest = servingOptions.min { abs($0.gramWeight - perUnit) < abs($1.gramWeight - perUnit) }
+                        selectedServingId = closest?.id ?? servingOptions[0].id
+                    } else {
+                        selectedServingId = (servingOptions.first(where: \.isDefault) ?? servingOptions[0]).id
+                    }
+                }
+                loaded = true
+            }
+            .onChange(of: quantity) { _, _ in
+                guard loaded else { return }
+                recalculateFromLinkedSource()
+            }
+            .onChange(of: selectedServingId) { _, _ in
+                guard loaded else { return }
+                recalculateFromLinkedSource()
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        Task { await save() }
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(!canSave)
+                }
+            }
+            .ssrKeyboardDoneToolbar()
+            .confirmationDialog(
+                "Delete \"\(entry.displayName)\"?",
+                isPresented: $showDeleteConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Delete Entry", role: .destructive) {
+                    Task {
+                        await store.deleteFoodLogEntry(id: entry.id)
+                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                        dismiss()
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+    }
+
+    private func macroRow(_ label: String, text: Binding<String>) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            TextField("0", text: text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .font(.body.monospaced())
+        }
+    }
+
+    private func recalculateFromLinkedSource() {
+        guard let qty = Double(quantity), qty > 0 else { return }
+        if let food = linkedFood,
+           let opt = servingOptions.first(where: { $0.id == selectedServingId }) {
+            let m = NutritionEngine.macros(for: food, gramWeight: qty * opt.gramWeight)
+            unitLabel = opt.label
+            gramWeight = m.gramWeight
+            kcal = String(m.kcal)
+            protein = formatNumber(m.proteinG)
+            carbs = formatNumber(m.carbsG)
+            fat = formatNumber(m.fatG)
+            fiber = m.fiberG > 0 ? formatNumber(m.fiberG) : ""
+        } else if let meal = linkedMeal {
+            let m = NutritionEngine.macros(for: meal, foodsById: foodsById, servingsEaten: qty)
+            unitLabel = qty == 1 ? "serving" : "servings"
+            gramWeight = m.gramWeight
+            kcal = String(m.kcal)
+            protein = formatNumber(m.proteinG)
+            carbs = formatNumber(m.carbsG)
+            fat = formatNumber(m.fatG)
+            fiber = m.fiberG > 0 ? formatNumber(m.fiberG) : ""
+        }
+    }
+
+    private func save() async {
+        let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty, let qty = Double(quantity), qty > 0 else { return }
+
+        let p = max(0, Double(protein) ?? 0)
+        let c = max(0, Double(carbs) ?? 0)
+        let f = max(0, Double(fat) ?? 0)
+        let resolvedKcal = max(0, Double(kcal) ?? (p * 4 + c * 4 + f * 9))
+        let trimmedFiber = fiber.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedFiber: Double? = trimmedFiber.isEmpty ? nil : max(0, Double(trimmedFiber) ?? 0)
+        let trimmedUnit = unitLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let updated = FoodLogEntry(
+            id: entry.id,
+            loggedDate: dayKey(for: entryDate),
+            loggedAt: entry.loggedAt,
+            mealSlot: slot.rawValue,
+            foodId: entry.foodId,
+            mealId: entry.mealId,
+            displayName: trimmedName,
+            quantity: qty,
+            unitLabel: trimmedUnit.isEmpty ? entry.unitLabel : trimmedUnit,
+            gramWeight: gramWeight,
+            kcal: resolvedKcal.rounded(),
+            proteinG: p,
+            carbsG: c,
+            fatG: f,
+            fiberG: resolvedFiber,
+            isEstimated: entry.isEstimated,
+            notes: trimmedNotes.isEmpty ? nil : trimmedNotes
+        )
+
+        await store.updateFoodLogEntry(updated)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         dismiss()
     }
