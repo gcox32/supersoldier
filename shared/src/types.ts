@@ -441,6 +441,7 @@ export interface FoodCaptureResponse {
   transcriptOrHint: string;
   candidates: ResolvedFoodCandidate[];
   usedLlm: boolean;
+  suggestedMealName?: string | null;
   visualMatchScore?: number | null;
   photoUrl?: string | null;
   embedding?: number[] | null;

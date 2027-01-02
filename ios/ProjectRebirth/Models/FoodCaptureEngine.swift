@@ -25,6 +25,7 @@ struct FoodCaptureResponse: Codable {
     var transcriptOrHint: String
     var candidates: [ResolvedFoodCandidate]
     var usedLlm: Bool
+    var suggestedMealName: String? = nil
     var visualMatchScore: Double?
     var photoUrl: String?
     var embedding: [Double]?
@@ -169,9 +170,174 @@ enum FoodCaptureEngine {
             }
         }
 
+        let suggestedName: String? = candidates.count >= 2
+            ? suggestMealName(candidates: candidates, slot: nil)
+            : nil
+
         return FoodCaptureResponse(
             source: "dictate", transcriptOrHint: cleaned, candidates: candidates,
-            usedLlm: false, visualMatchScore: nil, photoUrl: nil
+            usedLlm: false, suggestedMealName: suggestedName, visualMatchScore: nil, photoUrl: nil
         )
+    }
+
+    static func suggestMealName(candidates: [ResolvedFoodCandidate], slot: MealSlot?) -> String {
+        var unique: [String] = []
+        var seen: Set<String> = []
+        for cand in candidates {
+            let raw = cand.displayName.isEmpty ? cand.rawPhrase : cand.displayName
+            let cleaned = raw
+                .replacingOccurrences(of: #"\s*\([^)]*\)\s*"#, with: " ", options: .regularExpression)
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleaned.isEmpty && !seen.contains(cleaned) {
+                seen.insert(cleaned)
+                unique.append(cleaned)
+            }
+        }
+        switch unique.count {
+        case 0:
+            return slot.map { "\($0.label) Meal" } ?? "Dictated Meal"
+        case 1:
+            return unique[0]
+        case 2:
+            return "\(unique[0]) & \(unique[1])"
+        case 3:
+            return "\(unique[0]), \(unique[1]) & \(unique[2])"
+        default:
+            return "\(unique[0]), \(unique[1]) + \(unique.count - 2) more"
+        }
+    }
+
+    static func buildCapturedFood(candidate: ResolvedFoodCandidate, foodId: String, iso: String) -> FoodItem {
+        let grams = max(1, candidate.gramWeight)
+        let scale = 100.0 / grams
+        return FoodItem(
+            id: foodId,
+            name: candidate.displayName.isEmpty ? "Captured Food" : candidate.displayName,
+            aliases: [], brand: nil, category: "other", prepState: "prepared",
+            barcode: nil, photoUrl: candidate.photoUrl,
+            source: candidate.matchType == "llm_estimate" ? "llm" : "user",
+            externalId: nil,
+            kcalPer100g: (candidate.kcal * scale).rounded(),
+            proteinPer100g: ((candidate.proteinG * scale) * 10).rounded() / 10,
+            carbsPer100g: ((candidate.carbsG * scale) * 10).rounded() / 10,
+            fatPer100g: ((candidate.fatG * scale) * 10).rounded() / 10,
+            fiberPer100g: ((candidate.fiberG * scale) * 10).rounded() / 10,
+            isFavorite: false, useCount: 1, lastUsedAt: iso,
+            servings: [
+                FoodServing(
+                    id: "\(foodId)-srv-1",
+                    foodId: foodId,
+                    label: candidate.unitLabel.isEmpty ? "1 serving" : candidate.unitLabel,
+                    gramWeight: grams,
+                    isDefault: true
+                ),
+            ],
+            createdAt: iso, updatedAt: iso
+        )
+    }
+
+    static func buildMealBundle(
+        candidates: [ResolvedFoodCandidate],
+        mealName: String,
+        dateKey: String,
+        slot: MealSlot,
+        existingMeals: [CompositeMeal],
+        transcriptOrHint: String
+    ) -> (newFoods: [FoodItem], meal: CompositeMeal, logEntry: FoodLogEntry) {
+        let ts = Int(Date().timeIntervalSince1970)
+        let iso = nowISO()
+        let mealId = "meal-cap-\(ts)"
+        let trimmedName = mealName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanName = trimmedName.isEmpty ? suggestMealName(candidates: candidates, slot: slot) : trimmedName
+        let trimmedNote = transcriptOrHint.trimmingCharacters(in: .whitespacesAndNewlines)
+        let noteText: String? = trimmedNote.isEmpty ? nil : "Captured: \(trimmedNote)"
+
+        var newFoods: [FoodItem] = []
+        var ingredients: [MealIngredient] = []
+
+        for (idx, cand) in candidates.enumerated() {
+            let qty = cand.quantity > 0 ? cand.quantity : 1
+            let grams = max(1, cand.gramWeight > 0 ? cand.gramWeight : 100)
+
+            if let foodId = cand.foodId {
+                ingredients.append(MealIngredient(
+                    id: "\(mealId)-ing-\(ingredients.count + 1)",
+                    mealId: mealId,
+                    foodId: foodId,
+                    servingId: nil,
+                    quantity: qty,
+                    gramWeight: grams
+                ))
+            } else if let existingMealId = cand.mealId,
+                      let existingMeal = existingMeals.first(where: { $0.id == existingMealId }),
+                      !existingMeal.ingredients.isEmpty {
+                let scale = qty / max(0.1, existingMeal.servingsYield)
+                for ing in existingMeal.ingredients {
+                    ingredients.append(MealIngredient(
+                        id: "\(mealId)-ing-\(ingredients.count + 1)",
+                        mealId: mealId,
+                        foodId: ing.foodId,
+                        servingId: ing.servingId,
+                        quantity: ((ing.quantity * scale) * 100).rounded() / 100,
+                        gramWeight: max(1, ((ing.gramWeight * scale) * 10).rounded() / 10)
+                    ))
+                }
+            } else {
+                let newFoodId = "food-captured-\(ts)-\(idx)"
+                newFoods.append(buildCapturedFood(candidate: cand, foodId: newFoodId, iso: iso))
+                ingredients.append(MealIngredient(
+                    id: "\(mealId)-ing-\(ingredients.count + 1)",
+                    mealId: mealId,
+                    foodId: newFoodId,
+                    servingId: nil,
+                    quantity: qty,
+                    gramWeight: grams
+                ))
+            }
+        }
+
+        let totalKcal = candidates.reduce(0.0) { $0 + $1.kcal }.rounded()
+        let totalP = (candidates.reduce(0.0) { $0 + $1.proteinG } * 10).rounded() / 10
+        let totalC = (candidates.reduce(0.0) { $0 + $1.carbsG } * 10).rounded() / 10
+        let totalF = (candidates.reduce(0.0) { $0 + $1.fatG } * 10).rounded() / 10
+        let totalFib = (candidates.reduce(0.0) { $0 + $1.fiberG } * 10).rounded() / 10
+        let totalGrams = candidates.reduce(0.0) { $0 + $1.gramWeight }.rounded()
+        let isEstimated = candidates.contains { $0.matchType == "llm_estimate" || $0.matchType == "unmatched" }
+
+        let meal = CompositeMeal(
+            id: mealId,
+            name: cleanName,
+            notes: noteText,
+            servingsYield: 1,
+            isFavorite: false,
+            useCount: 0,
+            lastUsedAt: nil,
+            ingredients: ingredients,
+            createdAt: iso,
+            updatedAt: iso
+        )
+
+        let logEntry = FoodLogEntry(
+            id: "fl-cap-meal-\(ts)",
+            loggedDate: dateKey,
+            loggedAt: iso,
+            mealSlot: slot.rawValue,
+            foodId: nil,
+            mealId: meal.id,
+            displayName: meal.name,
+            quantity: 1,
+            unitLabel: "serving",
+            gramWeight: totalGrams > 0 ? totalGrams : nil,
+            kcal: totalKcal,
+            proteinG: totalP,
+            carbsG: totalC,
+            fatG: totalF,
+            fiberG: totalFib,
+            isEstimated: isEstimated,
+            notes: noteText
+        )
+
+        return (newFoods, meal, logEntry)
     }
 }

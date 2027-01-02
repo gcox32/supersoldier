@@ -222,12 +222,15 @@ Deno.serve(async (req) => {
 
     // 3. LLM Fallback for unmatched phrases via Gemini
     let usedLlm = false;
+    let llmSuggestedMealName: string | null = null;
     const geminiKey = Deno.env.get('GEMINI_API_KEY');
     if (unmatchedPhrases.length > 0 && geminiKey) {
       usedLlm = true;
       const prompt = `You are a nutrition parser. For each food phrase below, estimate accurate nutrition values.
-Return ONLY valid JSON matching: {"items":[{"rawPhrase":string,"displayName":string,"quantity":number,"unitLabel":string,"gramWeight":number,"kcal":number,"proteinG":number,"carbsG":number,"fatG":number,"fiberG":number}]}
-Phrases: ${JSON.stringify(unmatchedPhrases)}`;
+Also include a concise 2-5 word "mealName" summarizing the overall meal if the full transcript contains multiple items (otherwise null).
+Return ONLY valid JSON matching: {"mealName":string|null,"items":[{"rawPhrase":string,"displayName":string,"quantity":number,"unitLabel":string,"gramWeight":number,"kcal":number,"proteinG":number,"carbsG":number,"fatG":number,"fiberG":number}]}
+Full transcript: ${JSON.stringify(text)}
+Unmatched phrases to estimate: ${JSON.stringify(unmatchedPhrases)}`;
 
       const resp = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
@@ -244,7 +247,13 @@ Phrases: ${JSON.stringify(unmatchedPhrases)}`;
       if (resp.ok) {
         const json = await resp.json();
         const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
-        const parsed = JSON.parse(rawText) as { items?: Array<Record<string, unknown>> };
+        const parsed = JSON.parse(rawText) as {
+          mealName?: string | null;
+          items?: Array<Record<string, unknown>>;
+        };
+        if (typeof parsed.mealName === 'string' && parsed.mealName.trim()) {
+          llmSuggestedMealName = parsed.mealName.trim();
+        }
         for (const [idx, item] of (parsed.items ?? []).entries()) {
           candidates.push({
             id: `cand-llm-${Date.now()}-${idx}`,
@@ -285,8 +294,33 @@ Phrases: ${JSON.stringify(unmatchedPhrases)}`;
       }
     }
 
+    let suggestedMealName: string | null = llmSuggestedMealName;
+    if (!suggestedMealName && candidates.length >= 2) {
+      const labels = Array.from(
+        new Set(
+          candidates
+            .map((c) =>
+              (c.displayName || c.rawPhrase)
+                .replace(/\s*\([^)]*\)\s*/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+            )
+            .filter(Boolean)
+        )
+      );
+      if (labels.length === 2) suggestedMealName = `${labels[0]} & ${labels[1]}`;
+      else if (labels.length === 3) suggestedMealName = `${labels[0]}, ${labels[1]} & ${labels[2]}`;
+      else if (labels.length > 3) suggestedMealName = `${labels[0]}, ${labels[1]} + ${labels.length - 2} more`;
+    }
+
     return new Response(
-      JSON.stringify({ source: 'dictate', transcriptOrHint: text, candidates, usedLlm }),
+      JSON.stringify({
+        source: 'dictate',
+        transcriptOrHint: text,
+        candidates,
+        usedLlm,
+        suggestedMealName,
+      }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (err) {

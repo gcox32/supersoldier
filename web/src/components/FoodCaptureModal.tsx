@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -13,6 +13,8 @@ import {
   MEAL_SLOT_META,
   MEAL_SLOT_ORDER,
   candidateToLogAndFood,
+  candidatesToMealAndEntries,
+  suggestMealNameFromCandidates,
   type FoodCaptureSource,
   type MealSlot,
   type ResolvedFoodCandidate,
@@ -22,9 +24,16 @@ import { resolveFoodPhoto, resolveFoodText, saveFoodMediaEmbedding } from '../li
 import { Dropdown, type DropdownOption } from './Dropdown';
 import { SegmentedControl, type SegmentedOption } from './SegmentedControl';
 
+type CaptureLogMode = 'meal' | 'individual';
+
 const CAPTURE_MODE_OPTIONS: SegmentedOption<'dictate' | 'photo'>[] = [
   { value: 'dictate', label: 'Dictate', icon: <Mic className="h-3 w-3" /> },
   { value: 'photo', label: 'Photo', icon: <Camera className="h-3 w-3" /> },
+];
+
+const LOG_MODE_OPTIONS: SegmentedOption<CaptureLogMode>[] = [
+  { value: 'meal', label: 'Log as Meal' },
+  { value: 'individual', label: 'Individual Items' },
 ];
 
 const SLOT_OPTIONS: DropdownOption<MealSlot>[] = MEAL_SLOT_ORDER.map((s) => ({
@@ -54,10 +63,12 @@ export function FoodCaptureModal({
   defaultSlot: MealSlot;
   onClose: () => void;
 }) {
-  const { data, addFoodLogEntries, upsertFood } = useStore();
+  const { data, addFoodLogEntries, upsertFood, upsertMeal } = useStore();
 
   const [mode, setMode] = useState<FoodCaptureSource>(initialMode);
   const [mealSlot, setMealSlot] = useState<MealSlot>(defaultSlot);
+  const [logMode, setLogMode] = useState<CaptureLogMode>('meal');
+  const [mealName, setMealName] = useState('');
 
   // Dictate state
   const [transcript, setTranscript] = useState('');
@@ -129,6 +140,10 @@ export function FoodCaptureModal({
       });
       setCandidates(res.candidates);
       setUsedLlm(res.usedLlm);
+      setLogMode(res.candidates.length >= 2 ? 'meal' : 'individual');
+      setMealName(
+        res.suggestedMealName?.trim() || suggestMealNameFromCandidates(res.candidates, mealSlot)
+      );
     } finally {
       setResolving(false);
     }
@@ -148,6 +163,10 @@ export function FoodCaptureModal({
       setUsedLlm(res.usedLlm);
       setResolvedPhotoUrl(res.photoUrl ?? null);
       setResolvedEmbedding(res.embedding ?? null);
+      setLogMode(res.candidates.length >= 2 ? 'meal' : 'individual');
+      setMealName(
+        res.suggestedMealName?.trim() || suggestMealNameFromCandidates(res.candidates, mealSlot)
+      );
     } finally {
       setResolving(false);
     }
@@ -157,31 +176,70 @@ export function FoodCaptureModal({
     setCandidates((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   }
 
+  const combinedTotals = useMemo(() => {
+    const kcal = Math.round(candidates.reduce((sum, c) => sum + (c.kcal || 0), 0));
+    const proteinG = Number(candidates.reduce((sum, c) => sum + (c.proteinG || 0), 0).toFixed(1));
+    const carbsG = Number(candidates.reduce((sum, c) => sum + (c.carbsG || 0), 0).toFixed(1));
+    const fatG = Number(candidates.reduce((sum, c) => sum + (c.fatG || 0), 0).toFixed(1));
+    const gramWeight = Math.round(candidates.reduce((sum, c) => sum + (c.gramWeight || 0), 0));
+    const newFoodCount = candidates.filter((c) => !c.foodId && !c.mealId).length;
+    return { kcal, proteinG, carbsG, fatG, gramWeight, newFoodCount };
+  }, [candidates]);
+
   async function handleConfirmAndLog() {
     if (candidates.length === 0) return;
+    if (logMode === 'meal' && !mealName.trim()) return;
     setSaving(true);
     try {
-      const entries = [];
-      for (const [idx, cand] of candidates.entries()) {
-        const { logEntry, newFood } = candidateToLogAndFood({
-          candidate: cand,
+      let primaryEntry: { foodId?: string | null; mealId?: string | null; displayName: string } | null = null;
+
+      if (logMode === 'meal') {
+        const { newFoods, meal, logEntry } = candidatesToMealAndEntries({
+          candidates,
+          mealName: mealName.trim(),
           loggedDate: selectedDate,
           mealSlot,
-          index: idx,
+          existingMeals: data.meals,
+          transcriptOrHint: mode === 'dictate' ? transcript.trim() : photoHint.trim(),
         });
-        if (newFood) {
+
+        // Persist in FK order: new foods -> composite meal -> food log entry
+        for (const newFood of newFoods) {
           await upsertFood(newFood);
         }
-        entries.push(logEntry);
+        await upsertMeal(meal);
+        await addFoodLogEntries([logEntry]);
+        primaryEntry = logEntry;
+      } else {
+        const entries = [];
+        for (const [idx, cand] of candidates.entries()) {
+          const { logEntry, newFood } = candidateToLogAndFood({
+            candidate: cand,
+            loggedDate: selectedDate,
+            mealSlot,
+            index: idx,
+          });
+          if (newFood) {
+            await upsertFood(newFood);
+          }
+          entries.push(logEntry);
+        }
+        await addFoodLogEntries(entries);
+        primaryEntry = entries[0] ?? null;
       }
-      await addFoodLogEntries(entries);
 
-      // Persist visual embedding for the primary resolved item so future photos match via pgvector
-      if (rememberPhoto && resolvedEmbedding && resolvedEmbedding.length === 768 && resolvedPhotoUrl && entries[0]) {
+      // Persist visual embedding for the primary resolved item/meal so future photos match via pgvector
+      if (
+        rememberPhoto &&
+        resolvedEmbedding &&
+        resolvedEmbedding.length === 768 &&
+        resolvedPhotoUrl &&
+        primaryEntry
+      ) {
         await saveFoodMediaEmbedding({
-          foodId: entries[0].foodId ?? null,
-          mealId: entries[0].mealId ?? null,
-          displayName: entries[0].displayName,
+          foodId: primaryEntry.foodId ?? null,
+          mealId: primaryEntry.mealId ?? null,
+          displayName: primaryEntry.displayName,
           photoUrl: resolvedPhotoUrl,
           embedding: resolvedEmbedding,
         });
@@ -345,20 +403,71 @@ export function FoodCaptureModal({
                 <span className="font-[Oswald] text-base uppercase tracking-wider text-[#EDE4CE]">
                   Confirm Resolved Items ({candidates.length})
                 </span>
-                <div className="w-48">
-                  <Dropdown
-                    value={mealSlot}
-                    onChange={setMealSlot}
-                    options={SLOT_OPTIONS}
-                    aria-label="Meal slot"
-                    className="w-full"
+                <div className="flex flex-wrap items-center gap-2">
+                  <SegmentedControl
+                    options={LOG_MODE_OPTIONS}
+                    value={logMode}
+                    onChange={(next) => {
+                      setLogMode(next);
+                      if (next === 'meal' && !mealName.trim()) {
+                        setMealName(suggestMealNameFromCandidates(candidates, mealSlot));
+                      }
+                    }}
+                    size="sm"
+                    surface="inset"
+                    aria-label="Log mode"
                   />
+                  <div className="w-44">
+                    <Dropdown
+                      value={mealSlot}
+                      onChange={setMealSlot}
+                      options={SLOT_OPTIONS}
+                      aria-label="Meal slot"
+                      className="w-full"
+                    />
+                  </div>
                 </div>
               </div>
 
+              {logMode === 'meal' && (
+                <div className="rounded-lg border border-[#C5A059]/40 bg-[#0E110E] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="font-mono text-[10px] uppercase tracking-wider text-[#E2C07A]">
+                      Saved Meal Name *
+                    </label>
+                    <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+                      <span className="font-bold text-[#EDE4CE]">{combinedTotals.kcal} kcal</span>
+                      <span className="text-[#38BDF8]">P {combinedTotals.proteinG}g</span>
+                      <span className="text-[#E2C07A]">C {combinedTotals.carbsG}g</span>
+                      <span className="text-[#4ADE80]">F {combinedTotals.fatG}g</span>
+                      {combinedTotals.gramWeight > 0 && (
+                        <span className="text-[#7A7566]">({combinedTotals.gramWeight}g)</span>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    value={mealName}
+                    onChange={(e) => setMealName(e.target.value)}
+                    placeholder="e.g. Post-Workout Chicken & Rice Bowl"
+                    className="w-full rounded-lg border border-[#2E382E] bg-[#151A15] px-3 py-2 text-sm text-[#EDE4CE] placeholder:text-[#7A7566] focus:border-[#C5A059] focus:outline-none"
+                  />
+                  <p className="font-mono text-[10px] text-[#7A7566]">
+                    Saves this combination to your Saved Meals library and logs 1 meal entry.
+                    {combinedTotals.newFoodCount > 0
+                      ? ` ${combinedTotals.newFoodCount} new food ${
+                          combinedTotals.newFoodCount === 1 ? 'item' : 'items'
+                        } will be added to your Food DB as meal ingredients.`
+                      : ''}
+                  </p>
+                </div>
+              )}
+
               {usedLlm && (
                 <p className="font-mono text-[11px] text-[#C5A059]">
-                  Unmatched items were estimated via LLM — review &amp; check &quot;Save to Food DB&quot; so next time they hit your local DB directly.
+                  {logMode === 'meal'
+                    ? 'Unmatched items were estimated via LLM — review their macros below before saving the meal.'
+                    : 'Unmatched items were estimated via LLM — review & check "Save to Food Library" so next time they hit your local DB directly.'}
                 </p>
               )}
 
@@ -456,17 +565,23 @@ export function FoodCaptureModal({
                       </div>
 
                       {!c.foodId && !c.mealId && (
-                        <label className="flex items-center gap-2 font-mono text-[11px] text-[#B3AA95] cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={c.saveToLibrary}
-                            onChange={(e) =>
-                              updateCandidate(c.id, { saveToLibrary: e.target.checked })
-                            }
-                            className="accent-[#38BDF8]"
-                          />
-                          Save &quot;{c.displayName}&quot; to Food Library for instant future matches
-                        </label>
+                        logMode === 'meal' ? (
+                          <p className="font-mono text-[11px] text-[#67E8F9]">
+                            Will be saved to Food Library automatically as an ingredient of this meal
+                          </p>
+                        ) : (
+                          <label className="flex items-center gap-2 font-mono text-[11px] text-[#B3AA95] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={c.saveToLibrary}
+                              onChange={(e) =>
+                                updateCandidate(c.id, { saveToLibrary: e.target.checked })
+                              }
+                              className="accent-[#38BDF8]"
+                            />
+                            Save &quot;{c.displayName}&quot; to Food Library for instant future matches
+                          </label>
+                        )
                       )}
                     </div>
                   );
@@ -488,11 +603,16 @@ export function FoodCaptureModal({
             </button>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || (logMode === 'meal' && !mealName.trim())}
               onClick={() => void handleConfirmAndLog()}
               className="flex items-center gap-1.5 rounded-lg bg-[#4ADE80] px-5 py-2 font-[Oswald] text-sm font-semibold uppercase tracking-wider text-[#0E110E] hover:bg-[#86EFAC] disabled:opacity-50 cursor-pointer"
             >
-              <Check className="h-4 w-4" /> {saving ? 'Logging...' : `Confirm & Log (${candidates.length})`}
+              <Check className="h-4 w-4" />{' '}
+              {saving
+                ? 'Logging...'
+                : logMode === 'meal'
+                  ? 'Save & Log Meal'
+                  : `Confirm & Log (${candidates.length})`}
             </button>
           </div>
         )}

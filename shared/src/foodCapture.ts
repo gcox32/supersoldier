@@ -3,10 +3,17 @@ import type {
   FoodCaptureResponse,
   FoodItem,
   FoodLogEntry,
+  MealIngredient,
   MealSlot,
   ResolvedFoodCandidate,
 } from './types';
-import { computeMacrosForGrams, computeMealMacros, GRAMS_PER_LB, GRAMS_PER_OZ } from './nutrition';
+import {
+  MEAL_SLOT_META,
+  computeMacrosForGrams,
+  computeMealMacros,
+  GRAMS_PER_LB,
+  GRAMS_PER_OZ,
+} from './nutrition';
 
 const NUMBER_WORDS: Record<string, number> = {
   a: 1,
@@ -270,6 +277,76 @@ export function parseAndMatchDictationLocally(
     transcriptOrHint: cleaned,
     candidates,
     usedLlm: false,
+    suggestedMealName: candidates.length >= 2 ? suggestMealNameFromCandidates(candidates) : null,
+  };
+}
+
+function cleanShortFoodLabel(name: string): string {
+  return name
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Generates a concise default CompositeMeal name from resolved candidates (e.g. "Eggs, Chicken Breast & White Rice").
+ */
+export function suggestMealNameFromCandidates(
+  candidates: ResolvedFoodCandidate[],
+  mealSlot?: MealSlot
+): string {
+  const labels = candidates
+    .map((c) => cleanShortFoodLabel(c.displayName || c.rawPhrase))
+    .filter(Boolean);
+  const unique = Array.from(new Set(labels));
+
+  if (unique.length === 0) {
+    return mealSlot ? `${MEAL_SLOT_META[mealSlot].label} Meal` : 'Dictated Meal';
+  }
+  if (unique.length === 1) return unique[0];
+  if (unique.length === 2) return `${unique[0]} & ${unique[1]}`;
+  if (unique.length === 3) return `${unique[0]}, ${unique[1]} & ${unique[2]}`;
+  return `${unique[0]}, ${unique[1]} + ${unique.length - 2} more`;
+}
+
+function buildCapturedFoodItem(params: {
+  candidate: ResolvedFoodCandidate;
+  foodId: string;
+  nowIso: string;
+}): FoodItem {
+  const { candidate, foodId, nowIso } = params;
+  const grams = Math.max(1, candidate.gramWeight || 100);
+  const scaleTo100 = 100 / grams;
+  return {
+    id: foodId,
+    name: candidate.displayName.trim() || 'Captured Food',
+    aliases: [],
+    brand: null,
+    category: 'other',
+    prepState: 'prepared',
+    barcode: null,
+    photoUrl: candidate.photoUrl ?? null,
+    source: candidate.matchType === 'llm_estimate' ? 'llm' : 'user',
+    externalId: null,
+    kcalPer100g: Math.round(candidate.kcal * scaleTo100),
+    proteinPer100g: Number((candidate.proteinG * scaleTo100).toFixed(1)),
+    carbsPer100g: Number((candidate.carbsG * scaleTo100).toFixed(1)),
+    fatPer100g: Number((candidate.fatG * scaleTo100).toFixed(1)),
+    fiberPer100g: Number((candidate.fiberG * scaleTo100).toFixed(1)),
+    isFavorite: false,
+    useCount: 1,
+    lastUsedAt: nowIso,
+    servings: [
+      {
+        id: `${foodId}-srv-1`,
+        foodId,
+        label: candidate.unitLabel || '1 serving',
+        gramWeight: grams,
+        isDefault: true,
+      },
+    ],
+    createdAt: nowIso,
+    updatedAt: nowIso,
   };
 }
 
@@ -290,40 +367,8 @@ export function candidateToLogAndFood(params: {
   let newFood: FoodItem | null = null;
 
   if (candidate.saveToLibrary && !foodId && !candidate.mealId) {
-    const grams = Math.max(1, candidate.gramWeight || 100);
-    const scaleTo100 = 100 / grams;
     foodId = `food-captured-${ts}-${index}`;
-    newFood = {
-      id: foodId,
-      name: candidate.displayName.trim() || 'Captured Food',
-      aliases: [],
-      brand: null,
-      category: 'other',
-      prepState: 'prepared',
-      barcode: null,
-      photoUrl: candidate.photoUrl ?? null,
-      source: candidate.matchType === 'llm_estimate' ? 'llm' : 'user',
-      externalId: null,
-      kcalPer100g: Math.round(candidate.kcal * scaleTo100),
-      proteinPer100g: Number((candidate.proteinG * scaleTo100).toFixed(1)),
-      carbsPer100g: Number((candidate.carbsG * scaleTo100).toFixed(1)),
-      fatPer100g: Number((candidate.fatG * scaleTo100).toFixed(1)),
-      fiberPer100g: Number((candidate.fiberG * scaleTo100).toFixed(1)),
-      isFavorite: false,
-      useCount: 1,
-      lastUsedAt: nowIso,
-      servings: [
-        {
-          id: `${foodId}-srv-1`,
-          foodId,
-          label: candidate.unitLabel || '1 serving',
-          gramWeight: grams,
-          isDefault: true,
-        },
-      ],
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
+    newFood = buildCapturedFoodItem({ candidate, foodId, nowIso });
   }
 
   const logEntry: FoodLogEntry = {
@@ -347,4 +392,135 @@ export function candidateToLogAndFood(params: {
   };
 
   return { logEntry, newFood };
+}
+
+/**
+ * Bundles confirmed candidates into a saved CompositeMeal (auto-creating any missing FoodItem entries
+ * required for meal_ingredients) and a single FoodLogEntry referencing that meal.
+ */
+export function candidatesToMealAndEntries(params: {
+  candidates: ResolvedFoodCandidate[];
+  mealName: string;
+  loggedDate: string;
+  mealSlot: MealSlot;
+  existingMeals: CompositeMeal[];
+  transcriptOrHint?: string;
+}): {
+  newFoods: FoodItem[];
+  meal: CompositeMeal;
+  logEntry: FoodLogEntry;
+} {
+  const { candidates, mealName, loggedDate, mealSlot, existingMeals, transcriptOrHint } = params;
+  const nowIso = new Date().toISOString();
+  const ts = Date.now();
+  const mealId = `meal-cap-${ts}`;
+  const cleanName = mealName.trim() || suggestMealNameFromCandidates(candidates, mealSlot);
+
+  const newFoods: FoodItem[] = [];
+  const ingredients: MealIngredient[] = [];
+
+  for (const [idx, cand] of candidates.entries()) {
+    const qty = cand.quantity || 1;
+    const grams = Math.max(1, cand.gramWeight || 100);
+
+    if (cand.foodId) {
+      ingredients.push({
+        id: `${mealId}-ing-${ingredients.length + 1}`,
+        mealId,
+        foodId: cand.foodId,
+        servingId: null,
+        quantity: qty,
+        gramWeight: grams,
+      });
+    } else if (cand.mealId) {
+      const existingMeal = existingMeals.find((m) => m.id === cand.mealId);
+      if (existingMeal && existingMeal.ingredients.length > 0) {
+        const scale = qty / Math.max(0.1, existingMeal.servingsYield || 1);
+        for (const ing of existingMeal.ingredients) {
+          ingredients.push({
+            id: `${mealId}-ing-${ingredients.length + 1}`,
+            mealId,
+            foodId: ing.foodId,
+            servingId: ing.servingId ?? null,
+            quantity: Number((ing.quantity * scale).toFixed(2)),
+            gramWeight: Math.max(1, Number((ing.gramWeight * scale).toFixed(1))),
+          });
+        }
+      } else {
+        const newFoodId = `food-captured-${ts}-${idx}`;
+        newFoods.push(buildCapturedFoodItem({ candidate: cand, foodId: newFoodId, nowIso }));
+        ingredients.push({
+          id: `${mealId}-ing-${ingredients.length + 1}`,
+          mealId,
+          foodId: newFoodId,
+          servingId: null,
+          quantity: qty,
+          gramWeight: grams,
+        });
+      }
+    } else {
+      const newFoodId = `food-captured-${ts}-${idx}`;
+      newFoods.push(buildCapturedFoodItem({ candidate: cand, foodId: newFoodId, nowIso }));
+      ingredients.push({
+        id: `${mealId}-ing-${ingredients.length + 1}`,
+        mealId,
+        foodId: newFoodId,
+        servingId: null,
+        quantity: qty,
+        gramWeight: grams,
+      });
+    }
+  }
+
+  const totalKcal = Math.round(candidates.reduce((sum, c) => sum + (c.kcal || 0), 0));
+  const totalProtein = Number(
+    candidates.reduce((sum, c) => sum + (c.proteinG || 0), 0).toFixed(1)
+  );
+  const totalCarbs = Number(
+    candidates.reduce((sum, c) => sum + (c.carbsG || 0), 0).toFixed(1)
+  );
+  const totalFat = Number(candidates.reduce((sum, c) => sum + (c.fatG || 0), 0).toFixed(1));
+  const totalFiber = Number(
+    candidates.reduce((sum, c) => sum + (c.fiberG || 0), 0).toFixed(1)
+  );
+  const totalGrams = Math.round(candidates.reduce((sum, c) => sum + (c.gramWeight || 0), 0));
+  const isEstimated = candidates.some(
+    (c) => c.matchType === 'llm_estimate' || c.matchType === 'unmatched'
+  );
+  const noteText = transcriptOrHint?.trim() ? `Captured: ${transcriptOrHint.trim()}` : null;
+
+  const meal: CompositeMeal = {
+    id: mealId,
+    name: cleanName,
+    notes: noteText,
+    servingsYield: 1,
+    isFavorite: false,
+    useCount: 0,
+    lastUsedAt: null,
+    ingredients,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  const logEntry: FoodLogEntry = {
+    id: `fl-cap-meal-${ts}`,
+    loggedDate,
+    loggedAt: nowIso,
+    mealSlot,
+    foodId: null,
+    mealId: meal.id,
+    displayName: meal.name,
+    quantity: 1,
+    unitLabel: 'serving',
+    gramWeight: totalGrams > 0 ? totalGrams : null,
+    kcal: totalKcal,
+    proteinG: totalProtein,
+    carbsG: totalCarbs,
+    fatG: totalFat,
+    fiberG: totalFiber,
+    isEstimated,
+    notes: noteText,
+  };
+
+  return { newFoods, meal, logEntry };
 }

@@ -10,12 +10,19 @@ struct FoodCaptureSheet: View {
         case photo = "Photo"
     }
 
+    enum LogMode: String, CaseIterable {
+        case meal = "Log as Meal"
+        case individual = "Individual Items"
+    }
+
     let initialMode: Mode
     let dateKey: String
     let defaultSlot: MealSlot
 
     @State private var mode: Mode = .dictate
     @State private var slot: MealSlot = .lunch
+    @State private var logMode: LogMode = .meal
+    @State private var mealName = ""
     @State private var transcript = ""
     @State private var photoHint = ""
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
@@ -132,6 +139,47 @@ struct FoodCaptureSheet: View {
 
                 if !candidates.isEmpty {
                     Section {
+                        Picker("Log Mode", selection: $logMode) {
+                            ForEach(LogMode.allCases, id: \.self) { lm in
+                                Text(lm.rawValue).tag(lm)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: logMode) { _, next in
+                            if next == .meal && mealName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                mealName = FoodCaptureEngine.suggestMealName(candidates: candidates, slot: slot)
+                            }
+                        }
+
+                        if logMode == .meal {
+                            TextField("Saved Meal Name", text: $mealName)
+                                .font(.subheadline.weight(.semibold))
+
+                            let totalKcal = Int(candidates.reduce(0.0) { $0 + $1.kcal }.rounded())
+                            let totalP = (candidates.reduce(0.0) { $0 + $1.proteinG } * 10).rounded() / 10
+                            let totalC = (candidates.reduce(0.0) { $0 + $1.carbsG } * 10).rounded() / 10
+                            let totalF = (candidates.reduce(0.0) { $0 + $1.fatG } * 10).rounded() / 10
+                            let newCount = candidates.filter { $0.foodId == nil && $0.mealId == nil }.count
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 10) {
+                                    Text("\(totalKcal) kcal").bold()
+                                    Text("P \(String(format: "%.1f", totalP))g").foregroundStyle(SSRTheme.vitaRayBright)
+                                    Text("C \(String(format: "%.1f", totalC))g").foregroundStyle(SSRTheme.brassBright)
+                                    Text("F \(String(format: "%.1f", totalF))g").foregroundStyle(SSRTheme.success)
+                                }
+                                .font(.system(size: 11, design: .monospaced))
+
+                                Text(
+                                    newCount > 0
+                                        ? "Saves as a Composite Meal & logs 1 meal entry. \(newCount) new food \(newCount == 1 ? "item" : "items") will be added to your Food Library as ingredients."
+                                        : "Saves as a Composite Meal in your library & logs 1 meal entry."
+                                )
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            }
+                        }
+
                         ForEach($candidates) { $cand in
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {
@@ -160,8 +208,14 @@ struct FoodCaptureSheet: View {
                                 }
 
                                 if cand.foodId == nil && cand.mealId == nil {
-                                    Toggle("Save to Food Library", isOn: $cand.saveToLibrary)
-                                        .font(.caption)
+                                    if logMode == .meal {
+                                        Text("Will be saved to Food Library automatically as a meal ingredient")
+                                            .font(.caption2)
+                                            .foregroundStyle(SSRTheme.vitaRayBright)
+                                    } else {
+                                        Toggle("Save to Food Library", isOn: $cand.saveToLibrary)
+                                            .font(.caption)
+                                    }
                                 }
                             }
                             .padding(.vertical, 4)
@@ -178,7 +232,11 @@ struct FoodCaptureSheet: View {
                         Text("Confirm Resolved Items (\(candidates.count))")
                     } footer: {
                         if usedLlm {
-                            Text("Unmatched items were estimated via LLM. Toggle 'Save to Food Library' to match locally next time.")
+                            Text(
+                                logMode == .meal
+                                    ? "Unmatched items were estimated via LLM. Review their macros before saving the meal."
+                                    : "Unmatched items were estimated via LLM. Toggle 'Save to Food Library' to match locally next time."
+                            )
                         }
                     }
                 }
@@ -194,10 +252,18 @@ struct FoodCaptureSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? "Logging..." : "Log (\(candidates.count))") {
+                    Button(
+                        saving
+                            ? "Logging..."
+                            : (logMode == .meal ? "Log Meal" : "Log (\(candidates.count))")
+                    ) {
                         Task { await confirmAndLog() }
                     }
-                    .disabled(saving || candidates.isEmpty)
+                    .disabled(
+                        saving
+                            || candidates.isEmpty
+                            || (logMode == .meal && mealName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    )
                 }
             }
             .ssrKeyboardDoneToolbar()
@@ -216,6 +282,11 @@ struct FoodCaptureSheet: View {
         let res = await store.resolveFoodText(transcript: transcript)
         candidates = res.candidates
         usedLlm = res.usedLlm
+        logMode = res.candidates.count >= 2 ? .meal : .individual
+        let suggested = res.suggestedMealName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        mealName = suggested.isEmpty
+            ? FoodCaptureEngine.suggestMealName(candidates: res.candidates, slot: slot)
+            : suggested
     }
 
     private func runPhotoResolve() async {
@@ -227,58 +298,66 @@ struct FoodCaptureSheet: View {
         usedLlm = res.usedLlm
         resolvedPhotoUrl = res.photoUrl
         resolvedEmbedding = res.embedding
+        logMode = res.candidates.count >= 2 ? .meal : .individual
+        let suggested = res.suggestedMealName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        mealName = suggested.isEmpty
+            ? FoodCaptureEngine.suggestMealName(candidates: res.candidates, slot: slot)
+            : suggested
     }
 
     private func confirmAndLog() async {
         saving = true
         defer { saving = false }
-        let ts = Int(Date().timeIntervalSince1970)
-        let iso = nowISO()
-        var entries: [FoodLogEntry] = []
+        var primaryEntry: FoodLogEntry? = nil
 
-        for (idx, cand) in candidates.enumerated() {
-            var resolvedFoodId = cand.foodId
-            if cand.saveToLibrary && resolvedFoodId == nil && cand.mealId == nil {
-                let grams = max(1, cand.gramWeight)
-                let scale = 100.0 / grams
-                let newId = "food-captured-\(ts)-\(idx)"
-                resolvedFoodId = newId
-                let newFood = FoodItem(
-                    id: newId,
-                    name: cand.displayName.isEmpty ? "Captured Food" : cand.displayName,
-                    aliases: [], brand: nil, category: "other", prepState: "prepared",
-                    barcode: nil, photoUrl: cand.photoUrl,
-                    source: cand.matchType == "llm_estimate" ? "llm" : "user",
-                    externalId: nil,
-                    kcalPer100g: (cand.kcal * scale).rounded(),
-                    proteinPer100g: ((cand.proteinG * scale) * 10).rounded() / 10,
-                    carbsPer100g: ((cand.carbsG * scale) * 10).rounded() / 10,
-                    fatPer100g: ((cand.fatG * scale) * 10).rounded() / 10,
-                    fiberPer100g: ((cand.fiberG * scale) * 10).rounded() / 10,
-                    isFavorite: false, useCount: 1, lastUsedAt: iso,
-                    servings: [
-                        FoodServing(id: "\(newId)-srv-1", foodId: newId, label: cand.unitLabel, gramWeight: grams, isDefault: true)
-                    ],
-                    createdAt: iso, updatedAt: iso
-                )
-                await store.upsertFood(newFood)
+        if logMode == .meal {
+            let bundle = FoodCaptureEngine.buildMealBundle(
+                candidates: candidates,
+                mealName: mealName,
+                dateKey: dateKey,
+                slot: slot,
+                existingMeals: store.data.meals,
+                transcriptOrHint: mode == .dictate ? transcript : photoHint
+            )
+            // Persist in FK order: new foods -> composite meal -> food log entry
+            for food in bundle.newFoods {
+                await store.upsertFood(food)
+            }
+            await store.upsertMeal(bundle.meal)
+            await store.addFoodLogEntries([bundle.logEntry])
+            primaryEntry = bundle.logEntry
+        } else {
+            let ts = Int(Date().timeIntervalSince1970)
+            let iso = nowISO()
+            var entries: [FoodLogEntry] = []
+
+            for (idx, cand) in candidates.enumerated() {
+                var resolvedFoodId = cand.foodId
+                if cand.saveToLibrary && resolvedFoodId == nil && cand.mealId == nil {
+                    let newId = "food-captured-\(ts)-\(idx)"
+                    resolvedFoodId = newId
+                    let newFood = FoodCaptureEngine.buildCapturedFood(candidate: cand, foodId: newId, iso: iso)
+                    await store.upsertFood(newFood)
+                }
+
+                entries.append(FoodLogEntry(
+                    id: "fl-cap-\(ts)-\(idx)",
+                    loggedDate: dateKey, loggedAt: iso, mealSlot: slot.rawValue,
+                    foodId: resolvedFoodId, mealId: cand.mealId,
+                    displayName: cand.displayName, quantity: cand.quantity,
+                    unitLabel: cand.unitLabel, gramWeight: cand.gramWeight,
+                    kcal: cand.kcal.rounded(), proteinG: cand.proteinG,
+                    carbsG: cand.carbsG, fatG: cand.fatG, fiberG: cand.fiberG,
+                    isEstimated: cand.matchType == "llm_estimate" || cand.matchType == "unmatched",
+                    notes: "Captured: \(cand.rawPhrase)"
+                ))
             }
 
-            entries.append(FoodLogEntry(
-                id: "fl-cap-\(ts)-\(idx)",
-                loggedDate: dateKey, loggedAt: iso, mealSlot: slot.rawValue,
-                foodId: resolvedFoodId, mealId: cand.mealId,
-                displayName: cand.displayName, quantity: cand.quantity,
-                unitLabel: cand.unitLabel, gramWeight: cand.gramWeight,
-                kcal: cand.kcal.rounded(), proteinG: cand.proteinG,
-                carbsG: cand.carbsG, fatG: cand.fatG, fiberG: cand.fiberG,
-                isEstimated: cand.matchType == "llm_estimate" || cand.matchType == "unmatched",
-                notes: "Captured: \(cand.rawPhrase)"
-            ))
+            await store.addFoodLogEntries(entries)
+            primaryEntry = entries.first
         }
 
-        await store.addFoodLogEntries(entries)
-        if rememberPhoto, let emb = resolvedEmbedding, emb.count == 768, let photoUrl = resolvedPhotoUrl, let first = entries.first {
+        if rememberPhoto, let emb = resolvedEmbedding, emb.count == 768, let photoUrl = resolvedPhotoUrl, let first = primaryEntry {
             await store.saveFoodMediaEmbedding(
                 foodId: first.foodId,
                 mealId: first.mealId,
