@@ -8,6 +8,11 @@ struct BarcodeScannerSheet: View {
     let dateKey: String
     let defaultSlot: MealSlot
 
+    private enum Field: Hashable {
+        case barcode, quantity
+    }
+
+    @FocusState private var focusedField: Field?
     @State private var manualBarcode = ""
     @State private var slot: MealSlot = .snack
     @State private var quantity = "1"
@@ -18,6 +23,7 @@ struct BarcodeScannerSheet: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 14) {
                 #if targetEnvironment(simulator)
@@ -54,6 +60,7 @@ struct BarcodeScannerSheet: View {
                     TextField("Enter UPC / EAN barcode...", text: $manualBarcode)
                         .keyboardType(.numberPad)
                         .textFieldStyle(.roundedBorder)
+                        .focused($focusedField, equals: .barcode)
                     Button {
                         SSRTheme.dismissKeyboard()
                         Task { await lookup(manualBarcode) }
@@ -69,6 +76,7 @@ struct BarcodeScannerSheet: View {
                     .disabled(searching || manualBarcode.filter(\.isNumber).isEmpty)
                 }
                 .padding(.horizontal)
+                .id("barcode-manual-row")
 
                 if let err = errorMessage {
                     Text(err)
@@ -109,6 +117,7 @@ struct BarcodeScannerSheet: View {
                             TextField("1", text: $quantity)
                                 .keyboardType(.decimalPad)
                                 .textFieldStyle(.roundedBorder)
+                                .focused($focusedField, equals: .quantity)
                                 .frame(width: 64)
                             Text("× \(srv?.label ?? "100g")")
                                 .font(.caption)
@@ -150,10 +159,26 @@ struct BarcodeScannerSheet: View {
                     }
                     .ssrCard(highlight: SSRTheme.vitaRay.opacity(0.45))
                     .padding(.horizontal)
+                    .id("barcode-resolved-card")
                 }
                 }
                 .padding(.top, 12)
-                .padding(.bottom, 24)
+                .padding(.bottom, focusedField != nil ? 180 : 24)
+            }
+            .onChange(of: focusedField) { _, field in
+                guard let field else { return }
+                if field == .quantity {
+                    DispatchQueue.main.async {
+                        UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+                    }
+                }
+                let targetId = field == .barcode ? "barcode-manual-row" : "barcode-resolved-card"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                    withAnimation(.easeOut(duration: 0.25)) {
+                        proxy.scrollTo(targetId, anchor: .top)
+                    }
+                }
+            }
             }
             .background(SSRTheme.bgPrimary.ignoresSafeArea())
             .navigationTitle("Scan Barcode")

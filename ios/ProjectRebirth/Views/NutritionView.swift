@@ -13,6 +13,8 @@ struct NutritionView: View {
     @State private var selectedDate: Date = Date()
 
     // Quick-Add Autocomplete State
+    @FocusState private var quickSearchFocused: Bool
+    @FocusState private var quickQtyFocused: Bool
     @State private var searchQuery = ""
     @State private var selectedCandidate: AutocompleteCandidate? = nil
     @State private var portionQty = "1"
@@ -129,14 +131,33 @@ struct NutritionView: View {
 
                 switch subTab {
                 case .log:
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            dailyLogSection
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 16) {
+                                dailyLogSection
+                            }
+                            .padding(16)
+                            .padding(.bottom, (quickSearchFocused || quickQtyFocused) ? 180 : 0)
                         }
-                        .padding(16)
-                    }
-                    .refreshable {
-                        await store.refreshFromSupabase()
+                        .refreshable {
+                            await store.refreshFromSupabase()
+                        }
+                        .onChange(of: quickSearchFocused) { _, focused in
+                            guard focused else { return }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                withAnimation(.easeOut(duration: 0.25)) {
+                                    proxy.scrollTo("quick-log-card", anchor: .top)
+                                }
+                            }
+                        }
+                        .onChange(of: quickQtyFocused) { _, focused in
+                            guard focused else { return }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                withAnimation(.easeOut(duration: 0.25)) {
+                                    proxy.scrollTo("quick-log-card", anchor: .top)
+                                }
+                            }
+                        }
                     }
                 case .library:
                     foodLibrarySection
@@ -305,6 +326,7 @@ struct NutritionView: View {
                     .textFieldStyle(.plain)
                     .font(.subheadline)
                     .foregroundStyle(SSRTheme.textPrimary)
+                    .focused($quickSearchFocused)
                     .onChange(of: searchQuery) { _, newVal in
                         if selectedCandidate != nil && newVal != selectedCandidate?.name {
                             selectedCandidate = nil
@@ -327,82 +349,221 @@ struct NutritionView: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(SSRTheme.border, lineWidth: 1))
 
             if let candidate = selectedCandidate {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("QTY")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .foregroundStyle(SSRTheme.textMuted)
-                            TextField("1", text: $portionQty)
-                                .keyboardType(.decimalPad)
-                                .font(.system(size: 14, weight: .bold, design: .monospaced))
-                                .padding(8)
-                                .frame(width: 70)
-                                .background(SSRTheme.bgPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
+                let activeServingLabel = activeServingOptions.first(where: { $0.id == selectedServingId })?.label
+                    ?? activeServingOptions.first?.label
+                    ?? "Serving"
 
-                        if candidate.kind == .food {
-                            VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if candidate.kind == .food {
+                        HStack(alignment: .bottom, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("QTY")
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .tracking(0.6)
+                                    .foregroundStyle(SSRTheme.textMuted)
+                                TextField("1", text: $portionQty)
+                                    .keyboardType(.decimalPad)
+                                    .font(.system(size: 14, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.textPrimary)
+                                    .multilineTextAlignment(.center)
+                                    .focused($quickQtyFocused)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 9)
+                                    .frame(width: 76)
+                                    .background(SSRTheme.bgPrimary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(quickQtyFocused ? SSRTheme.vitaRayBright : SSRTheme.border, lineWidth: 1)
+                                    )
+                            }
+
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text("PORTION")
                                     .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .tracking(0.6)
                                     .foregroundStyle(SSRTheme.textMuted)
-                                Picker("Portion", selection: $selectedServingId) {
+                                Menu {
                                     ForEach(activeServingOptions) { opt in
-                                        Text(opt.label).tag(opt.id)
+                                        Button {
+                                            selectedServingId = opt.id
+                                        } label: {
+                                            Label(opt.label, systemImage: selectedServingId == opt.id ? "checkmark" : "")
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(activeServingLabel)
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(SSRTheme.textPrimary)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                        Spacer(minLength: 4)
+                                        Image(systemName: "chevron.up.chevron.down")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(SSRTheme.textMuted)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 9)
+                                    .frame(maxWidth: .infinity)
+                                    .background(SSRTheme.bgPrimary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(SSRTheme.border, lineWidth: 1)
+                                    )
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("MEAL SLOT")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .tracking(0.6)
+                                .foregroundStyle(SSRTheme.textMuted)
+                            Menu {
+                                ForEach(MealSlot.allCases) { s in
+                                    Button {
+                                        mealSlot = s
+                                    } label: {
+                                        Label(s.label, systemImage: mealSlot == s ? "checkmark" : "")
                                     }
                                 }
-                                .pickerStyle(.menu)
-                                .tint(SSRTheme.textPrimary)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(mealSlot.label)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(SSRTheme.vitaRayBright)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(SSRTheme.textMuted)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 9)
+                                .frame(maxWidth: .infinity)
+                                .background(SSRTheme.bgPrimary)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(SSRTheme.border, lineWidth: 1)
+                                )
                             }
                         }
+                    } else {
+                        HStack(alignment: .bottom, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("SERVINGS")
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .tracking(0.6)
+                                    .foregroundStyle(SSRTheme.textMuted)
+                                TextField("1", text: $portionQty)
+                                    .keyboardType(.decimalPad)
+                                    .font(.system(size: 14, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.textPrimary)
+                                    .multilineTextAlignment(.center)
+                                    .focused($quickQtyFocused)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 9)
+                                    .frame(width: 84)
+                                    .background(SSRTheme.bgPrimary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(quickQtyFocused ? SSRTheme.vitaRayBright : SSRTheme.border, lineWidth: 1)
+                                    )
+                            }
 
-                        Spacer()
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("SLOT")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .foregroundStyle(SSRTheme.textMuted)
-                            Picker("Slot", selection: $mealSlot) {
-                                ForEach(MealSlot.allCases) { s in
-                                    Text(s.label).tag(s)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("MEAL SLOT")
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .tracking(0.6)
+                                    .foregroundStyle(SSRTheme.textMuted)
+                                Menu {
+                                    ForEach(MealSlot.allCases) { s in
+                                        Button {
+                                            mealSlot = s
+                                        } label: {
+                                            Label(s.label, systemImage: mealSlot == s ? "checkmark" : "")
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(mealSlot.label)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(SSRTheme.vitaRayBright)
+                                            .lineLimit(1)
+                                        Spacer(minLength: 4)
+                                        Image(systemName: "chevron.up.chevron.down")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(SSRTheme.textMuted)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 9)
+                                    .frame(maxWidth: .infinity)
+                                    .background(SSRTheme.bgPrimary)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(SSRTheme.border, lineWidth: 1)
+                                    )
                                 }
                             }
-                            .pickerStyle(.menu)
-                            .tint(SSRTheme.vitaRayBright)
+                            .frame(maxWidth: .infinity)
                         }
-                    }
 
-                    if candidate.kind == .meal {
                         Toggle("Explode into individual ingredients", isOn: $explodeMeal)
                             .font(.caption)
                             .tint(SSRTheme.vitaRay)
                     }
 
                     if let preview = livePreview {
-                        HStack {
-                            Text("\(preview.macros.kcal) kcal · P \(String(format: "%.0f", preview.macros.proteinG)) · C \(String(format: "%.0f", preview.macros.carbsG)) · F \(String(format: "%.0f", preview.macros.fatG))")
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundStyle(SSRTheme.textSecondary)
-                            Spacer()
+                        Divider().overlay(SSRTheme.border)
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("\(preview.macros.kcal) kcal")
+                                    .font(.system(size: 13, weight: .black, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.brassBright)
+                                Spacer()
+                                Text("P \(String(format: "%.0f", preview.macros.proteinG))g · C \(String(format: "%.0f", preview.macros.carbsG))g · F \(String(format: "%.0f", preview.macros.fatG))g")
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SSRTheme.textSecondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                            }
+
                             Button {
+                                quickQtyFocused = false
                                 Task { await logSelectedCandidate() }
                             } label: {
-                                Text("LOG")
+                                Text(candidate.kind == .meal ? "LOG MEAL" : "LOG FOOD")
                                     .font(.system(size: 12, weight: .black, design: .monospaced))
                                     .foregroundStyle(SSRTheme.bgPrimary)
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 8)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
                                     .background(SSRTheme.vitaRayBright)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
-                .padding(10)
+                .padding(12)
                 .background(SSRTheme.vitaRayDim.opacity(0.25))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(SSRTheme.vitaRay.opacity(0.35), lineWidth: 1)
+                )
+                .onChange(of: quickQtyFocused) { _, isFocused in
+                    guard isFocused else { return }
+                    DispatchQueue.main.async {
+                        UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+                    }
+                }
             } else if !autocompleteResults.isEmpty {
                 VStack(spacing: 6) {
                     ForEach(autocompleteResults) { c in
@@ -450,6 +611,7 @@ struct NutritionView: View {
             }
         }
         .ssrCard()
+        .id("quick-log-card")
 
         // Meal Buckets
         ForEach(MealSlot.allCases) { slot in
@@ -783,6 +945,7 @@ struct NutritionView: View {
     // MARK: - Helpers
 
     private func selectCandidate(_ c: AutocompleteCandidate) {
+        quickSearchFocused = false
         selectedCandidate = c
         searchQuery = c.name
         portionQty = "1"
