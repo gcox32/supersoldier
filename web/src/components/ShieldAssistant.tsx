@@ -21,6 +21,7 @@ import {
   type GeminiContent,
 } from '../lib/assistantClient';
 import type { AppNavTab, ToolActivity } from '../lib/assistantTools';
+import { extractAssistantOptions } from '../lib/assistantOptions';
 
 const MODEL_STORAGE_KEY = 'ssr_assistant_model_v1';
 
@@ -319,7 +320,7 @@ export function ShieldAssistant({
                 </div>
               </div>
             ) : (
-              messages.map((msg) => {
+              messages.map((msg, msgIdx) => {
                 if (msg.role === 'user') {
                   return (
                     <div key={msg.id} className="flex justify-end">
@@ -343,6 +344,12 @@ export function ShieldAssistant({
                 }
 
                 const activities = msg.activities ?? [];
+                const isLatestMessage = msgIdx === messages.length - 1;
+                const parsed = isLatestMessage
+                  ? extractAssistantOptions(msg.text)
+                  : { bodyText: msg.text, options: [] };
+                const showOptions = isLatestMessage && !busy && parsed.options.length > 0;
+
                 return (
                   <div key={msg.id} className="space-y-2">
                     {activities.length > 0 && (
@@ -388,8 +395,29 @@ export function ShieldAssistant({
                     )}
 
                     <div className="rounded-xl rounded-bl-sm border border-[#2E382E] bg-[#161C16] px-3.5 py-2.5">
-                      <FormattedMessage text={msg.text} />
+                      <FormattedMessage text={showOptions ? parsed.bodyText : msg.text} />
                     </div>
+
+                    {showOptions && (
+                      <div className="space-y-1.5" role="group" aria-label="Suggested responses">
+                        {parsed.options.map((opt) => (
+                          <button
+                            key={`${msg.id}-opt-${opt.key}`}
+                            type="button"
+                            onClick={() => void sendMessage(opt.submitText)}
+                            className="group relative flex w-full items-center justify-between gap-2.5 rounded-lg border border-[#2E382E] bg-[#151A15] px-3 py-2 text-left text-xs text-[#D8D0BE] transition hover:border-[#38BDF8]/50 hover:bg-[#1C221C] hover:text-[#EDE4CE] cursor-pointer not-first:before:content-[''] not-first:before:absolute not-first:before:inset-x-0 not-first:before:bottom-full not-first:before:h-[calc(0.375rem+1px)]"
+                          >
+                            <span className="flex items-start gap-2 min-w-0">
+                              <span className="mt-0.5 flex h-4 min-w-4 shrink-0 items-center justify-center rounded border border-[#2E382E] bg-[#0E110E] px-1 font-mono text-[10px] uppercase text-[#67E8F9] transition group-hover:border-[#38BDF8]/50">
+                                {opt.key}
+                              </span>
+                              <span className="leading-snug">{opt.label}</span>
+                            </span>
+                            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#7A7566] transition group-hover:text-[#67E8F9]" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })

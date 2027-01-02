@@ -87,7 +87,9 @@ CRITICAL WORKFLOW RULES:
    - Populate realistic, accurate nutrition macros (per 100g) and sensible serving sizes for foods.
    - Populate accurate muscleGroup, equipment, and concise coaching cues for exercises.
 6. Concise responses:
-   - Keep replies crisp, direct, and easy to scan. After writing to the database, confirm what was added/updated (table, name, key stats like macros or muscle group) and invite the user to tweak any details.`;
+   - Keep replies crisp, direct, and easy to scan. After writing to the database, confirm what was added/updated (table, name, key stats like macros or muscle group) and invite the user to tweak any details.
+7. Presenting choices to the user:
+   - Whenever you ask the user to choose between discrete options (e.g., resolving a duplicate, clarifying entity type, or confirming next steps), end your reply with a short numbered list (\`1. ...\`, \`2. ...\`, \`3. ...\`) where each item is a concise, self-contained action phrase so the UI can render them as one-click buttons.`;
 }
 
 const MAX_TOOL_ROUNDS = 8;
