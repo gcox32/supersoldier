@@ -82,6 +82,7 @@ export function FoodCaptureModal({
 
   // Resolution & Confirmation state
   const [resolving, setResolving] = useState(false);
+  const [resolveError, setResolveError] = useState<string | null>(null);
   const [usedLlm, setUsedLlm] = useState(false);
   const [candidates, setCandidates] = useState<ResolvedFoodCandidate[]>([]);
   const [resolvedPhotoUrl, setResolvedPhotoUrl] = useState<string | null>(null);
@@ -132,6 +133,7 @@ export function FoodCaptureModal({
       setListening(false);
     }
     setResolving(true);
+    setResolveError(null);
     try {
       const res = await resolveFoodText({
         transcript: transcript.trim(),
@@ -144,6 +146,11 @@ export function FoodCaptureModal({
       setMealName(
         res.suggestedMealName?.trim() || suggestMealNameFromCandidates(res.candidates, mealSlot)
       );
+      if (res.candidates.length === 0) {
+        setResolveError('No foods could be parsed from that text. Try separating items with commas.');
+      }
+    } catch (err) {
+      setResolveError(err instanceof Error ? err.message : 'Failed to resolve foods.');
     } finally {
       setResolving(false);
     }
@@ -152,6 +159,7 @@ export function FoodCaptureModal({
   async function handleResolvePhoto() {
     if (!photoFile) return;
     setResolving(true);
+    setResolveError(null);
     try {
       const res = await resolveFoodPhoto({
         file: photoFile,
@@ -167,6 +175,11 @@ export function FoodCaptureModal({
       setMealName(
         res.suggestedMealName?.trim() || suggestMealNameFromCandidates(res.candidates, mealSlot)
       );
+      if (res.candidates.length === 0) {
+        setResolveError('No foods were detected in that photo. Try adding a text hint.');
+      }
+    } catch (err) {
+      setResolveError(err instanceof Error ? err.message : 'Failed to analyze photo.');
     } finally {
       setResolving(false);
     }
@@ -393,6 +406,12 @@ export function FoodCaptureModal({
                   </>
                 )}
               </button>
+            </div>
+          )}
+
+          {resolveError && (
+            <div className="rounded-lg border border-[#EF4444]/40 bg-[#471515]/50 px-3.5 py-2.5 font-mono text-xs text-[#FCA5A5]">
+              {resolveError}
             </div>
           )}
 

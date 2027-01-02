@@ -302,8 +302,10 @@ Deno.serve(async (req) => {
     let usedLlm = false;
     let llmSuggestedMealName: string | null = null;
     const geminiKey = Deno.env.get('GEMINI_API_KEY');
+    const geminiModel = Deno.env.get('GEMINI_MODEL') || 'gemini-3.8-flash';
+    let llmResolvedCount = 0;
+
     if (unmatchedPhrases.length > 0 && geminiKey) {
-      usedLlm = true;
       const alreadyMatched = candidates.map((c) => `${c.displayName} (from "${c.rawPhrase}")`);
       const prompt = `You are a nutrition parser. For each unmatched food phrase below, estimate accurate nutrition values.
 Important: Some parts of the full meal may ALREADY be matched from the user's personal DB (listed under "Already matched"). Do NOT double-count already-matched ingredients or separately listed unmatched toppings/sides inside a bowl/combo base—estimate only the portion represented by each unmatched phrase.
@@ -313,48 +315,62 @@ Full transcript: ${JSON.stringify(text)}
 Already matched from DB: ${JSON.stringify(alreadyMatched)}
 Unmatched phrases to estimate: ${JSON.stringify(unmatchedPhrases)}`;
 
-      const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json' },
-          }),
-        }
-      );
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: 'application/json' },
+            }),
+          }
+        );
 
-      if (resp.ok) {
-        const json = await resp.json();
-        const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
-        const parsed = JSON.parse(rawText) as {
-          mealName?: string | null;
-          items?: Array<Record<string, unknown>>;
-        };
-        if (typeof parsed.mealName === 'string' && parsed.mealName.trim()) {
-          llmSuggestedMealName = parsed.mealName.trim();
+        if (resp.ok) {
+          const json = await resp.json();
+          const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
+          const parsed = JSON.parse(rawText) as {
+            mealName?: string | null;
+            items?: Array<Record<string, unknown>>;
+          };
+          if (typeof parsed.mealName === 'string' && parsed.mealName.trim()) {
+            llmSuggestedMealName = parsed.mealName.trim();
+          }
+          const items = Array.isArray(parsed.items) ? parsed.items : [];
+          for (const [idx, item] of items.entries()) {
+            candidates.push({
+              id: `cand-llm-${Date.now()}-${idx}`,
+              rawPhrase: String(item.rawPhrase ?? unmatchedPhrases[idx] ?? ''),
+              matchType: 'llm_estimate',
+              confidence: 0.78,
+              displayName: String(item.displayName ?? item.rawPhrase ?? 'Estimated Food'),
+              quantity: Number(item.quantity ?? 1),
+              unitLabel: String(item.unitLabel ?? 'serving'),
+              gramWeight: Number(item.gramWeight ?? 100),
+              kcal: Math.round(Number(item.kcal ?? 0)),
+              proteinG: Number(Number(item.proteinG ?? 0).toFixed(1)),
+              carbsG: Number(Number(item.carbsG ?? 0).toFixed(1)),
+              fatG: Number(Number(item.fatG ?? 0).toFixed(1)),
+              fiberG: Number(Number(item.fiberG ?? 0).toFixed(1)),
+              saveToLibrary: true,
+            });
+            llmResolvedCount += 1;
+          }
+          if (llmResolvedCount > 0) {
+            usedLlm = true;
+          }
+        } else {
+          console.error('Gemini resolve-food-text HTTP error:', resp.status, await resp.text());
         }
-        for (const [idx, item] of (parsed.items ?? []).entries()) {
-          candidates.push({
-            id: `cand-llm-${Date.now()}-${idx}`,
-            rawPhrase: String(item.rawPhrase ?? unmatchedPhrases[idx] ?? ''),
-            matchType: 'llm_estimate',
-            confidence: 0.78,
-            displayName: String(item.displayName ?? item.rawPhrase ?? 'Estimated Food'),
-            quantity: Number(item.quantity ?? 1),
-            unitLabel: String(item.unitLabel ?? 'serving'),
-            gramWeight: Number(item.gramWeight ?? 100),
-            kcal: Math.round(Number(item.kcal ?? 0)),
-            proteinG: Number(Number(item.proteinG ?? 0).toFixed(1)),
-            carbsG: Number(Number(item.carbsG ?? 0).toFixed(1)),
-            fatG: Number(Number(item.fatG ?? 0).toFixed(1)),
-            fiberG: Number(Number(item.fiberG ?? 0).toFixed(1)),
-            saveToLibrary: true,
-          });
-        }
+      } catch (llmErr) {
+        console.error('Gemini resolve-food-text exception:', llmErr);
       }
-    } else if (unmatchedPhrases.length > 0) {
+    }
+
+    // Always emit editable unmatched candidates if LLM wasn't configured or failed to return items
+    if (unmatchedPhrases.length > 0 && llmResolvedCount === 0) {
       for (const [idx, phrase] of unmatchedPhrases.entries()) {
         candidates.push({
           id: `cand-unmatched-${Date.now()}-${idx}`,

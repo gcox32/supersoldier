@@ -30,6 +30,7 @@ struct FoodCaptureSheet: View {
     @State private var photoData: Data? = nil
 
     @State private var resolving = false
+    @State private var resolveError: String? = nil
     @State private var usedLlm = false
     @State private var candidates: [ResolvedFoodCandidate] = []
     @State private var resolvedPhotoUrl: String? = nil
@@ -134,6 +135,14 @@ struct FoodCaptureSheet: View {
                         .disabled(resolving || photoData == nil)
                     } header: {
                         Text("Photo (Visual DB Match → Vision LLM)")
+                    }
+                }
+
+                if let resolveError {
+                    Section {
+                        Text(resolveError)
+                            .font(.caption)
+                            .foregroundStyle(SSRTheme.crimsonBright)
                     }
                 }
 
@@ -278,6 +287,7 @@ struct FoodCaptureSheet: View {
 
     private func runTextResolve() async {
         resolving = true
+        resolveError = nil
         defer { resolving = false }
         let res = await store.resolveFoodText(transcript: transcript)
         candidates = res.candidates
@@ -287,11 +297,15 @@ struct FoodCaptureSheet: View {
         mealName = suggested.isEmpty
             ? FoodCaptureEngine.suggestMealName(candidates: res.candidates, slot: slot)
             : suggested
+        if res.candidates.isEmpty {
+            resolveError = "No foods could be parsed from that text. Try separating items with commas."
+        }
     }
 
     private func runPhotoResolve() async {
         guard let photoData else { return }
         resolving = true
+        resolveError = nil
         defer { resolving = false }
         let res = await store.resolveFoodPhoto(imageData: photoData, hint: photoHint)
         candidates = res.candidates
@@ -303,6 +317,9 @@ struct FoodCaptureSheet: View {
         mealName = suggested.isEmpty
             ? FoodCaptureEngine.suggestMealName(candidates: res.candidates, slot: slot)
             : suggested
+        if res.candidates.isEmpty {
+            resolveError = "No foods were detected in that photo. Try adding a text hint."
+        }
     }
 
     private func confirmAndLog() async {

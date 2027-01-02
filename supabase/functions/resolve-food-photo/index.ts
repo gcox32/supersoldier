@@ -21,9 +21,10 @@ async function computePhotoEmbedding(
   hint: string
 ): Promise<number[] | null> {
   try {
+    const geminiModel = Deno.env.get('GEMINI_MODEL') || 'gemini-3.8-flash';
     // 1. Canonical visual fingerprint description (concise, deterministic dish descriptor)
     const fpResp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(geminiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -274,8 +275,9 @@ Deno.serve(async (req) => {
 Identify each distinct food item visible on the plate/bowl, estimate its gram weight and macros.
 Return ONLY valid JSON: {"items":[{"displayName":string,"quantity":number,"unitLabel":string,"gramWeight":number,"kcal":number,"proteinG":number,"carbsG":number,"fatG":number,"fiberG":number}]}`;
 
+    const geminiModel = Deno.env.get('GEMINI_MODEL') || 'gemini-3.8-flash';
     const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(geminiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
